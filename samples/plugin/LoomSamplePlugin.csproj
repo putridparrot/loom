@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A real plugin, from a would-be third party's point of view: no reference to Loom's
+    source at all, just the published Loom.Core package (resolved here from the "local"
+    feed in ../../nuget.config, same as any other NuGet dependency). Anyone who can write a
+    class library can write a Loom task without ever seeing Loom's own repo.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!--
+      Builds straight into its own subfolder of "loom-plugins" (next to demo.loom.json), so
+      `dotnet build` alone reproduces the demo - no separate copy step to keep in sync. A
+      subfolder per plugin is the recommended layout even though this particular plugin has
+      no dependencies of its own to isolate - see the Plugins section of the README.
+    -->
+    <OutputPath>loom-plugins/LoomSamplePlugin</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Loom.Core" Version="0.1.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+.vs/
+samples/appsettings.generated.json
+samples/consumer/appsettings.generated.json
+dist/
+dist.zip
+local-packages/
+*.nupkg
+samples/plugin/loom-plugins/

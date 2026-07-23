@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <appSettings>
+    <add key="Environment" value="{{ environment }}" />
+    {{ if environment == "production" }}
+    <add key="EnableDebug" value="false" />
+    {{ else }}
+    <add key="EnableDebug" value="true" />
+    {{ end }}
+  </appSettings>
+  <connectionStrings>
+    <add name="Default" connectionString="{{ connection_string }}" providerName="System.Data.SqlClient" />
+  </connectionStrings>
+  <system.webServer>
+    <httpProtocol>
+      <customHeaders>
+        {{ for host in allowed_hosts | string.split ',' }}
+        <add name="Access-Control-Allow-Origin" value="{{ host }}" />
+        {{ end }}
+      </customHeaders>
+    </httpProtocol>
+  </system.webServer>
+</configuration>

@@ -1,0 +1,32 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+
+namespace Loom.Core;
+
+/// <summary>
+/// State shared across every step in a single workflow run: where it's running from,
+/// the logger tasks should write through, and the variable overrides supplied on the
+/// command line (e.g. via <c>--environment</c> or <c>--set</c>), which take precedence
+/// over the project file's own variable defaults.
+/// </summary>
+public sealed class WorkflowContext
+{
+    public required string WorkingDirectory { get; init; }
+
+    public required ILogger Logger { get; init; }
+
+    public IReadOnlyDictionary<string, string> VariableOverrides { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every variable available to this run: project/workflow defaults merged with <see cref="VariableOverrides"/>.
+    /// Populated by the runner before the first step executes; tasks that need more than their own
+    /// expanded <see cref="StepContext.Inputs"/> (e.g. a template renderer) read the full set from here.
+    /// A step can also write to it directly (<c>context.Workflow.Variables["key"] = value;</c>) to make a
+    /// runtime-computed value (a version number, a git SHA) available to later steps' <c>$(name)</c>
+    /// expansion - a <see cref="ConcurrentDictionary{TKey,TValue}"/> because steps can run concurrently
+    /// (parallel targets, <c>.Parallel()</c>, <c>ForEach</c>).
+    /// </summary>
+    public ConcurrentDictionary<string, string> Variables { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
+}

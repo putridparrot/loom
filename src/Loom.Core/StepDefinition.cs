@@ -1,0 +1,8 @@
+namespace Loom.Core;
+
+/// <summary>
+/// A single configured step: display name, the task to run, its inputs, how many extra times
+/// to retry it on failure, and an optional max duration per attempt (a timed-out attempt
+/// counts against <see cref="Retries"/> the same as a thrown exception would).
+/// </summary>
+public sealed record StepDefinition(string DisplayName, ITask Task, Dictionary<string, string> Inputs, int Retries = 0, TimeSpan? Timeout = null);

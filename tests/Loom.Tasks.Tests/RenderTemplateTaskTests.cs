@@ -1,0 +1,93 @@
+using Loom.Core;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Loom.Tasks.Tests;
+
+public class RenderTemplateTaskTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("loom-render-template-tests-").FullName;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    [Fact]
+    public async Task ExecuteAsync_SubstitutesAVariable()
+    {
+        WriteTemplate("Hello {{ name }}!");
+
+        await RunAsync(variables: new Dictionary<string, string> { ["name"] = "Loom" });
+
+        Assert.Equal("Hello Loom!", ReadOutput());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SupportsConditionals()
+    {
+        WriteTemplate("{{ if environment == \"production\" }}debug=false{{ else }}debug=true{{ end }}");
+
+        await RunAsync(variables: new Dictionary<string, string> { ["environment"] = "production" });
+
+        Assert.Equal("debug=false", ReadOutput());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SupportsLoopsOverASplitVariable()
+    {
+        WriteTemplate("{{ for host in allowed_hosts | string.split ',' }}[{{ host }}]{{ end }}");
+
+        await RunAsync(variables: new Dictionary<string, string> { ["allowed_hosts"] = "a.example.com,b.example.com" });
+
+        Assert.Equal("[a.example.com][b.example.com]", ReadOutput());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThrowsWhenTemplateFileIsMissing()
+    {
+        var task = new RenderTemplateTask();
+        var context = NewStepContext();
+
+        await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(context, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThrowsOnAMalformedTemplate()
+    {
+        WriteTemplate("{{ if environment }}unterminated");
+
+        await Assert.ThrowsAsync<LoomTaskException>(() => RunAsync());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThrowsWhenRenderingFails()
+    {
+        WriteTemplate("{{ this_function_does_not_exist() }}");
+
+        await Assert.ThrowsAsync<LoomTaskException>(() => RunAsync());
+    }
+
+    private void WriteTemplate(string contents) => File.WriteAllText(Path.Combine(_root, "template.scriban"), contents);
+
+    private string ReadOutput() => File.ReadAllText(Path.Combine(_root, "output.txt"));
+
+    private async Task RunAsync(IReadOnlyDictionary<string, string>? variables = null)
+    {
+        var task = new RenderTemplateTask();
+        var context = NewStepContext(variables);
+        await task.ExecuteAsync(context, CancellationToken.None);
+    }
+
+    private StepContext NewStepContext(IReadOnlyDictionary<string, string>? variables = null) => new()
+    {
+        Workflow = new WorkflowContext
+        {
+            WorkingDirectory = _root,
+            Logger = NullLogger.Instance,
+            Variables = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(variables ?? new Dictionary<string, string>()),
+        },
+        DisplayName = "render",
+        Inputs = new Dictionary<string, string>
+        {
+            ["template"] = "template.scriban",
+            ["output"] = "output.txt",
+        },
+    };
+}

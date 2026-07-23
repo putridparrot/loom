@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Loom.Core\Loom.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <RootNamespace>Loom.Tasks.DotNet</RootNamespace>
+    <PackageId>Loom.Tasks.DotNet</PackageId>
+    <Description>Loom tasks for the .NET SDK: dotnet-build, dotnet-test.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Loom.Tasks.DotNet.Tests" />
+  </ItemGroup>
+
+</Project>

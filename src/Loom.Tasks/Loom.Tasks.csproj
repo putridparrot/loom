@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Loom.Core\Loom.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.10" />
+    <PackageReference Include="Scriban" Version="7.2.5" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <RootNamespace>Loom.Tasks</RootNamespace>
+    <PackageId>Loom.Tasks</PackageId>
+    <Description>Built-in Loom tasks: transform-config, render-template (Scriban), docker-build, exec. See also Loom.Tasks.DotNet and Loom.Tasks.Git.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Loom.Tasks.Tests" />
+  </ItemGroup>
+
+</Project>

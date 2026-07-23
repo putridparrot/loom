@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Loom.Cli/Loom.Cli.csproj" />
+    <Project Path="src/Loom.Core/Loom.Core.csproj" />
+    <Project Path="src/Loom.Tasks.DotNet/Loom.Tasks.DotNet.csproj" />
+    <Project Path="src/Loom.Tasks.Git/Loom.Tasks.Git.csproj" />
+    <Project Path="src/Loom.Tasks/Loom.Tasks.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Loom.Core.Tests/Loom.Core.Tests.csproj" />
+    <Project Path="tests/Loom.Tasks.DotNet.Tests/Loom.Tasks.DotNet.Tests.csproj" />
+    <Project Path="tests/Loom.Tasks.Git.Tests/Loom.Tasks.Git.Tests.csproj" />
+    <Project Path="tests/Loom.Tasks.Tests/Loom.Tasks.Tests.csproj" />
+  </Folder>
+</Solution>

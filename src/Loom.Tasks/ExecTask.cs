@@ -1,0 +1,46 @@
+using System.Text;
+using Loom.Core;
+
+namespace Loom.Tasks;
+
+/// <summary>
+/// Runs an arbitrary external program - the escape hatch for tools that don't have a
+/// dedicated <see cref="ITask"/> yet (helm, kubectl, az, a deploy script, ...). Reach for a
+/// purpose-built task once a given invocation is common enough to be worth its own inputs
+/// and error handling; until then, <c>exec</c> covers it.
+/// </summary>
+public sealed class ExecTask : ITask
+{
+    public string Name => "exec";
+
+    public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
+    {
+        var command = context.GetRequiredInput("command");
+        var arguments = CommandLineTokenizer.Split(context.GetInput("arguments", string.Empty));
+
+        var workingDirectory = context.GetInputOrDefault("workingDirectory") is { } relative
+            ? Path.Combine(context.Workflow.WorkingDirectory, relative)
+            : context.Workflow.WorkingDirectory;
+
+        var captureStdoutAs = context.GetInputOrDefault("captureStdoutAs");
+        var capturedOutput = captureStdoutAs is not null ? new StringBuilder() : null;
+
+        var exitCode = await ProcessRunner.RunAsync(
+            command,
+            arguments,
+            workingDirectory,
+            context.Workflow.Logger,
+            cancellationToken,
+            capturedOutput).ConfigureAwait(false);
+
+        if (exitCode != 0)
+        {
+            throw new LoomTaskException($"Step '{context.DisplayName}': '{command}' exited with code {exitCode}.");
+        }
+
+        if (captureStdoutAs is not null)
+        {
+            context.Workflow.Variables[captureStdoutAs] = capturedOutput!.ToString().Trim();
+        }
+    }
+}
