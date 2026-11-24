@@ -6,6 +6,7 @@ samples/appsettings.generated.json
 samples/consumer/appsettings.generated.json
 dist/
 dist.zip
-local-packages/
+local-packages/*
+!local-packages/.gitkeep
 *.nupkg
 samples/plugin/loom-plugins/

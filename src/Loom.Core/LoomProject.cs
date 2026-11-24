@@ -12,8 +12,11 @@ public sealed class TaskStep
     /// <summary>Task-specific inputs; values support <c>$(variable)</c> expansion.</summary>
     public Dictionary<string, string> Inputs { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Extra attempts on top of the first if the step throws, with no delay between attempts.</summary>
+    /// <summary>Extra attempts on top of the first if the step throws.</summary>
     public int Retries { get; init; }
+
+    /// <summary>Seconds to wait before the first retry, doubling before each later one up to five minutes. Omit to retry immediately.</summary>
+    public int? RetryDelaySeconds { get; init; }
 
     /// <summary>Max seconds per attempt; a timed-out attempt is treated like a thrown exception (retried if attempts remain, its child process killed). Omit for no timeout.</summary>
     public int? TimeoutSeconds { get; init; }

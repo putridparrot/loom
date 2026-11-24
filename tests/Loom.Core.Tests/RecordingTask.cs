@@ -9,7 +9,11 @@ internal sealed class RecordingTask(string name, Action<StepContext>? onExecute 
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
-        Invocations.Add(context);
+        lock (Invocations)
+        {
+            Invocations.Add(context);
+        }
+
         onExecute?.Invoke(context);
         return Task.CompletedTask;
     }

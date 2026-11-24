@@ -27,7 +27,7 @@ public sealed class GitCloneTask : ITask
             arguments.Add(depth);
         }
 
-        if (context.GetInput("submodules", "false") == "true")
+        if (context.GetBool("submodules"))
         {
             arguments.Add("--recurse-submodules");
         }

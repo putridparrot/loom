@@ -39,6 +39,15 @@ public static class LoomProjectLoader
             throw new LoomException($"Project file '{path}' defines no steps.");
         }
 
+        foreach (var step in project.Steps)
+        {
+            if (step.RetryDelaySeconds is { } seconds && !RetryBackoff.IsValid(TimeSpan.FromSeconds(seconds)))
+            {
+                throw new LoomException(
+                    $"Project file '{path}': step '{step.DisplayName ?? step.Task}' has retryDelaySeconds {seconds}; it must be between 0 and {RetryBackoff.MaxDelay.TotalSeconds}.");
+            }
+        }
+
         return project;
     }
 }

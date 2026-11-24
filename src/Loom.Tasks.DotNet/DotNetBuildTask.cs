@@ -13,7 +13,7 @@ public sealed class DotNetBuildTask : ITask
         var configuration = context.GetInput("configuration", "Release");
 
         var arguments = new List<string> { "build", project, "--configuration", configuration };
-        if (context.GetInputOrDefault("noRestore") is "true")
+        if (context.GetBool("noRestore"))
         {
             arguments.Add("--no-restore");
         }

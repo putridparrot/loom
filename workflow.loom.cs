@@ -55,18 +55,23 @@ return await new Workflow("Loom self-build")
         .DependsOn("build")
         // ForEach generates one real step per project - each shows up on its own in
         // --dry-run and can be targeted with --step - and .Parallel() runs them concurrently
-        // since the two test projects don't touch each other's output.
+        // since the test projects don't touch each other's output.
         .Parallel()
         .ForEach(
             [
                 "tests/Loom.Core.Tests/Loom.Core.Tests.csproj",
+                "tests/Loom.Cli.Tests/Loom.Cli.Tests.csproj",
                 "tests/Loom.Tasks.Tests/Loom.Tasks.Tests.csproj",
                 "tests/Loom.Tasks.DotNet.Tests/Loom.Tasks.DotNet.Tests.csproj",
                 "tests/Loom.Tasks.Git.Tests/Loom.Tasks.Git.Tests.csproj",
             ],
             project => $"Test {Path.GetFileNameWithoutExtension(project)}",
             new DotNetTestTask(),
-            (project, s) => s.Input("project", project).Input("configuration", "Release")))
+            (project, s) => s.Input("project", project)
+                .Input("configuration", "Release")
+                // "build" already built everything; without this, the concurrent test runs would
+                // each rebuild Loom.Core into the same output folder.
+                .Input("noBuild", "true")))
     .Target("package", t => t
         .DependsOn("transform", "build")
         .Step("Archive dist/", new ArchiveTask(), s => s

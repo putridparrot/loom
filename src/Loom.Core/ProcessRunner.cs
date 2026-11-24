@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -16,15 +17,9 @@ public static class ProcessRunner
         CancellationToken cancellationToken,
         StringBuilder? capturedOutput = null)
     {
-        var startInfo = new ProcessStartInfo(fileName)
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-
-        foreach (var argument in arguments)
+        var argumentList = arguments.ToList();
+        var startInfo = NewStartInfo(fileName, workingDirectory);
+        foreach (var argument in argumentList)
         {
             startInfo.ArgumentList.Add(argument);
         }
@@ -46,7 +41,30 @@ public static class ProcessRunner
             }
         };
 
-        process.Start();
+        try
+        {
+            process.Start();
+        }
+        catch (Win32Exception ex)
+        {
+            // Windows only finds bare names ending in .exe, but many tools (npm, az, ...) are batch files.
+            if (WindowsBatchCommand.Find(fileName) is not { } batchPath)
+            {
+                throw new LoomTaskException($"Could not start '{fileName}': {ex.Message}", ex);
+            }
+
+            process.StartInfo = NewStartInfo(WindowsBatchCommand.Shell, workingDirectory);
+            process.StartInfo.Arguments = WindowsBatchCommand.BuildShellArguments(batchPath, argumentList);
+            try
+            {
+                process.Start();
+            }
+            catch (Win32Exception batchEx)
+            {
+                throw new LoomTaskException($"Could not start '{batchPath}': {batchEx.Message}", batchEx);
+            }
+        }
+
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
@@ -64,6 +82,14 @@ public static class ProcessRunner
 
         return process.ExitCode;
     }
+
+    private static ProcessStartInfo NewStartInfo(string fileName, string workingDirectory) => new(fileName)
+    {
+        WorkingDirectory = workingDirectory,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false,
+    };
 
     private static void TryKill(Process process, ILogger logger)
     {

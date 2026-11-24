@@ -23,7 +23,7 @@ public class AzureDevOpsLoggingTests
             return Task.CompletedTask;
         });
 
-        Assert.Contains("100%AZP25% done%3B [ok%5D%0Anext", output);
+        Assert.Contains("100%AZP25 done%3B [ok%5D%0Anext", output);
     }
 
     [Fact]

@@ -16,7 +16,7 @@ public sealed class ExecTask : ITask
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
         var command = context.GetRequiredInput("command");
-        var arguments = CommandLineTokenizer.Split(context.GetInput("arguments", string.Empty));
+        var arguments = ResolveArguments(context);
 
         var workingDirectory = context.GetInputOrDefault("workingDirectory") is { } relative
             ? Path.Combine(context.Workflow.WorkingDirectory, relative)
@@ -43,4 +43,13 @@ public sealed class ExecTask : ITask
             context.Workflow.Variables[captureStdoutAs] = capturedOutput!.ToString().Trim();
         }
     }
+
+    /// <summary>
+    /// Splits the arguments as written and only then substitutes variables, so a value containing
+    /// spaces or quotes stays part of one argument instead of being re-split.
+    /// </summary>
+    internal static IReadOnlyList<string> ResolveArguments(StepContext context) =>
+        context.RawInputs.TryGetValue("arguments", out var raw)
+            ? CommandLineTokenizer.Split(raw).Select(argument => VariableExpander.Expand(argument, context.Workflow.Variables)).ToList()
+            : CommandLineTokenizer.Split(context.GetInput("arguments", string.Empty));
 }

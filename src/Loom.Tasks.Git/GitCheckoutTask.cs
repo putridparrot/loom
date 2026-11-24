@@ -13,7 +13,7 @@ public sealed class GitCheckoutTask : ITask
         var repositoryDirectory = Path.Combine(context.Workflow.WorkingDirectory, context.GetInput("directory", "."));
 
         var arguments = new List<string> { "checkout" };
-        if (context.GetInput("createBranch", "false") == "true")
+        if (context.GetBool("createBranch"))
         {
             arguments.Add("-b");
         }
