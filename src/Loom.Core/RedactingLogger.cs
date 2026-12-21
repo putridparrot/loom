@@ -8,8 +8,13 @@ namespace Loom.Core;
 /// step log through <see cref="WorkflowContext.Logger"/>, wrapping that one logger is enough to
 /// redact both Loom's own log lines and anything a task (including subprocess stdout/stderr) writes.
 /// </summary>
-internal sealed class RedactingLogger(ILogger inner, IReadOnlyCollection<string> secretValues) : ILogger
+internal sealed class RedactingLogger(ILogger inner, SecretRedactor redactor) : ILogger
 {
+    public RedactingLogger(ILogger inner, IReadOnlyCollection<string> secretValues)
+        : this(inner, new SecretRedactor(secretValues))
+    {
+    }
+
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
 
     public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(logLevel);
@@ -21,20 +26,8 @@ internal sealed class RedactingLogger(ILogger inner, IReadOnlyCollection<string>
             return;
         }
 
-        var redacted = Redact(formatter(state, exception));
-        inner.Log(logLevel, eventId, redacted, exception, static (s, _) => s);
-    }
-
-    private string Redact(string message)
-    {
-        foreach (var secret in secretValues)
-        {
-            if (!string.IsNullOrEmpty(secret))
-            {
-                message = message.Replace(secret, "***", StringComparison.Ordinal);
-            }
-        }
-
-        return message;
+        var redacted = redactor.Redact(formatter(state, exception));
+        var safeException = exception is null ? null : redactor.Redact(exception);
+        inner.Log(logLevel, eventId, redacted, safeException, static (s, _) => s);
     }
 }

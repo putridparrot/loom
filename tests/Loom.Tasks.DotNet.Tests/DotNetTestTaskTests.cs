@@ -39,6 +39,17 @@ public class DotNetTestTaskTests
         await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(context, CancellationToken.None));
     }
 
+    [Fact]
+    public void BuildArguments_AddsNoBuildAndFilterOnlyWhenRequested()
+    {
+        Assert.Equal(["test", "a.csproj", "--configuration", "Release"],
+            DotNetTestTask.BuildArguments(NewStepContext(new Dictionary<string, string>()), "a.csproj"));
+
+        var context = NewStepContext(new Dictionary<string, string> { ["noBuild"] = "True", ["filter"] = "Fast" });
+        Assert.Equal(["test", "a.csproj", "--configuration", "Release", "--no-build", "--filter", "Fast"],
+            DotNetTestTask.BuildArguments(context, "a.csproj"));
+    }
+
     private static StepContext NewStepContext(IReadOnlyDictionary<string, string> inputs) => new()
     {
         Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance },

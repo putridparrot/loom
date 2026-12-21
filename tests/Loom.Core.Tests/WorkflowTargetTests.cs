@@ -34,18 +34,23 @@ public class WorkflowTargetTests
     [Fact]
     public async Task RunAsync_SharedDependencyRunsOnlyOnce()
     {
-        var order = new List<string>();
+        var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var workflow = new Workflow("test")
-            .Target("transform", t => t.Step("transform", _ => order.Add("transform")))
-            .Target("build", t => t.Step("build", _ => order.Add("build")))
-            .Target("test", t => t.DependsOn("build").Step("test", _ => order.Add("test")))
-            .Target("package", t => t.DependsOn("transform", "build").Step("package", _ => order.Add("package")))
+            .Target("transform", t => t.Step("transform", _ => order.Enqueue("transform")))
+            .Target("build", t => t.Step("build", _ => order.Enqueue("build")))
+            .Target("test", t => t.DependsOn("build").Step("test", _ => order.Enqueue("test")))
+            .Target("package", t => t.DependsOn("transform", "build").Step("package", _ => order.Enqueue("package")))
             .Target("all", t => t.DependsOn("transform", "test", "package"));
 
         var exitCode = await workflow.RunAsync(["--target", "all"]);
 
         Assert.Equal(0, exitCode);
-        Assert.Equal(["transform", "build", "test", "package"], order);
+        // "transform" and "build" are independent, so their relative order isn't defined.
+        var ran = order.ToList();
+        Assert.Equal(["build", "package", "test", "transform"], ran.Order());
+        Assert.True(ran.IndexOf("build") < ran.IndexOf("test"));
+        Assert.True(ran.IndexOf("build") < ran.IndexOf("package"));
+        Assert.True(ran.IndexOf("transform") < ran.IndexOf("package"));
     }
 
     [Fact]

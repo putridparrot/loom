@@ -13,7 +13,7 @@ public static class AzureDevOpsLogging
     public static void LogIssue(string type, string message) => Console.WriteLine($"##vso[task.logissue type={type}]{Escape(message)}");
 
     private static string Escape(string value) => value
-        .Replace("%", "%AZP25%", StringComparison.Ordinal)
+        .Replace("%", "%AZP25", StringComparison.Ordinal)
         .Replace("\r", "%0D", StringComparison.Ordinal)
         .Replace("\n", "%0A", StringComparison.Ordinal)
         .Replace("]", "%5D", StringComparison.Ordinal)

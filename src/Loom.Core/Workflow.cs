@@ -35,6 +35,9 @@ public sealed class Workflow(string name)
 {
     internal const string DefaultTargetName = "default";
 
+    /// <summary>The conventional exit code for a process stopped by Ctrl+C (128 + SIGINT).</summary>
+    internal const int CancelledExitCode = 130;
+
     private readonly Dictionary<string, TargetBuilder> _targets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _variables = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _secretKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -53,6 +56,16 @@ public sealed class Workflow(string name)
     public Workflow WithSecret(string key, string value)
     {
         _variables[key] = value;
+        _secretKeys.Add(key);
+        return this;
+    }
+
+    /// <summary>
+    /// Declares a secret that has no value yet, because a step produces it (e.g. <c>exec</c>'s
+    /// <c>captureStdoutAs</c>) or it must be given with <c>--set</c>. Redacted from the moment it is set.
+    /// </summary>
+    public Workflow WithSecret(string key)
+    {
         _secretKeys.Add(key);
         return this;
     }
@@ -97,44 +110,44 @@ public sealed class Workflow(string name)
     }
 
     /// <summary>Shorthand for a workflow with no named targets: adds directly to an implicit "default" target.</summary>
-    public Workflow Step(string displayName, ITask task, Action<StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null)
+    public Workflow Step(string displayName, ITask task, Action<StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
     {
-        GetOrAddDefaultTarget().Step(displayName, task, configure, retries, timeout);
+        GetOrAddDefaultTarget().Step(displayName, task, configure, retries, timeout, retryDelay);
         return this;
     }
 
     /// <summary>Adds an ad-hoc step backed by inline C# instead of a dedicated <see cref="ITask"/> class.</summary>
-    public Workflow Step(string displayName, Func<StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null)
+    public Workflow Step(string displayName, Func<StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
     {
-        GetOrAddDefaultTarget().Step(displayName, action, retries, timeout);
+        GetOrAddDefaultTarget().Step(displayName, action, retries, timeout, retryDelay);
         return this;
     }
 
     /// <summary>Adds an ad-hoc synchronous step, e.g. a one-line <c>File.Copy</c>.</summary>
-    public Workflow Step(string displayName, Action<StepContext> action, int retries = 0, TimeSpan? timeout = null)
+    public Workflow Step(string displayName, Action<StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
     {
-        GetOrAddDefaultTarget().Step(displayName, action, retries, timeout);
+        GetOrAddDefaultTarget().Step(displayName, action, retries, timeout, retryDelay);
         return this;
     }
 
-    /// <summary>Adds one step per item in <paramref name="items"/> to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, ITask, Action{T, StepInputs}?, int, TimeSpan?)"/>.</summary>
-    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, ITask task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null)
+    /// <summary>Adds one step per item in <paramref name="items"/> to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, ITask, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?)"/>.</summary>
+    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, ITask task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
     {
-        GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout);
+        GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay);
         return this;
     }
 
     /// <summary>Adds one ad-hoc inline step per item in <paramref name="items"/> to the implicit "default" target.</summary>
-    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null)
+    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
     {
-        GetOrAddDefaultTarget().ForEach(items, displayName, action, retries, timeout);
+        GetOrAddDefaultTarget().ForEach(items, displayName, action, retries, timeout, retryDelay);
         return this;
     }
 
     /// <summary>Adds one ad-hoc synchronous inline step per item in <paramref name="items"/> to the implicit "default" target.</summary>
-    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Action<T, StepContext> action, int retries = 0, TimeSpan? timeout = null)
+    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Action<T, StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
     {
-        GetOrAddDefaultTarget().ForEach(items, displayName, action, retries, timeout);
+        GetOrAddDefaultTarget().ForEach(items, displayName, action, retries, timeout, retryDelay);
         return this;
     }
 
@@ -144,7 +157,7 @@ public sealed class Workflow(string name)
     /// <c>--dry-run</c>, <c>--ado</c>/<c>--no-ado</c>), resolves the requested target's dependencies
     /// into concurrent waves, runs every step, and returns a process exit code — 0 on success, 1 if
     /// every failure was a recognized <see cref="LoomException"/> (including an unknown/ambiguous
-    /// target or a dependency cycle), 2 if anything unexpected failed.
+    /// target or a dependency cycle), 2 if anything unexpected failed, 130 if the run was cancelled.
     /// </summary>
     public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {
@@ -178,9 +191,11 @@ public sealed class Workflow(string name)
 
         var variables = MergeVariables(_variables, options.VariableOverrides);
 
+        var redactor = new SecretRedactor(_secretKeys, variables);
+
         if (options.DryRun)
         {
-            PrintDryRun(options, waves, variables);
+            PrintDryRun(options, waves, variables, redactor);
             return 0;
         }
 
@@ -192,16 +207,7 @@ public sealed class Workflow(string name)
             })
             .SetMinimumLevel(options.Verbose ? LogLevel.Debug : LogLevel.Information));
 
-        var secretValues = _secretKeys
-            .Select(key => variables.GetValueOrDefault(key))
-            .Where(value => !string.IsNullOrEmpty(value))
-            .Select(value => value!)
-            .ToList();
-        ILogger logger = loggerFactory.CreateLogger(Name);
-        if (secretValues.Count > 0)
-        {
-            logger = new RedactingLogger(logger, secretValues);
-        }
+        var logger = new RedactingLogger(loggerFactory.CreateLogger(Name), redactor);
 
         var workflowContext = new WorkflowContext
         {
@@ -209,55 +215,46 @@ public sealed class Workflow(string name)
             Logger = logger,
             VariableOverrides = options.VariableOverrides,
             Variables = variables,
+            Redactor = redactor,
         };
 
         var continueOnError = options.ContinueOnError ?? _continueOnError;
         var adoMode = options.AzureDevOps ?? AzureDevOpsLogging.IsRunningInAzureDevOps;
 
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Console.CancelKeyPress += (_, e) =>
+
+        // A first Ctrl+C asks the run to stop; a second falls through to the default handler,
+        // which terminates the process even if a step is ignoring its cancellation token.
+        ConsoleCancelEventHandler onCancelKeyPress = (_, e) =>
         {
-            e.Cancel = true;
-            cancellation.Cancel();
+            if (!cancellation.IsCancellationRequested)
+            {
+                e.Cancel = true;
+                cancellation.Cancel();
+            }
         };
 
         var failures = new List<StepFailure>();
         var failuresLock = new object();
-        var unavailableTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var runs = new Dictionary<string, Task<bool>>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var wave in waves)
+        Console.CancelKeyPress += onCancelKeyPress;
+        try
         {
-            if (cancellation.IsCancellationRequested)
+            // Dependencies are always in an earlier wave, so their runs are already in the dictionary.
+            // Each target waits only for those, not for the rest of the wave. Task.Run keeps a
+            // target whose steps block synchronously from holding up its siblings.
+            foreach (var targetName in waves.SelectMany(wave => wave))
             {
-                break;
+                var dependencies = _targets[targetName].Dependencies.Select(dependency => runs[dependency]).ToList();
+                runs[targetName] = Task.Run(() => RunAfterDependenciesAsync(targetName, dependencies), CancellationToken.None);
             }
 
-            var runnable = new List<string>();
-            foreach (var targetName in wave)
-            {
-                if (_targets[targetName].Dependencies.Any(unavailableTargets.Contains))
-                {
-                    unavailableTargets.Add(targetName);
-                    logger.LogWarning("Skipping target '{Target}': a dependency failed.", targetName);
-                    if (adoMode)
-                    {
-                        AzureDevOpsLogging.LogIssue("warning", $"Skipping target '{targetName}': a dependency failed.");
-                    }
-                }
-                else
-                {
-                    runnable.Add(targetName);
-                }
-            }
-
-            var results = await Task.WhenAll(runnable.Select(RunTargetAsync)).ConfigureAwait(false);
-            for (var i = 0; i < runnable.Count; i++)
-            {
-                if (!results[i])
-                {
-                    unavailableTargets.Add(runnable[i]);
-                }
-            }
+            await Task.WhenAll(runs.Values).ConfigureAwait(false);
+        }
+        finally
+        {
+            Console.CancelKeyPress -= onCancelKeyPress;
         }
 
         if (failures.Count > 0)
@@ -271,26 +268,63 @@ public sealed class Workflow(string name)
             return failures.Any(f => f.Error is not LoomException) ? 2 : 1;
         }
 
+        if (cancellation.IsCancellationRequested)
+        {
+            logger.LogWarning("Workflow was cancelled before it completed.");
+            return CancelledExitCode;
+        }
+
         logger.LogInformation("Workflow completed successfully.");
         return 0;
 
         bool HasMatchingStep(string targetName) => _targets[targetName].Steps.Any(step => StepMatches(step, options.OnlyStep!));
 
+        async Task<bool> RunAfterDependenciesAsync(string targetName, List<Task<bool>> dependencies)
+        {
+            var results = await Task.WhenAll(dependencies).ConfigureAwait(false);
+
+            if (cancellation.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            if (results.Contains(false))
+            {
+                logger.LogWarning("Skipping target '{Target}': a dependency failed.", targetName);
+                if (adoMode)
+                {
+                    AzureDevOpsLogging.LogIssue("warning", redactor.Redact($"Skipping target '{targetName}': a dependency failed."));
+                }
+
+                return false;
+            }
+
+            return await RunTargetAsync(targetName).ConfigureAwait(false);
+        }
+
         async Task<bool> RunTargetAsync(string targetName)
         {
             var target = _targets[targetName];
 
-            if (target.Condition is not null && !target.Condition(workflowContext))
+            try
             {
-                logger.LogInformation("Skipping target '{Target}': condition not met.", targetName);
-                return true;
+                if (target.Condition is not null && !target.Condition(workflowContext))
+                {
+                    logger.LogInformation("Skipping target '{Target}': condition not met.", targetName);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                RecordFailure(targetName, "condition", ex);
+                return false;
             }
 
             var steps = target.Steps.Where(step => options.OnlyStep is null || StepMatches(step, options.OnlyStep)).ToList();
 
             if (target.RunStepsConcurrently)
             {
-                var results = await Task.WhenAll(steps.Select(step => RunStepAsync(targetName, step))).ConfigureAwait(false);
+                var results = await Task.WhenAll(steps.Select(step => Task.Run(() => RunStepAsync(targetName, step)))).ConfigureAwait(false);
                 return results.All(ok => ok);
             }
 
@@ -312,19 +346,27 @@ public sealed class Workflow(string name)
 
         async Task<bool> RunStepAsync(string targetName, StepDefinition step)
         {
-            var displayName = VariableExpander.Expand(step.DisplayName, variables);
+            string displayName;
+            try
+            {
+                displayName = VariableExpander.Expand(step.DisplayName, variables);
+            }
+            catch (LoomException ex)
+            {
+                RecordFailure(targetName, step.DisplayName, ex);
+                return false;
+            }
+
             var attempts = Math.Max(1, step.Retries + 1);
 
             for (var attempt = 1; attempt <= attempts; attempt++)
             {
-                logger.LogInformation("==> {DisplayName}{AttemptSuffix}", displayName, attempts > 1 ? $" (attempt {attempt}/{attempts})" : "");
-
-                var stepContext = new StepContext
+                if (cancellation.IsCancellationRequested)
                 {
-                    Workflow = workflowContext,
-                    DisplayName = displayName,
-                    Inputs = VariableExpander.ExpandAll(step.Inputs, variables),
-                };
+                    return false;
+                }
+
+                logger.LogInformation("==> {DisplayName}{AttemptSuffix}", displayName, attempts > 1 ? $" (attempt {attempt}/{attempts})" : "");
 
                 using var timeoutCts = step.Timeout is not null
                     ? CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token)
@@ -339,6 +381,14 @@ public sealed class Workflow(string name)
                 Exception? failure;
                 try
                 {
+                    var stepContext = new StepContext
+                    {
+                        Workflow = workflowContext,
+                        DisplayName = displayName,
+                        Inputs = VariableExpander.ExpandAll(step.Inputs, variables),
+                        RawInputs = step.Inputs,
+                    };
+
                     await step.Task.ExecuteAsync(stepContext, stepToken).ConfigureAwait(false);
                     return true;
                 }
@@ -356,32 +406,48 @@ public sealed class Workflow(string name)
                     failure = ex;
                 }
 
-                if (attempt < attempts)
+                if (attempt < attempts && !cancellation.IsCancellationRequested)
                 {
-                    logger.LogWarning("Step '{DisplayName}' failed (attempt {Attempt}/{Attempts}): {Message} - retrying.", displayName, attempt, attempts, failure.Message);
+                    var delay = RetryBackoff.DelayAfter(step.RetryDelay, attempt);
+                    logger.LogWarning("Step '{DisplayName}' failed (attempt {Attempt}/{Attempts}): {Message} - {Retrying}.", displayName, attempt, attempts, failure.Message, RetryBackoff.Describe(delay));
+
+                    try
+                    {
+                        await Task.Delay(delay, cancellation.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return false;
+                    }
+
                     continue;
                 }
 
-                lock (failuresLock)
-                {
-                    failures.Add(new StepFailure(targetName, displayName, failure));
-                }
-
-                logger.LogError("Step '{DisplayName}' failed: {Message}", displayName, failure.Message);
-                if (adoMode)
-                {
-                    AzureDevOpsLogging.LogIssue("error", $"{displayName}: {failure.Message}");
-                }
-
-                if (!continueOnError)
-                {
-                    cancellation.Cancel();
-                }
-
+                RecordFailure(targetName, displayName, failure);
                 return false;
             }
 
             return false;
+        }
+
+        void RecordFailure(string targetName, string stepName, Exception error)
+        {
+            lock (failuresLock)
+            {
+                failures.Add(new StepFailure(targetName, stepName, error));
+            }
+
+            // A LoomException's message is the whole story; anything else is a bug worth a stack trace.
+            logger.LogError(error is LoomException ? null : error, "Step '{DisplayName}' failed: {Message}", stepName, error.Message);
+            if (adoMode)
+            {
+                AzureDevOpsLogging.LogIssue("error", redactor.Redact($"{stepName}: {error.Message}"));
+            }
+
+            if (!continueOnError)
+            {
+                cancellation.Cancel();
+            }
         }
     }
 
@@ -389,7 +455,7 @@ public sealed class Workflow(string name)
         string.Equals(step.DisplayName, filter, StringComparison.OrdinalIgnoreCase)
         || string.Equals(step.Task.Name, filter, StringComparison.OrdinalIgnoreCase);
 
-    private void PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables)
+    private void PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor)
     {
         var resolvedTarget = options.Target ?? _defaultTargetName ?? SoleTargetOrThrow();
         Console.WriteLine($"Dry run for target '{resolvedTarget}' - nothing will be executed:");
@@ -401,6 +467,7 @@ public sealed class Workflow(string name)
             Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
             VariableOverrides = options.VariableOverrides,
             Variables = variables,
+            Redactor = redactor,
         };
 
         for (var waveIndex = 0; waveIndex < waves.Count; waveIndex++)
@@ -413,10 +480,18 @@ public sealed class Workflow(string name)
             {
                 var target = _targets[targetName];
 
-                if (target.Condition is not null && !target.Condition(evaluationContext))
+                try
                 {
-                    Console.WriteLine($"  [{targetName}] (skipped: condition not met)");
-                    continue;
+                    if (target.Condition is not null && !target.Condition(evaluationContext))
+                    {
+                        Console.WriteLine($"  [{targetName}] (skipped: condition not met)");
+                        continue;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // May depend on a variable only set at runtime, so report it but keep planning.
+                    Console.WriteLine($"  [{targetName}] (condition could not be evaluated: {redactor.Redact(ex.Message)})");
                 }
 
                 var steps = target.Steps.Where(step => options.OnlyStep is null || StepMatches(step, options.OnlyStep)).ToList();
@@ -430,8 +505,8 @@ public sealed class Workflow(string name)
 
                 foreach (var step in steps)
                 {
-                    var displayName = VariableExpander.ExpandOrDefault(step.DisplayName, variables);
-                    var retrySuffix = step.Retries > 0 ? $" (up to {step.Retries} retries)" : "";
+                    var displayName = redactor.Redact(VariableExpander.ExpandOrDefault(step.DisplayName, variables));
+                    var retrySuffix = RetryBackoff.DescribePlan(step.Retries, step.RetryDelay);
                     var timeoutSuffix = step.Timeout is { } timeout ? $" (timeout {timeout})" : "";
                     Console.WriteLine($"  [{targetName}]{parallelNote} {displayName}{retrySuffix}{timeoutSuffix}");
                 }
@@ -455,7 +530,8 @@ public sealed class Workflow(string name)
     /// <summary>
     /// Resolves which target to run, then groups it and its dependencies into "waves": each
     /// wave's targets have no dependency relationship between them (every dependency is in an
-    /// earlier wave), so they run concurrently, while later waves wait for the ones before them.
+    /// earlier wave). Waves give a valid start order and a readable dry-run plan; a real run
+    /// doesn't wait for a whole wave, only for each target's own dependencies.
     /// </summary>
     private List<List<string>> ResolveWaves(string? requestedTarget)
     {

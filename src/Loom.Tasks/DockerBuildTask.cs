@@ -55,7 +55,7 @@ public sealed class DockerBuildTask : ITask
             arguments.Add(platform);
         }
 
-        if (context.GetInput("noCache", "false") == "true")
+        if (context.GetBool("noCache"))
         {
             arguments.Add("--no-cache");
         }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Logging;
 
 namespace Loom.Core;
@@ -27,6 +28,8 @@ public sealed class WorkflowRunner
         var variables = MergeVariables(project.Variables, workflow.VariableOverrides);
         workflow.Variables = variables;
 
+        var redactor = new SecretRedactor(project.Secrets, variables);
+
         var stepsToRun = project.Steps
             .Where(step => onlyTask is null || string.Equals(step.Task, onlyTask, StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -45,20 +48,26 @@ public sealed class WorkflowRunner
                 var stepDisplayName = string.IsNullOrWhiteSpace(step.DisplayName)
                     ? step.Task
                     : VariableExpander.ExpandOrDefault(step.DisplayName, variables);
-                var retrySuffix = step.Retries > 0 ? $" (up to {step.Retries} retries)" : "";
+                var retrySuffix = RetryBackoff.DescribePlan(step.Retries, RetryDelayOf(step));
                 var timeoutSuffix = step.TimeoutSeconds is { } seconds ? $" (timeout {TimeSpan.FromSeconds(seconds)})" : "";
-                Console.WriteLine($"  [{step.Task}] {stepDisplayName}{retrySuffix}{timeoutSuffix}");
+                Console.WriteLine($"  [{step.Task}] {redactor.Redact(stepDisplayName)}{retrySuffix}{timeoutSuffix}");
             }
 
             return;
         }
 
-        var secretValues = project.Secrets
-            .Select(key => variables.GetValueOrDefault(key))
-            .Where(value => !string.IsNullOrEmpty(value))
-            .Select(value => value!)
-            .ToList();
-        var logger = secretValues.Count > 0 ? new RedactingLogger(workflow.Logger, secretValues) : workflow.Logger;
+        var logger = new RedactingLogger(workflow.Logger, redactor);
+
+        // Tasks log (and stream subprocess output) through the context they're given, so that has
+        // to carry the redacting logger too. Variables stays the same shared instance.
+        var taskWorkflow = new WorkflowContext
+        {
+            WorkingDirectory = workflow.WorkingDirectory,
+            Logger = logger,
+            VariableOverrides = workflow.VariableOverrides,
+            Variables = variables,
+            Redactor = redactor,
+        };
         var adoMode = azureDevOps ?? AzureDevOpsLogging.IsRunningInAzureDevOps;
 
         foreach (var step in stepsToRun)
@@ -79,8 +88,9 @@ public sealed class WorkflowRunner
 
                 var stepContext = new StepContext
                 {
-                    Workflow = workflow,
+                    Workflow = taskWorkflow,
                     DisplayName = displayName,
+                    RawInputs = step.Inputs,
                     Inputs = VariableExpander.ExpandAll(step.Inputs, variables),
                 };
 
@@ -106,28 +116,36 @@ public sealed class WorkflowRunner
                 }
                 catch (OperationCanceledException) when (timeoutCts is not null && timeoutCts.IsCancellationRequested)
                 {
-                    failure = new LoomTaskException($"Step '{displayName}' timed out after {timeout}.");
+                    failure = new LoomTaskException(redactor.Redact($"Step '{displayName}' timed out after {timeout}."));
                 }
                 catch (Exception ex)
                 {
-                    failure = ex;
+                    failure = redactor.Redact(ex);
                 }
 
                 if (attempt < attempts)
                 {
-                    logger.LogWarning("Step '{DisplayName}' failed (attempt {Attempt}/{Attempts}): {Message} - retrying.", displayName, attempt, attempts, failure.Message);
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var delay = RetryBackoff.DelayAfter(RetryDelayOf(step), attempt);
+                    logger.LogWarning("Step '{DisplayName}' failed (attempt {Attempt}/{Attempts}): {Message} - {Retrying}.", displayName, attempt, attempts, failure.Message, RetryBackoff.Describe(delay));
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
                 if (adoMode)
                 {
-                    AzureDevOpsLogging.LogIssue("error", $"{displayName}: {failure.Message}");
+                    AzureDevOpsLogging.LogIssue("error", redactor.Redact($"{displayName}: {failure.Message}"));
                 }
 
-                throw failure;
+                // Rethrow without resetting the original stack trace.
+                ExceptionDispatchInfo.Throw(failure);
             }
         }
     }
+
+    private static TimeSpan? RetryDelayOf(TaskStep step) =>
+        step.RetryDelaySeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
 
     private static ConcurrentDictionary<string, string> MergeVariables(
         IReadOnlyDictionary<string, string> projectDefaults,

@@ -29,4 +29,13 @@ public sealed class WorkflowContext
     /// </summary>
     public ConcurrentDictionary<string, string> Variables { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
+
+    internal SecretRedactor Redactor { get; init; } = new([]);
+
+    /// <summary>
+    /// Whether a variable was declared secret, so its value is redacted from logs. A task about to
+    /// produce such a value should check this and not log it: redaction only starts once the value
+    /// is in <see cref="Variables"/>.
+    /// </summary>
+    public bool IsSecret(string variableName) => Redactor.IsSecret(variableName);
 }

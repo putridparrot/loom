@@ -21,13 +21,13 @@ public class ProcessRunnerTests
                 cts.Token);
 
             var startDeadline = DateTime.UtcNow.AddSeconds(10);
-            while (!File.Exists(pidFile) && DateTime.UtcNow < startDeadline)
+            int pid;
+            while (!TryReadPid(pidFile, out pid) && DateTime.UtcNow < startDeadline)
             {
                 await Task.Delay(50);
             }
 
-            Assert.True(File.Exists(pidFile), "child process did not report its PID in time");
-            var pid = int.Parse((await File.ReadAllTextAsync(pidFile)).Trim());
+            Assert.True(pid > 0, "child process did not report its PID in time");
             Assert.True(IsProcessRunning(pid), "child process should be running before cancellation");
 
             cts.Cancel();
@@ -45,6 +45,20 @@ public class ProcessRunnerTests
         finally
         {
             File.Delete(pidFile);
+        }
+    }
+
+    // The file exists before the child has finished writing (and closed) it.
+    private static bool TryReadPid(string path, out int pid)
+    {
+        pid = 0;
+        try
+        {
+            return File.Exists(path) && int.TryParse(File.ReadAllText(path).Trim(), out pid);
+        }
+        catch (IOException)
+        {
+            return false;
         }
     }
 

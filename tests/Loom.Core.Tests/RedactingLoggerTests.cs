@@ -47,4 +47,18 @@ public class RedactingLoggerTests
 
         Assert.Equal("password ***", Assert.Single(inner.Messages));
     }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Log_RedactsEachLineOfAMultiLineSecret(string newLine)
+    {
+        var inner = new CapturingLogger();
+        var logger = new RedactingLogger(inner, [string.Join(newLine, "{", "  \"key\": \"MIIEvQ\"", "}")]);
+
+        logger.LogInformation("{Line}", "  \"key\": \"MIIEvQ\"");
+        logger.LogInformation("{Line}", "unrelated { braces }");
+
+        Assert.Equal(["  ***", "unrelated { braces }"], inner.Messages);
+    }
 }

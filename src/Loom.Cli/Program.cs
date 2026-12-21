@@ -72,22 +72,16 @@ static async Task<int> RunAsync(string[] args)
         VariableOverrides = options.VariableOverrides,
     };
 
-    using var cancellation = new CancellationTokenSource();
-    Console.CancelKeyPress += (_, e) =>
-    {
-        e.Cancel = true;
-        cancellation.Cancel();
-    };
-
     var runner = provider.GetRequiredService<WorkflowRunner>();
-    await runner.RunAsync(project, workflow, options.OnlyTask, options.DryRun, options.AzureDevOps, cancellation.Token);
+    var exitCode = await CancellableRun.RunAsync(cancellationToken =>
+        runner.RunAsync(project, workflow, options.OnlyTask, options.DryRun, options.AzureDevOps, cancellationToken));
 
-    if (!options.DryRun)
+    if (exitCode == 0 && !options.DryRun)
     {
         logger.LogInformation("Workflow completed successfully.");
     }
 
-    return 0;
+    return exitCode;
 }
 
 static int ListTasks(string[] args)

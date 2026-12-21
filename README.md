@@ -45,6 +45,7 @@ src/
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
 tests/
   Loom.Core.Tests/
+  Loom.Cli.Tests/
   Loom.Tasks.Tests/
   Loom.Tasks.DotNet.Tests/
   Loom.Tasks.Git.Tests/
@@ -54,7 +55,7 @@ samples/consumer/   a separate mini-workflow using #:package instead of #:projec
                     Loom works when consumed like any other NuGet-packaged dependency
 samples/plugin/   a real plugin task (LoomSamplePlugin.csproj, references only the Loom.Core
                   package) plus a demo.loom.json that runs it via loom's default plugin folder
-local-packages/   packed .nupkg output (gitignored; recreated by `dotnet pack`)
+local-packages/   packed .nupkg output (contents gitignored; recreated by `dotnet pack`)
 workflow.loom.cs   example workflow (also used to build/test/package Loom itself)
 ```
 
@@ -86,7 +87,7 @@ return await new Workflow("MyApp")
     .Target("transform", t => t.Step("Switch appsettings to $(environment)", new TransformConfigTask(), s => s
         .Input("source", "src/MyApp/appsettings.json")
         .Input("overlay", "src/MyApp/appsettings.$(environment).json")
-        .Input("output", "src/MyApp/appsettings.json")))
+        .Input("output", "dist/appsettings.json")))
     .Target("build", t => t.Step("Build", new DotNetBuildTask(), s => s.Input("project", "src/MyApp/MyApp.csproj")))
     .Target("test", t => t
         .DependsOn("build")
@@ -125,14 +126,16 @@ dotnet run workflow.loom.cs -- --target build
   display name or underlying task name — useful for running just one step locally.
 - Exit code is `0` on success, `1` if every failure was a recognized `LoomException`
   (bad arguments, an unknown target, a dependency cycle, a task failure), `2` if anything
-  unexpected failed — safe to use directly as a CI gate.
+  unexpected failed (its stack trace is logged), `130` if the run was cancelled (Ctrl+C) —
+  safe to use directly as a CI gate.
 
 ### Parallelism
 
-Targets run in "waves" computed from the dependency graph you already declare with
-`.DependsOn(...)` — no separate syntax needed. Targets with no dependency relationship
-between them land in the same wave and run concurrently; a target waits only for its own
-dependencies, not for unrelated ones. In `workflow.loom.cs`, `transform` and `build` have
+Targets are scheduled from the dependency graph you already declare with `.DependsOn(...)` —
+no separate syntax needed. Targets with no dependency relationship between them run
+concurrently, including ones whose steps are synchronous; a target starts as soon as its own
+dependencies finish, without waiting for unrelated ones. (`--dry-run` groups targets into
+"waves" to make the plan readable, but a real run doesn't pause between waves.) In `workflow.loom.cs`, `transform` and `build` have
 no dependency on each other, so they run at the same time; `test` and `package` both only
 depend on `build`, so once `build` finishes they *also* run concurrently with each other.
 
@@ -162,19 +165,28 @@ in `--dry-run`, can be targeted individually with `--step`, gets its own retry c
     .ForEach(
         [
             "tests/Loom.Core.Tests/Loom.Core.Tests.csproj",
+            "tests/Loom.Cli.Tests/Loom.Cli.Tests.csproj",
             "tests/Loom.Tasks.Tests/Loom.Tasks.Tests.csproj",
             "tests/Loom.Tasks.DotNet.Tests/Loom.Tasks.DotNet.Tests.csproj",
             "tests/Loom.Tasks.Git.Tests/Loom.Tasks.Git.Tests.csproj",
         ],
         project => $"Test {Path.GetFileNameWithoutExtension(project)}",
         new DotNetTestTask(),
-        (project, s) => s.Input("project", project).Input("configuration", "Release")))
+        (project, s) => s
+            .Input("project", project)
+            .Input("configuration", "Release")
+            .Input("noBuild", "true")))   // "build" already built it
 ```
 
 ```text
 $ dotnet run workflow.loom.cs -- --target test --dry-run
 Wave 1:
+  [build] Capture .NET SDK version
+  [build] Build Loom.slnx (SDK $(dotnet_sdk_version))
+
+Wave 2:
   [test] (steps run in parallel) Test Loom.Core.Tests
+  [test] (steps run in parallel) Test Loom.Cli.Tests
   [test] (steps run in parallel) Test Loom.Tasks.Tests
   [test] (steps run in parallel) Test Loom.Tasks.DotNet.Tests
   [test] (steps run in parallel) Test Loom.Tasks.Git.Tests
@@ -211,6 +223,7 @@ dotnet run workflow.loom.cs -- --target docker                                  
 dotnet run workflow.loom.cs -- --target docker --set build_reason=PullRequest      # skips it, exit code 0
 ```
 
+A condition that throws (e.g. reading a variable that doesn't exist) fails its target.
 `--dry-run` reflects this too — a skipped target shows as `(skipped: condition not met)`
 without listing its steps. `.When(...)` is target-level only (there's no per-step
 equivalent); for a single step that needs to be conditional, put an early return at the
@@ -253,9 +266,12 @@ usual case:
 .Step("Build image", new DockerBuildTask(), s => s.Input("tag", "myapp:$(environment)"), retries: 2)
 ```
 
-That's up to 2 extra attempts (3 total) with no delay between them. Each attempt logs
+That's up to 2 extra attempts (3 total) with no delay between them. Add
+`retryDelay: TimeSpan.FromSeconds(5)` to wait before the first retry; the wait doubles
+before each later one (5s, 10s, 20s...), up to five minutes. Each attempt logs
 `(attempt N/M)`; only the final failure is recorded if every attempt fails. The JSON
-format has the same thing as a per-step `"retries"` number (see below).
+format has the same thing as per-step `"retries"` and `"retryDelaySeconds"` numbers (see
+below).
 
 ### Timeouts and cancellation
 
@@ -272,6 +288,7 @@ timeout, by a sibling step's failure in fail-fast mode, or by Ctrl+C — rather 
 walking away and leaving it running in the background. `ProcessRunner` (what every
 process-based task, including `exec`, is built on) kills the whole process tree, not just
 the top-level process, so a script that spawns its own children doesn't leak them either.
+A second Ctrl+C terminates Loom immediately, for a step that ignores cancellation.
 The JSON format has the same thing as a per-step `"timeoutSeconds"` number (see below).
 
 ### Secrets
@@ -279,16 +296,32 @@ The JSON format has the same thing as a per-step `"timeoutSeconds"` number (see 
 `.WithSecret(key, value)` works exactly like `.WithVariable(key, value)` - the value is
 usable in `$(name)` expansion and steps see it normally - except its resolved value (default
 or overridden with `--set`) is replaced with `***` everywhere Loom logs, including
-subprocess stdout/stderr streamed through a task like `exec` or `dotnet-build`:
+subprocess stdout/stderr streamed through a task like `exec` or `dotnet-build`, Azure
+Pipelines annotations, `--dry-run` plans, and error text:
 
 ```csharp
 .WithSecret("connection_string", "Server=...;Password=...;")
 ```
 
+When a step produces the secret at runtime, declare it by name alone. `exec` then keeps the
+captured output out of the log (stderr is still logged), and the value is redacted once it's set:
+
+```csharp
+.WithSecret("access_token")
+.Step("Get token", new ExecTask(), s => s
+    .Input("command", "az")
+    .Input("arguments", "account get-access-token --query accessToken -o tsv")
+    .Input("captureStdoutAs", "access_token"))
+```
+
+A custom task that produces a secret should set the variable before logging anything that
+contains it; `context.Workflow.IsSecret(name)` says whether a variable was declared secret. For
+a multi-line secret such as a PEM key, each line of four or more characters is redacted too.
+
 Redaction only touches *log output* - the actual files a task writes (e.g. `render-template`'s
 output) still contain the real value, since that's the point of writing them. The JSON
-format has a project-level `"secrets"` array naming which `"variables"` entries to redact
-(see below).
+format has a project-level `"secrets"` array naming the variables to redact, including ones
+only set at runtime (see below).
 
 ### A step can produce a variable for later steps
 
@@ -366,7 +399,9 @@ Promote it to `Loom.Tasks` only once it's actually reused across projects.
 ### Two ways to transform config: `transform-config` vs. `render-template`
 
 - **`transform-config`** does a structural JSON overlay-merge (`source` + `overlay` ->
-  `output`, nested objects merge, everything else is replaced by the overlay). Best when
+  `output`, nested objects merge, everything else - arrays included - is replaced by the
+  overlay). Keys match ignoring case. `output` is required: writing over `source` would
+  leave one environment's values behind when you switch to another. Best when
   the file is JSON and the per-environment change is "only override these few keys" —
   `appsettings.json` / `local.settings.json`.
 - **`render-template`** renders a [Scriban](https://github.com/scriban/scriban) template
@@ -374,7 +409,8 @@ Promote it to `Loom.Tasks` only once it's actually reused across projects.
   against every variable the workflow knows about — every `.WithVariable(...)` default and
   every `--environment`/`--set` override, whatever the file's format (XML, YAML, `.env`,
   anything text-based). Use it when the shape of the output actually needs to change
-  per-environment, not just a handful of values.
+  per-environment, not just a handful of values. A variable the template uses but the workflow
+  doesn't define is an error; set the `allowUndefined` input to `true` to render it as empty text.
 
   `workflow.loom.cs`'s `transform` target renders `samples/web.config.scriban` — a
   `web.config` with a conditional (`EnableDebug` on everywhere except `production`) and a
@@ -453,7 +489,12 @@ whatever doesn't have (or doesn't need) a dedicated task:
 
 `arguments` is one string, split by `CommandLineTokenizer` the way a shell would — spaces
 separate arguments, and a double-quoted segment keeps its spaces as a single argument (so
-values containing spaces don't get split apart). `workingDirectory` is optional and
+values containing spaces don't get split apart). Variables are substituted *after* splitting,
+so `$(message)` is always part of a single argument whatever its value contains (an empty one
+becomes an empty argument); to pass several arguments, write them out separately.
+On Windows, a bare command that isn't an `.exe` is also looked up on `PATH` as a `.cmd`/`.bat`
+(`npm`, `az`, ...); arguments containing `"`, `%` or a line break are rejected for those,
+because cmd.exe can't pass them through safely. `workingDirectory` is optional and
 relative to the workflow's own working directory.
 
 `workflow.loom.cs` has both wired up as standalone `docker` and `helm` targets (each
@@ -479,14 +520,17 @@ available through the `loom` CLI and a JSON file:
       "inputs": {
         "source": "src/MyApp/appsettings.json",
         "overlay": "src/MyApp/appsettings.$(environment).json",
-        "output": "src/MyApp/appsettings.json"
+        "output": "dist/appsettings.json"
       }
     },
-    { "task": "dotnet-build", "inputs": { "project": "src/MyApp/MyApp.csproj" }, "retries": 2, "timeoutSeconds": 300 },
+    { "task": "dotnet-build", "inputs": { "project": "src/MyApp/MyApp.csproj" }, "retries": 2, "retryDelaySeconds": 5, "timeoutSeconds": 300 },
     { "task": "dotnet-test", "inputs": { "project": "tests/MyApp.Tests/MyApp.Tests.csproj" } }
   ]
 }
 ```
+
+A property Loom doesn't recognize, such as a misspelled `"retries"`, is an error (`"$schema"`
+is allowed at the top level, for editors).
 
 ```sh
 dotnet run --project src/Loom.Cli -- tasks
@@ -595,7 +639,7 @@ Loom needs no special pipeline task — call it like any other CLI step:
 steps:
   - task: UseDotNet@2
     inputs:
-      version: '10.x'
+      version: '10.x'   # match the SDK in your global.json
   - script: dotnet run workflow.loom.cs -- --environment $(environment)
     displayName: 'Run Loom workflow'
 ```
