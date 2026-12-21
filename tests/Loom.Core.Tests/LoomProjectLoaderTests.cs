@@ -39,6 +39,17 @@ public sealed class LoomProjectLoaderTests : IDisposable
     public void Load_ThrowsALoomExceptionForABadProject(string json, string expected) =>
         Assert.Contains(expected, Assert.Throws<LoomException>(() => Load(json)).Message);
 
+    [Theory]
+    [InlineData("""{ "secret": ["x"], "steps": [ { "task": "exec" } ] }""", "unknown properties: secret.")]
+    [InlineData("""{ "stpes": [ { "task": "exec" } ] }""", "unknown properties: stpes.")]
+    [InlineData("""{ "steps": [ { "task": "exec", "displayName": "Run", "retires": 2, "timeout": 5 } ] }""", "step 'Run' has unknown properties: retires, timeout.")]
+    public void Load_RejectsUnknownProperties(string json, string expected) =>
+        Assert.Contains(expected, Assert.Throws<LoomException>(() => Load(json)).Message);
+
+    [Fact]
+    public void Load_AllowsASchemaReferenceAndAnyPropertyCasing() =>
+        Assert.Equal(2, Load("""{ "$schema": "loom.schema.json", "Steps": [ { "Task": "exec", "RETRIES": 2 } ] }""").Steps[0].Retries);
+
     [Fact]
     public void Load_ThrowsWhenTheFileIsMissing() =>
         Assert.Throws<LoomException>(() => LoomProjectLoader.Load(_path + ".missing"));

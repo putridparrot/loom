@@ -75,6 +75,43 @@ public class SecretLeakTests
     }
 
     [Fact]
+    public async Task Workflow_RedactsASecretProducedWhileRunning()
+    {
+        var workflow = new Workflow("test").WithSecret("token")
+            .Step("Fetch", ctx =>
+            {
+                Assert.True(ctx.Workflow.IsSecret("TOKEN"));
+                ctx.Workflow.Variables["token"] = "hunter2";
+            })
+            .Step("Use $(token)", new RecordingTask("noop", _ => throw new LoomTaskException("rejected hunter2")));
+
+        var output = await ConsoleCapture.CaptureAsync(() => workflow.RunAsync(["--ado"]));
+
+        Assert.Contains("Use ***", output);
+        Assert.Contains("rejected ***", output);
+        Assert.DoesNotContain("hunter2", output);
+    }
+
+    [Fact]
+    public async Task JsonRunner_RedactsASecretProducedWhileRunning()
+    {
+        var logger = new CapturingLogger();
+        var task = new RecordingTask("noop", ctx =>
+        {
+            ctx.Workflow.Variables["token"] = "first-value";
+            ctx.Workflow.Logger.LogInformation("got first-value");
+            ctx.Workflow.Variables["token"] = "second-value";
+            ctx.Workflow.Logger.LogInformation("replaced first-value with second-value");
+        });
+        var project = new LoomProject { Secrets = ["token"], Steps = [new TaskStep { Task = "noop" }] };
+
+        await new WorkflowRunner(new TaskRegistry([task])).RunAsync(project, NewContext(logger), azureDevOps: false);
+
+        Assert.Contains("got ***", logger.Messages);
+        Assert.Contains("replaced *** with ***", logger.Messages);
+    }
+
+    [Fact]
     public void RedactingLogger_ReplacesTheLongestSecretFirst()
     {
         var inner = new CapturingLogger();

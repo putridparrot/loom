@@ -303,10 +303,25 @@ Pipelines annotations, `--dry-run` plans, and error text:
 .WithSecret("connection_string", "Server=...;Password=...;")
 ```
 
+When a step produces the secret at runtime, declare it by name alone. `exec` then keeps the
+captured output out of the log (stderr is still logged), and the value is redacted once it's set:
+
+```csharp
+.WithSecret("access_token")
+.Step("Get token", new ExecTask(), s => s
+    .Input("command", "az")
+    .Input("arguments", "account get-access-token --query accessToken -o tsv")
+    .Input("captureStdoutAs", "access_token"))
+```
+
+A custom task that produces a secret should set the variable before logging anything that
+contains it; `context.Workflow.IsSecret(name)` says whether a variable was declared secret. For
+a multi-line secret such as a PEM key, each line of four or more characters is redacted too.
+
 Redaction only touches *log output* - the actual files a task writes (e.g. `render-template`'s
 output) still contain the real value, since that's the point of writing them. The JSON
-format has a project-level `"secrets"` array naming which `"variables"` entries to redact
-(see below).
+format has a project-level `"secrets"` array naming the variables to redact, including ones
+only set at runtime (see below).
 
 ### A step can produce a variable for later steps
 
@@ -394,7 +409,8 @@ Promote it to `Loom.Tasks` only once it's actually reused across projects.
   against every variable the workflow knows about — every `.WithVariable(...)` default and
   every `--environment`/`--set` override, whatever the file's format (XML, YAML, `.env`,
   anything text-based). Use it when the shape of the output actually needs to change
-  per-environment, not just a handful of values.
+  per-environment, not just a handful of values. A variable the template uses but the workflow
+  doesn't define is an error; set the `allowUndefined` input to `true` to render it as empty text.
 
   `workflow.loom.cs`'s `transform` target renders `samples/web.config.scriban` — a
   `web.config` with a conditional (`EnableDebug` on everywhere except `production`) and a
@@ -512,6 +528,9 @@ available through the `loom` CLI and a JSON file:
   ]
 }
 ```
+
+A property Loom doesn't recognize, such as a misspelled `"retries"`, is an error (`"$schema"`
+is allowed at the top level, for editors).
 
 ```sh
 dotnet run --project src/Loom.Cli -- tasks

@@ -28,7 +28,7 @@ public sealed class WorkflowRunner
         var variables = MergeVariables(project.Variables, workflow.VariableOverrides);
         workflow.Variables = variables;
 
-        var redactor = new SecretRedactor(project.Secrets.Select(key => variables.GetValueOrDefault(key)));
+        var redactor = new SecretRedactor(project.Secrets, variables);
 
         var stepsToRun = project.Steps
             .Where(step => onlyTask is null || string.Equals(step.Task, onlyTask, StringComparison.OrdinalIgnoreCase))
@@ -56,7 +56,7 @@ public sealed class WorkflowRunner
             return;
         }
 
-        var logger = redactor.HasSecrets ? new RedactingLogger(workflow.Logger, redactor) : workflow.Logger;
+        var logger = new RedactingLogger(workflow.Logger, redactor);
 
         // Tasks log (and stream subprocess output) through the context they're given, so that has
         // to carry the redacting logger too. Variables stays the same shared instance.
@@ -66,6 +66,7 @@ public sealed class WorkflowRunner
             Logger = logger,
             VariableOverrides = workflow.VariableOverrides,
             Variables = variables,
+            Redactor = redactor,
         };
         var adoMode = azureDevOps ?? AzureDevOpsLogging.IsRunningInAzureDevOps;
 

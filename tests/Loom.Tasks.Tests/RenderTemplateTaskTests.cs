@@ -64,18 +64,51 @@ public class RenderTemplateTaskTests : IDisposable
         await Assert.ThrowsAsync<LoomTaskException>(() => RunAsync());
     }
 
+    [Theory]
+    [InlineData("value={{ missing }}")]
+    [InlineData("{{ if missing }}x{{ end }}")]
+    public async Task ExecuteAsync_ThrowsOnAnUndefinedVariableWithoutWritingOutput(string template)
+    {
+        WriteTemplate(template);
+
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => RunAsync());
+
+        Assert.Contains("missing", ex.Message);
+        Assert.False(File.Exists(Path.Combine(_root, "output.txt")));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RendersAnUndefinedVariableAsEmptyWhenAllowed()
+    {
+        WriteTemplate("value={{ missing }}");
+
+        await RunAsync(allowUndefined: "true");
+
+        Assert.Equal("value=", ReadOutput());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AllowsVariablesTheTemplateDefinesItself()
+    {
+        WriteTemplate("{{ x = 'a' }}{{ for i in 1..2 }}{{ x }}{{ i }}{{ for.last }} {{ end }}");
+
+        await RunAsync();
+
+        Assert.Equal("a1false a2true ", ReadOutput());
+    }
+
     private void WriteTemplate(string contents) => File.WriteAllText(Path.Combine(_root, "template.scriban"), contents);
 
     private string ReadOutput() => File.ReadAllText(Path.Combine(_root, "output.txt"));
 
-    private async Task RunAsync(IReadOnlyDictionary<string, string>? variables = null)
+    private async Task RunAsync(IReadOnlyDictionary<string, string>? variables = null, string allowUndefined = "")
     {
         var task = new RenderTemplateTask();
-        var context = NewStepContext(variables);
+        var context = NewStepContext(variables, allowUndefined);
         await task.ExecuteAsync(context, CancellationToken.None);
     }
 
-    private StepContext NewStepContext(IReadOnlyDictionary<string, string>? variables = null) => new()
+    private StepContext NewStepContext(IReadOnlyDictionary<string, string>? variables = null, string allowUndefined = "") => new()
     {
         Workflow = new WorkflowContext
         {
@@ -88,6 +121,7 @@ public class RenderTemplateTaskTests : IDisposable
         {
             ["template"] = "template.scriban",
             ["output"] = "output.txt",
+            ["allowUndefined"] = allowUndefined,
         },
     };
 }

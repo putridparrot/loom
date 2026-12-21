@@ -60,6 +60,16 @@ public sealed class Workflow(string name)
         return this;
     }
 
+    /// <summary>
+    /// Declares a secret that has no value yet, because a step produces it (e.g. <c>exec</c>'s
+    /// <c>captureStdoutAs</c>) or it must be given with <c>--set</c>. Redacted from the moment it is set.
+    /// </summary>
+    public Workflow WithSecret(string key)
+    {
+        _secretKeys.Add(key);
+        return this;
+    }
+
     /// <summary>Which target to run when <c>--target</c> isn't passed on the command line. Defaults to the only target, if there's just one.</summary>
     public Workflow DefaultTarget(string targetName)
     {
@@ -181,7 +191,7 @@ public sealed class Workflow(string name)
 
         var variables = MergeVariables(_variables, options.VariableOverrides);
 
-        var redactor = new SecretRedactor(_secretKeys.Select(key => variables.GetValueOrDefault(key)));
+        var redactor = new SecretRedactor(_secretKeys, variables);
 
         if (options.DryRun)
         {
@@ -197,11 +207,7 @@ public sealed class Workflow(string name)
             })
             .SetMinimumLevel(options.Verbose ? LogLevel.Debug : LogLevel.Information));
 
-        ILogger logger = loggerFactory.CreateLogger(Name);
-        if (redactor.HasSecrets)
-        {
-            logger = new RedactingLogger(logger, redactor);
-        }
+        var logger = new RedactingLogger(loggerFactory.CreateLogger(Name), redactor);
 
         var workflowContext = new WorkflowContext
         {
@@ -209,6 +215,7 @@ public sealed class Workflow(string name)
             Logger = logger,
             VariableOverrides = options.VariableOverrides,
             Variables = variables,
+            Redactor = redactor,
         };
 
         var continueOnError = options.ContinueOnError ?? _continueOnError;
@@ -460,6 +467,7 @@ public sealed class Workflow(string name)
             Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
             VariableOverrides = options.VariableOverrides,
             Variables = variables,
+            Redactor = redactor,
         };
 
         for (var waveIndex = 0; waveIndex < waves.Count; waveIndex++)

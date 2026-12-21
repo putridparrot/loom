@@ -3,30 +3,49 @@ namespace Loom.Core;
 /// <summary>
 /// Replaces known secret values with <c>***</c>. Shared by everything that writes text a user
 /// or CI system can see: the logger, Azure Pipelines annotations, dry-run plans, and errors.
+/// Safe to use from concurrent steps.
 /// </summary>
 internal sealed class SecretRedactor
 {
-    private readonly string[] _values;
+    /// <summary>Shorter lines of a multi-line secret ("{", "},") reveal nothing, and redacting them would garble unrelated output.</summary>
+    private const int MinimumLineLength = 4;
+
+    private readonly HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IReadOnlyDictionary<string, string>? _variables;
+    private readonly HashSet<string> _known = new(StringComparer.Ordinal);
+    private readonly object _lock = new();
+
+    /// <summary>Everything to replace, longest first. Swapped as a whole, never modified in place.</summary>
+    private volatile string[] _patterns = [];
 
     public SecretRedactor(IEnumerable<string?> values)
     {
-        // Longest first: otherwise a secret that is a prefix of another would be replaced
-        // inside it, leaving the rest of the longer secret readable.
-        _values = values
-            .Where(value => !string.IsNullOrEmpty(value))
-            .Select(value => value!)
-            .Distinct(StringComparer.Ordinal)
-            .OrderByDescending(value => value.Length)
-            .ToArray();
+        foreach (var value in values)
+        {
+            Add(value);
+        }
     }
 
-    public bool HasSecrets => _values.Length > 0;
+    /// <summary>
+    /// Redacts the values of the named variables, including one a step only sets (or changes) while
+    /// the workflow is running.
+    /// </summary>
+    public SecretRedactor(IEnumerable<string> names, IReadOnlyDictionary<string, string> variables)
+    {
+        _names.UnionWith(names);
+        _variables = variables;
+        AddCurrentValues();
+    }
+
+    public bool IsSecret(string variableName) => _names.Contains(variableName);
 
     public string Redact(string text)
     {
-        foreach (var value in _values)
+        AddCurrentValues();
+
+        foreach (var pattern in _patterns)
         {
-            text = text.Replace(value, "***", StringComparison.Ordinal);
+            text = text.Replace(pattern, "***", StringComparison.Ordinal);
         }
 
         return text;
@@ -49,4 +68,54 @@ internal sealed class SecretRedactor
             ? new LoomTaskException(Redact(exception.Message))
             : new InvalidOperationException(Redact(text));
     }
+
+    private void AddCurrentValues()
+    {
+        if (_variables is null)
+        {
+            return;
+        }
+
+        foreach (var name in _names)
+        {
+            if (_variables.TryGetValue(name, out var value))
+            {
+                Add(value);
+            }
+        }
+    }
+
+    private void Add(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return;
+        }
+
+        lock (_lock)
+        {
+            // Earlier values stay redacted: a secret that has been replaced may still be printed.
+            if (!_known.Add(value))
+            {
+                return;
+            }
+
+            // Longest first: otherwise a secret that is a prefix of another would be replaced
+            // inside it, leaving the rest of the longer secret readable.
+            _patterns = _patterns
+                .Append(value)
+                .Concat(LinesOf(value))
+                .Distinct(StringComparer.Ordinal)
+                .OrderByDescending(pattern => pattern.Length)
+                .ToArray();
+        }
+    }
+
+    /// <summary>Process output is logged a line at a time, so a multi-line secret (a PEM key, say) never appears whole.</summary>
+    private static IEnumerable<string> LinesOf(string value) =>
+        value.IndexOfAny(['\r', '\n']) < 0
+            ? []
+            : value
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(line => line.Length >= MinimumLineLength && line.Any(char.IsLetterOrDigit));
 }

@@ -9,13 +9,25 @@ namespace Loom.Core;
 public static class ProcessRunner
 {
     /// <param name="capturedOutput">When given, every stdout line is also appended to it (in addition to being logged) - e.g. so a caller can turn command output into a workflow variable.</param>
+    public static Task<int> RunAsync(
+        string fileName,
+        IEnumerable<string> arguments,
+        string workingDirectory,
+        ILogger logger,
+        CancellationToken cancellationToken,
+        StringBuilder? capturedOutput = null) =>
+        RunAsync(fileName, arguments, workingDirectory, logger, cancellationToken, capturedOutput, logStandardOutput: true);
+
+    /// <param name="capturedOutput">When given, every stdout line is also appended to it.</param>
+    /// <param name="logStandardOutput">False to keep stdout out of the log, for a command that prints a secret. Stderr is always logged.</param>
     public static async Task<int> RunAsync(
         string fileName,
         IEnumerable<string> arguments,
         string workingDirectory,
         ILogger logger,
         CancellationToken cancellationToken,
-        StringBuilder? capturedOutput = null)
+        StringBuilder? capturedOutput,
+        bool logStandardOutput)
     {
         var argumentList = arguments.ToList();
         var startInfo = NewStartInfo(fileName, workingDirectory);
@@ -29,7 +41,11 @@ public static class ProcessRunner
         {
             if (e.Data is not null)
             {
-                logger.LogInformation("{Line}", e.Data);
+                if (logStandardOutput)
+                {
+                    logger.LogInformation("{Line}", e.Data);
+                }
+
                 capturedOutput?.AppendLine(e.Data);
             }
         };

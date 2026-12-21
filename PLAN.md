@@ -16,6 +16,9 @@ Small and independent.
 - [x] Optional delay/backoff between retries, in both runners (moves to one place after phase 3).
 - [x] `transform-config`: stop overwriting the source by default, since switching environments twice leaves stale values. **Decided:** `output` is required.
 - [x] `transform-config`: the doc comment claims ASP.NET Core layering, but the merge is case-sensitive and replaces arrays. **Decided:** keys match ignoring case; arrays are still replaced and the comment says so.
+- [x] Secrets: redact each line of a multi-line value, and values a step sets at runtime (`WithSecret(name)`).
+- [x] Unknown properties in `*.loom.json` are an error (unknown task inputs are phase 2).
+- [x] `render-template`: an undefined variable is an error unless `allowUndefined` is true.
 
 ## 2. Typed task options
 

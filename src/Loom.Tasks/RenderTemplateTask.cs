@@ -11,6 +11,8 @@ namespace Loom.Tasks;
 /// variables — loops, conditionals, and any text output, not just JSON. Complements
 /// <see cref="TransformConfigTask"/>, which does a structural overlay-merge and is a better fit when
 /// the file in question is JSON and the change is "only override these few keys".
+/// An undefined variable is an error unless the <c>allowUndefined</c> input is true, in which case it
+/// renders as empty text.
 /// </summary>
 public sealed class RenderTemplateTask : ITask
 {
@@ -40,7 +42,7 @@ public sealed class RenderTemplateTask : ITask
             model[key] = value;
         }
 
-        var templateContext = new TemplateContext();
+        var templateContext = new TemplateContext { StrictVariables = !context.GetBool("allowUndefined") };
         templateContext.PushGlobal(model);
 
         string rendered;

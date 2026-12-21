@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Loom.Core;
 
 /// <summary>A single step in a workflow: which registered task to run, and its inputs.</summary>
@@ -20,6 +23,10 @@ public sealed class TaskStep
 
     /// <summary>Max seconds per attempt; a timed-out attempt is treated like a thrown exception (retried if attempts remain, its child process killed). Omit for no timeout.</summary>
     public int? TimeoutSeconds { get; init; }
+
+    /// <summary>Properties that match nothing above; <see cref="LoomProjectLoader"/> rejects them.</summary>
+    [JsonInclude, JsonExtensionData]
+    internal Dictionary<string, JsonElement>? UnknownProperties { get; set; }
 }
 
 /// <summary>The deserialized shape of a <c>*.loom.json</c> project file: an ordered pipeline of steps plus default variables.</summary>
@@ -34,4 +41,8 @@ public sealed class LoomProject
     public List<string> Secrets { get; init; } = new();
 
     public List<TaskStep> Steps { get; init; } = new();
+
+    /// <summary>Properties that match nothing above; <see cref="LoomProjectLoader"/> rejects them.</summary>
+    [JsonInclude, JsonExtensionData]
+    internal Dictionary<string, JsonElement>? UnknownProperties { get; set; }
 }
