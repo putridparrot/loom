@@ -8,9 +8,33 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <!-- CI passes -p:Version=... for a release; see the "pack" target in workflow.loom.cs. -->
+    <Version>0.2.0</Version>
     <Authors>Loom contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/putridparrot/loom</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/putridparrot/loom</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>build;task-runner;pipeline;workflow;ci;devops</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Source Link (built into the SDK) records the commit; symbols go to a .snupkg next to each .nupkg. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+
+  <!-- Deterministic paths in CI builds, so the published PDBs don't contain the build agent's folders. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(TF_BUILD)' == 'True'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)tests/CiEnvironmentReset.cs" Link="CiEnvironmentReset.cs" />
+  </ItemGroup>
 
 </Project>

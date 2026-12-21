@@ -13,13 +13,17 @@ public sealed class StepContext
     public IReadOnlyDictionary<string, string> RawInputs { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The inputs given as lists (a JSON array, or <see cref="StepInputs.Input(string, IEnumerable{string})"/>), each item already expanded.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ListInputs { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
     public string GetRequiredInput(string key) =>
-        Inputs.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
+        GetInputOrDefault(key) is { } value && !string.IsNullOrWhiteSpace(value)
             ? value
             : throw new LoomTaskException($"Step '{DisplayName}' is missing required input '{key}'.");
 
     public string GetInput(string key, string defaultValue) =>
-        Inputs.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : defaultValue;
+        GetInputOrDefault(key) is { } value && !string.IsNullOrWhiteSpace(value) ? value : defaultValue;
 
     /// <summary>Reads a true/false input, ignoring case; anything else is an error rather than silently false.</summary>
     public bool GetBool(string key, bool defaultValue = false)
@@ -35,5 +39,9 @@ public sealed class StepContext
             : throw new LoomTaskException($"Step '{DisplayName}': input '{key}' must be 'true' or 'false', got '{value}'.");
     }
 
-    public string? GetInputOrDefault(string key) => Inputs.GetValueOrDefault(key);
+    /// <summary>Reads a single-value input; one given as a list is an error rather than silently missing.</summary>
+    public string? GetInputOrDefault(string key) =>
+        ListInputs.ContainsKey(key)
+            ? throw new LoomTaskException($"Step '{DisplayName}': input '{key}' takes one value, not a list.")
+            : Inputs.GetValueOrDefault(key);
 }

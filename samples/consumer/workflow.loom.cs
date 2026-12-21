@@ -2,23 +2,23 @@
 // root, which builds Loom from its own source and won't work anywhere else.
 //
 // This file needs no Loom csproj files nearby: "#:package" pulls the compiled Loom.Core/
-// Loom.Tasks assemblies from a NuGet feed by id/version, the same way any other NuGet
-// dependency works. Restored from the "local" feed configured in ../../nuget.config while
-// Loom isn't published anywhere public yet - swap in a real feed URL (or nuget.org, once
-// published there) for actual use from a different repo.
-#:package Loom.Core@0.1.0
-#:package Loom.Tasks@0.1.0
+// Loom.Tasks assemblies (packages LoomRunner.Core/LoomRunner.Tasks) by id/version, the same
+// way any other NuGet dependency works. In this repo they restore from the "local" feed in
+// ../../nuget.config, after packing them there (see "Packaging" in the README); anywhere
+// else they come from nuget.org.
+#:package LoomRunner.Core@0.2.0
+#:package LoomRunner.Tasks@0.2.0
 
 using Loom.Core;
 using Loom.Tasks;
 
 return await new Workflow("ConsumerApp")
-    .WithVariable("environment", "dev")
-    .Step("Switch appsettings to $(environment)", new TransformConfigTask(), s => s
-        .Input("source", "appsettings.json")
-        .Input("overlay", "appsettings.$(environment).json")
-        .Input("output", "appsettings.generated.json"))
-    .Step("Show dotnet version", new ExecTask(), s => s
-        .Input("command", "dotnet")
-        .Input("arguments", "--version"))
+    .WithParameter("environment", "Which appsettings overlay to apply", defaultValue: "dev")
+    .Step("Switch appsettings to $(environment)", new TransformConfigTask
+    {
+        Source = "appsettings.json",
+        Overlay = "appsettings.$(environment).json",
+        Output = "appsettings.generated.json",
+    })
+    .Step("Show dotnet version", new ExecTask { Command = "dotnet", Arguments = ["--version"] })
     .RunAsync(args);

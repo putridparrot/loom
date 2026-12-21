@@ -2,7 +2,7 @@
 
   <!--
     A real plugin, from a would-be third party's point of view: no reference to Loom's
-    source at all, just the published Loom.Core package (resolved here from the "local"
+    source at all, just the published LoomRunner.Core package (resolved here from the "local"
     feed in ../../nuget.config, same as any other NuGet dependency). Anyone who can write a
     class library can write a Loom task without ever seeing Loom's own repo.
   -->
@@ -21,7 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Loom.Core" Version="0.1.0" />
+    <PackageReference Include="LoomRunner.Core" Version="0.2.0" />
   </ItemGroup>
 
 </Project>

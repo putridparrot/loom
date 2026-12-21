@@ -3,14 +3,15 @@ namespace Loom.Core;
 /// <summary>
 /// Emits Azure Pipelines <a href="https://learn.microsoft.com/azure/devops/pipelines/scripts/logging-commands">logging commands</a>
 /// so a step failure or a skipped target shows up as a proper annotation in the pipeline UI,
-/// not just a line of plain text in the log. Active automatically when the well-known <c>TF_BUILD</c>
-/// environment variable is set (every Azure Pipelines agent sets it), or forced with <c>--ado</c>/<c>--no-ado</c>.
+/// not just a line of plain text in the log. A workflow uses it automatically when the well-known <c>TF_BUILD</c>
+/// environment variable is set (every Azure Pipelines agent sets it), or when run with <c>--ci azure</c>.
+/// See <see cref="CiSystem"/> for GitHub Actions.
 /// </summary>
 public static class AzureDevOpsLogging
 {
-    public static bool IsRunningInAzureDevOps => Environment.GetEnvironmentVariable("TF_BUILD") == "True";
+    public static bool IsRunningInAzureDevOps => CiEnvironment.Detect() == CiSystem.AzurePipelines;
 
-    public static void LogIssue(string type, string message) => Console.WriteLine($"##vso[task.logissue type={type}]{Escape(message)}");
+    public static void LogIssue(string type, string message) => ConsoleOutput.WriteLine($"##vso[task.logissue type={type}]{Escape(message)}");
 
     private static string Escape(string value) => value
         .Replace("%", "%AZP25", StringComparison.Ordinal)

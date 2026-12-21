@@ -11,8 +11,11 @@ internal static class PluginFixtureCompiler
         Directory.CreateDirectory(outputDirectory);
 
         var syntaxTree = CSharpSyntaxTree.ParseText(source);
+        // Only the default context's assemblies: plugins loaded by earlier tests are in their own
+        // contexts, and on Linux their temp folders may already be deleted.
         var references = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location) && File.Exists(a.Location)
+                && System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(a) == System.Runtime.Loader.AssemblyLoadContext.Default)
             .Select(a => (MetadataReference)MetadataReference.CreateFromFile(a.Location))
             .ToList();
 

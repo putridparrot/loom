@@ -17,7 +17,7 @@ public sealed class TaskOptions
         _context = context;
         _names = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
 
-        var unknown = context.Inputs.Keys.Where(key => !_names.Contains(key)).Order().ToList();
+        var unknown = context.Inputs.Keys.Concat(context.ListInputs.Keys).Where(key => !_names.Contains(key)).Order().ToList();
         if (unknown.Count > 0)
         {
             throw new LoomTaskException(
@@ -30,10 +30,108 @@ public sealed class TaskOptions
 
     public string Get(string name, InputString property, string defaultValue) => Find(name, property) ?? defaultValue;
 
+    /// <summary>The option's value, or null when it isn't set.</summary>
+    public string? GetOptional(string name, InputString property) => Find(name, property);
+
+    /// <summary>
+    /// A list option, from the property, a list input, or a single string input. A string becomes
+    /// one item unless <paramref name="splitString"/> is given, which splits it before its
+    /// <c>$(name)</c> tokens are expanded, so a value never adds items. Empty when not set.
+    /// </summary>
+    public IReadOnlyList<string> GetList(string name, IReadOnlyList<InputString>? property, Func<string, IReadOnlyList<string>>? splitString = null)
+    {
+        CheckOneSource(name, property is not null);
+
+        if (property is not null)
+        {
+            return property.Select(item => item.Expand(_context)).ToList();
+        }
+
+        if (_context.ListInputs.TryGetValue(name, out var list))
+        {
+            return list;
+        }
+
+        if (!_context.Inputs.TryGetValue(name, out var value))
+        {
+            return [];
+        }
+
+        if (splitString is null)
+        {
+            return string.IsNullOrWhiteSpace(value) ? [] : [value];
+        }
+
+        // A context built without raw inputs (a unit test) only has the expanded value.
+        return _context.RawInputs.TryGetValue(name, out var raw)
+            ? splitString(raw).Select(item => VariableExpander.Expand(item, _context.Workflow.Variables)).ToList()
+            : splitString(value);
+    }
+
+    public IReadOnlyList<string> GetRequiredList(string name, IReadOnlyList<InputString>? property, Func<string, IReadOnlyList<string>>? splitString = null)
+    {
+        var list = GetList(name, property, splitString);
+        return list.Count > 0 ? list : throw new LoomTaskException($"Step '{_context.DisplayName}' is missing required input '{name}'.");
+    }
+
+    /// <summary>
+    /// Environment variables from a list of <c>KEY=VALUE</c> items (the value may contain <c>=</c>),
+    /// or null when none are given.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? GetEnvironment(string name, IReadOnlyList<InputString>? property)
+    {
+        var items = GetList(name, property);
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        // Windows treats variable names as case-insensitive; elsewhere they are not.
+        var variables = new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            var separator = item.IndexOf('=');
+            if (separator <= 0)
+            {
+                throw new LoomTaskException($"Step '{_context.DisplayName}': '{name}' expects KEY=VALUE items, got '{item}'.");
+            }
+
+            variables[item[..separator]] = item[(separator + 1)..];
+        }
+
+        return variables;
+    }
+
+    public int? GetInt(string name, int? property)
+    {
+        CheckOneSource(name, property is not null);
+        if (property is not null)
+        {
+            return property;
+        }
+
+        var value = _context.GetInputOrDefault(name);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var result)
+            ? result
+            : throw new LoomTaskException($"Step '{_context.DisplayName}': input '{name}' must be a whole number, got '{value}'.");
+    }
+
     public bool GetBool(string name, bool? property, bool defaultValue = false)
     {
         CheckOneSource(name, property is not null);
         return property ?? _context.GetBool(name, defaultValue);
+    }
+
+    /// <summary>A true/false option that may also be left unset (null), for a flag with three states.</summary>
+    public bool? GetOptionalBool(string name, bool? property)
+    {
+        CheckOneSource(name, property is not null);
+        return property ?? (string.IsNullOrWhiteSpace(_context.GetInputOrDefault(name)) ? null : _context.GetBool(name));
     }
 
     private string? Find(string name, InputString property)
@@ -50,7 +148,7 @@ public sealed class TaskOptions
             throw new ArgumentException($"'{name}' is not one of the names this {nameof(TaskOptions)} was created with.", nameof(name));
         }
 
-        if (propertySet && _context.Inputs.ContainsKey(name))
+        if (propertySet && (_context.Inputs.ContainsKey(name) || _context.ListInputs.ContainsKey(name)))
         {
             throw new LoomTaskException($"Step '{_context.DisplayName}' sets '{name}' both as a property and as an input; use one.");
         }

@@ -81,6 +81,38 @@ public class GitCloneTaskTests : IDisposable
         await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(context, CancellationToken.None));
     }
 
+    [Fact]
+    public void BuildArguments_PropertiesGiveTheSameArgumentsAsInputs()
+    {
+        var fromInputs = new GitCloneTask().BuildArguments(NewStepContext(new Dictionary<string, string>
+        {
+            ["repository"] = "https://example.com/r.git",
+            ["destination"] = "dest",
+            ["branch"] = "main",
+            ["depth"] = "1",
+            ["submodules"] = "true",
+        }));
+        var fromProperties = new GitCloneTask
+        {
+            Repository = "https://example.com/r.git",
+            Destination = "dest",
+            Branch = "main",
+            Depth = 1,
+            Submodules = true,
+        }.BuildArguments(NewStepContext(new Dictionary<string, string>()));
+
+        Assert.Equal(["clone", "--branch", "main", "--depth", "1", "--recurse-submodules", "https://example.com/r.git", "dest"], fromInputs);
+        Assert.Equal(fromInputs, fromProperties);
+    }
+
+    [Theory]
+    [InlineData("depth", "0", "at least 1")]
+    [InlineData("depth", "one", "whole number")]
+    [InlineData("dept", "1", "unknown input(s): dept")]
+    public void BuildArguments_RejectsABadInput(string name, string value, string expected) =>
+        Assert.Contains(expected, Assert.Throws<LoomTaskException>(() => new GitCloneTask().BuildArguments(
+            NewStepContext(new Dictionary<string, string> { ["repository"] = "r", [name] = value }))).Message);
+
     private StepContext NewStepContext(IReadOnlyDictionary<string, string> inputs) => new()
     {
         Workflow = new WorkflowContext { WorkingDirectory = _root, Logger = NullLogger.Instance },

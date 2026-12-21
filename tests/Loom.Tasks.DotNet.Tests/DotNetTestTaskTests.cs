@@ -8,22 +8,17 @@ public class DotNetTestTaskTests
     [Fact]
     public async Task ExecuteAsync_ThrowsWhenProjectDoesNotExist()
     {
-        var task = new DotNetTestTask();
-        var context = NewStepContext(new Dictionary<string, string> { ["project"] = "does-not-exist.csproj" });
+        var context = NewStepContext(new() { ["project"] = "does-not-exist.csproj" });
 
-        await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(context, CancellationToken.None));
+        await Assert.ThrowsAsync<LoomTaskException>(() => new DotNetTestTask().ExecuteAsync(context, CancellationToken.None));
     }
 
     [Fact]
-    public async Task ExecuteAsync_CollatesFailuresAcrossACommaSeparatedListOfProjects()
+    public async Task ExecuteAsync_CollatesFailuresAcrossAListOfProjects()
     {
-        var task = new DotNetTestTask();
-        var context = NewStepContext(new Dictionary<string, string>
-        {
-            ["project"] = "does-not-exist-a.csproj, does-not-exist-b.csproj",
-        });
+        var task = new DotNetTestTask { Projects = ["does-not-exist-a.csproj", "does-not-exist-b.csproj"] };
 
-        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(context, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(NewStepContext(), CancellationToken.None));
 
         Assert.Contains("does-not-exist-a.csproj", ex.Message);
         Assert.Contains("does-not-exist-b.csproj", ex.Message);
@@ -31,29 +26,47 @@ public class DotNetTestTaskTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_ThrowsWhenProjectInputIsMissing()
-    {
-        var task = new DotNetTestTask();
-        var context = NewStepContext(new Dictionary<string, string>());
+    public async Task ExecuteAsync_ThrowsWhenProjectInputIsMissing() =>
+        await Assert.ThrowsAsync<LoomTaskException>(() => new DotNetTestTask().ExecuteAsync(NewStepContext(), CancellationToken.None));
 
-        await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(context, CancellationToken.None));
+    [Fact]
+    public void BuildCommands_AddsNoBuildAndFilterOnlyWhenRequested()
+    {
+        Assert.Equal(["test", "a.csproj", "--configuration", "Release"],
+            Assert.Single(new DotNetTestTask().BuildCommands(NewStepContext(new() { ["project"] = "a.csproj" }))).Arguments);
+
+        var context = NewStepContext(new() { ["project"] = "a.csproj", ["noBuild"] = "True", ["filter"] = "Fast" });
+        Assert.Equal(["test", "a.csproj", "--configuration", "Release", "--no-build", "--filter", "Fast"],
+            Assert.Single(new DotNetTestTask().BuildCommands(context)).Arguments);
     }
 
     [Fact]
-    public void BuildArguments_AddsNoBuildAndFilterOnlyWhenRequested()
+    public void BuildCommands_OnePerProjectFromAListInput()
     {
-        Assert.Equal(["test", "a.csproj", "--configuration", "Release"],
-            DotNetTestTask.BuildArguments(NewStepContext(new Dictionary<string, string>()), "a.csproj"));
+        var context = NewStepContext(lists: new() { ["project"] = ["a.csproj", "b.csproj"] });
 
-        var context = NewStepContext(new Dictionary<string, string> { ["noBuild"] = "True", ["filter"] = "Fast" });
-        Assert.Equal(["test", "a.csproj", "--configuration", "Release", "--no-build", "--filter", "Fast"],
-            DotNetTestTask.BuildArguments(context, "a.csproj"));
+        Assert.Equal(["a.csproj", "b.csproj"], new DotNetTestTask().BuildCommands(context).Select(c => c.Project));
     }
 
-    private static StepContext NewStepContext(IReadOnlyDictionary<string, string> inputs) => new()
+    [Fact]
+    public void Properties_GiveTheSameArgumentsAsInputs()
+    {
+        var task = new DotNetTestTask { Projects = ["a.csproj"], Configuration = "Debug", NoBuild = true, Filter = "Fast" };
+
+        Assert.Equal(["test", "a.csproj", "--configuration", "Debug", "--no-build", "--filter", "Fast"],
+            Assert.Single(task.BuildCommands(NewStepContext())).Arguments);
+    }
+
+    [Fact]
+    public void BuildCommands_ThrowsForAnUnknownInput() =>
+        Assert.Contains("projects", Assert.Throws<LoomTaskException>(() =>
+            new DotNetTestTask().BuildCommands(NewStepContext(new() { ["projects"] = "a.csproj" }))).Message);
+
+    private static StepContext NewStepContext(Dictionary<string, string>? inputs = null, Dictionary<string, IReadOnlyList<string>>? lists = null) => new()
     {
         Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance },
         DisplayName = "dotnet-test",
-        Inputs = inputs,
+        Inputs = inputs ?? [],
+        ListInputs = lists ?? [],
     };
 }

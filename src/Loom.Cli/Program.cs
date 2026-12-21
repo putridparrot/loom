@@ -40,17 +40,24 @@ static async Task<int> RunAsync(string[] args)
 {
     var options = CommandLineParser.ParseRun(args);
 
-    var projectFilePath = Path.GetFullPath(options.ProjectFile);
-    var project = LoomProjectLoader.Load(projectFilePath);
-    var workingDirectory = options.WorkingDirectory ?? Path.GetDirectoryName(projectFilePath)!;
+    if (options.Run.Help)
+    {
+        PrintUsage();
+        return 0;
+    }
 
+    var projectFilePath = Path.GetFullPath(options.ProjectFile!);
+    var project = LoomProjectLoader.Load(projectFilePath);
+    var workingDirectory = options.Run.WorkingDirectory ?? Path.GetDirectoryName(projectFilePath)!;
+
+    // Only for loading plugins: the run logs through its own logger, named after the project.
     using var loggerFactory = LoggerFactory.Create(builder => builder
         .AddSimpleConsole(o =>
         {
             o.SingleLine = true;
             o.TimestampFormat = "HH:mm:ss ";
         })
-        .SetMinimumLevel(options.Verbose ? LogLevel.Debug : LogLevel.Information));
+        .SetMinimumLevel(options.Run.Verbose ? LogLevel.Debug : LogLevel.Information));
 
     var logger = loggerFactory.CreateLogger("loom");
 
@@ -60,28 +67,13 @@ static async Task<int> RunAsync(string[] args)
         services.AddSingleton<ITask>(pluginTask);
     }
 
-    var provider = services
+    var tasks = services
         .AddSingleton<ITaskRegistry, TaskRegistry>()
-        .AddSingleton<WorkflowRunner>()
-        .BuildServiceProvider();
+        .BuildServiceProvider()
+        .GetRequiredService<ITaskRegistry>();
 
-    var workflow = new WorkflowContext
-    {
-        WorkingDirectory = workingDirectory,
-        Logger = logger,
-        VariableOverrides = options.VariableOverrides,
-    };
-
-    var runner = provider.GetRequiredService<WorkflowRunner>();
-    var exitCode = await CancellableRun.RunAsync(cancellationToken =>
-        runner.RunAsync(project, workflow, options.OnlyTask, options.DryRun, options.AzureDevOps, cancellationToken));
-
-    if (exitCode == 0 && !options.DryRun)
-    {
-        logger.LogInformation("Workflow completed successfully.");
-    }
-
-    return exitCode;
+    var workflow = Workflow.FromProject(project, tasks);
+    return await workflow.RunAsync(options.Run with { WorkingDirectory = workingDirectory }, logger: null);
 }
 
 static int ListTasks(string[] args)
@@ -180,14 +172,12 @@ static void PrintUsage()
           loom --help                         Show this help
 
         Options for 'run':
-          --environment <name>         Shorthand for --set environment=<name>
-          --set <key=value>            Override or set a project variable (repeatable)
-          --task <task-name>           Run only steps that use this task
-          --working-directory <dir>    Base directory for relative paths (default: the project file's directory)
-          --verbose                    Enable debug-level logging
-          --dry-run                    Print the resolved step list without executing anything
-          --ado / --no-ado             Force Azure Pipelines logging commands on/off (default: auto-detect via TF_BUILD)
-          --plugins <dir>               Extra directory to scan for plugin task assemblies (repeatable).
-                                         "loom-plugins" next to the project file is always scanned too.
+        """);
+    Console.WriteLine(RunArguments.OptionsHelp);
+    Console.WriteLine("""
+          --plugins <dir>              Extra directory to scan for plugin task assemblies (repeatable).
+                                       "loom-plugins" next to the project file is always scanned too.
+
+        For 'run', relative paths are resolved from the project file's directory unless --working-directory is given.
         """);
 }

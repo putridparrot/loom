@@ -14,8 +14,10 @@ public class ProcessRunnerTests
             using var cts = new CancellationTokenSource();
 
             var runTask = ProcessRunner.RunAsync(
-                "powershell",
-                ["-NoProfile", "-Command", $"$PID | Out-File -FilePath '{pidFile}'; Start-Sleep -Seconds 30"],
+                OperatingSystem.IsWindows() ? "powershell" : "sh",
+                OperatingSystem.IsWindows()
+                    ? ["-NoProfile", "-Command", $"$PID | Out-File -FilePath '{pidFile}'; Start-Sleep -Seconds 30"]
+                    : ["-c", $"echo $$ > '{pidFile}'; sleep 30"],
                 Directory.GetCurrentDirectory(),
                 NullLogger.Instance,
                 cts.Token);
@@ -47,6 +49,42 @@ public class ProcessRunnerTests
             File.Delete(pidFile);
         }
     }
+
+    [Fact]
+    public async Task RunAsync_SetsEnvironmentVariablesAndCapturesOutput()
+    {
+        var output = new System.Text.StringBuilder();
+        var options = new ProcessRunOptions
+        {
+            CapturedOutput = output,
+            EnvironmentVariables = new Dictionary<string, string> { ["LOOM_TEST_VALUE"] = "from-loom" },
+        };
+
+        var (shell, arguments) = Shell("echo %LOOM_TEST_VALUE%", "echo $LOOM_TEST_VALUE");
+        Assert.Equal(0, await ProcessRunner.RunAsync(shell, arguments, Directory.GetCurrentDirectory(), NullLogger.Instance, options, CancellationToken.None));
+        Assert.Equal("from-loom", output.ToString().Trim());
+    }
+
+    [Fact]
+    public async Task RunCheckedAsync_FailsTheStepOnANonZeroExit()
+    {
+        var context = new StepContext
+        {
+            Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance },
+            DisplayName = "Fails",
+            Inputs = new Dictionary<string, string>(),
+        };
+
+        var (shell, arguments) = Shell("exit 3", "exit 3");
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() =>
+            ProcessRunner.RunCheckedAsync(context, "shell exit", shell, arguments, null, CancellationToken.None));
+
+        Assert.Equal("Step 'Fails': 'shell exit' exited with code 3.", ex.Message);
+    }
+
+    /// <summary>Runs a one-line script with cmd on Windows and sh elsewhere.</summary>
+    private static (string FileName, string[] Arguments) Shell(string windowsScript, string unixScript) =>
+        OperatingSystem.IsWindows() ? ("cmd", ["/c", windowsScript]) : ("sh", ["-c", unixScript]);
 
     // The file exists before the child has finished writing (and closed) it.
     private static bool TryReadPid(string path, out int pid)

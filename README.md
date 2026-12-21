@@ -16,8 +16,9 @@ abstraction and built-in tasks underneath.
 Built-in tasks cover the workflow this was built for: switching `appsettings`/
 `local.settings.json` between environments (a JSON overlay-merge), rendering arbitrary
 text config from a template (Scriban) when the change is more than a few key overrides,
-building/testing .NET projects, cloning/checking out git repos, and building a Docker
-image. For anything without a dedicated task yet (helm, kubectl, az, a deploy script),
+restoring/building/testing/packing/publishing .NET projects and pushing NuGet packages,
+copying/deleting/zipping files by glob pattern, cloning/checking out git repos, and building
+and pushing Docker images. For anything without a dedicated task yet (helm, kubectl, az, a deploy script),
 `exec` runs it directly as a plain external command — the same escape hatch an inline step
 is, just for a whole external program instead of C#. Tasks are grouped by domain into their
 own project — `Loom.Tasks.DotNet`, `Loom.Tasks.Git` — rather than piled into one, so "every
@@ -25,22 +26,25 @@ git task" (or every .NET task, or every domain you add later) lives in exactly o
 
 Beyond running steps, Loom handles the things a real CI pipeline needs: independent
 targets run concurrently on their own; a flaky step can retry; secret values are redacted
-from logs; failures show up as proper annotations in Azure Pipelines; `--dry-run` shows
-the plan without executing it; and `Loom.Core`/`Loom.Tasks` are ordinary NuGet packages
-(`Loom.Cli` a `dotnet tool`), so other repos can depend on Loom without checking out its
-source.
+from logs; in Azure Pipelines and GitHub Actions each step's log is a collapsible group and
+failures show up as annotations; `--dry-run` shows the plan without executing it; and Loom
+ships as ordinary NuGet packages (`LoomRunner.Core`, `LoomRunner.Tasks`, ..., with
+`LoomRunner.Cli` a `dotnet tool`), so other repos can depend on Loom without checking out
+its source.
 
 ## Layout
 
 ```text
 Loom.slnx
 nuget.config          points restores (including #:package in a *.loom.cs) at local-packages/ + nuget.org
+.github/workflows/ci.yml   CI: runs workflow.loom.cs to test on Windows and Linux, pack, and publish tags
 src/
   Loom.Core/   ITask, WorkflowContext/StepContext, the fluent Workflow builder, variable
-               expansion, secrets redaction, Azure DevOps logging, the plugin loader, plus
-               the JSON project-file model (LoomProject, WorkflowRunner)
-  Loom.Tasks/         transform-config, render-template (Scriban), docker-build, exec
-  Loom.Tasks.DotNet/  dotnet-build, dotnet-test
+               expansion, secrets redaction, CI logging (Azure Pipelines, GitHub Actions), the plugin loader, plus
+               the JSON project-file model (LoomProject, run with Workflow.FromProject)
+  Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-push, exec,
+                      copy-files, delete-files, clean-directory, zip
+  Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
 tests/
@@ -53,9 +57,10 @@ samples/         appsettings files, a Scriban template, a demo Dockerfile, and a
                  Helm chart, all used by workflow.loom.cs
 samples/consumer/   a separate mini-workflow using #:package instead of #:project, proving
                     Loom works when consumed like any other NuGet-packaged dependency
-samples/plugin/   a real plugin task (LoomSamplePlugin.csproj, references only the Loom.Core
+samples/plugin/   a real plugin task (LoomSamplePlugin.csproj, references only the LoomRunner.Core
                   package) plus a demo.loom.json that runs it via loom's default plugin folder
-local-packages/   packed .nupkg output (contents gitignored; recreated by `dotnet pack`)
+local-packages/   packed .nupkg output for the samples (contents gitignored; recreated by `dotnet pack`)
+artifacts/packages/   what the "pack" target makes, and "publish" pushes (gitignored)
 workflow.loom.cs   example workflow (also used to build/test/package Loom itself)
 ```
 
@@ -84,14 +89,16 @@ using Loom.Tasks.DotNet;
 
 return await new Workflow("MyApp")
     .WithVariable("environment", "dev")
-    .Target("transform", t => t.Step("Switch appsettings to $(environment)", new TransformConfigTask(), s => s
-        .Input("source", "src/MyApp/appsettings.json")
-        .Input("overlay", "src/MyApp/appsettings.$(environment).json")
-        .Input("output", "dist/appsettings.json")))
-    .Target("build", t => t.Step("Build", new DotNetBuildTask(), s => s.Input("project", "src/MyApp/MyApp.csproj")))
+    .Target("transform", t => t.Step("Switch appsettings to $(environment)", new TransformConfigTask
+    {
+        Source = "src/MyApp/appsettings.json",
+        Overlay = "src/MyApp/appsettings.$(environment).json",
+        Output = "dist/appsettings.json",
+    }))
+    .Target("build", t => t.Step("Build", new DotNetBuildTask { Project = "src/MyApp/MyApp.csproj" }))
     .Target("test", t => t
         .DependsOn("build")
-        .Step("Test", new DotNetTestTask(), s => s.Input("project", "tests/MyApp.Tests/MyApp.Tests.csproj")))
+        .Step("Test", new DotNetTestTask { Projects = ["tests/MyApp.Tests/MyApp.Tests.csproj"] }))
     .Target("all", t => t.DependsOn("transform", "test"))
     .DefaultTarget("all")
     .RunAsync(args);
@@ -110,8 +117,12 @@ dotnet run workflow.loom.cs -- --target build
   `git-clone`/`git-checkout` from `Loom.Tasks.Git`, the rest from `Loom.Tasks` itself; add
   a line only for the ones a given workflow actually uses.
 - `.WithVariable(key, value)` sets a default; `--environment` / `--set key=value` on the
-  command line override it. Any step's display name or `Input(...)` value can reference
-  a variable with `$(name)`.
+  command line override it. Any step's display name or task option can reference a
+  variable with `$(name)`; it's expanded when the step runs, so it sees values set by
+  earlier steps.
+- A task's options are properties (`new DotNetBuildTask { Project = "..." }`), so a
+  misspelled one doesn't compile. See [Task options](#task-options) for the string inputs
+  the JSON format uses.
 - `.Target(name, configure)` groups one or more steps so they can be run together with
   `--target <name>`. A target can `.DependsOn(...)` other targets — they run first, each
   at most once even if several targets share the same dependency (`test` and `package`
@@ -146,17 +157,18 @@ with `.Parallel()` when a target's own steps are genuinely independent:
 ```csharp
 .Target("lint", t => t
     .Parallel()
-    .Step("Lint C#", new ExecTask(), s => s.Input("command", "dotnet").Input("arguments", "format --verify-no-changes"))
-    .Step("Lint Helm chart", new ExecTask(), s => s.Input("command", "helm").Input("arguments", "lint samples/chart")))
+    .Step("Lint C#", new ExecTask { Command = "dotnet", Arguments = ["format", "--verify-no-changes"] })
+    .Step("Lint Helm chart", new ExecTask { Command = "helm", Arguments = ["lint", "samples/chart"] }))
 ```
 
 ### Running a step over a collection: `.ForEach(...)`
 
-`.ForEach(items, displayName, task, configure)` adds one step per item instead of one step
+`.ForEach(items, displayName, task)` adds one step per item instead of one step
 that loops internally - each generated step is a first-class step: it shows up on its own
 in `--dry-run`, can be targeted individually with `--step`, gets its own retry count, and
 (combined with `.Parallel()`) runs concurrently with its siblings. `workflow.loom.cs`'s
-`test` target uses it to run `dotnet-test` once per project:
+`test` target uses it to run `dotnet-test` once per project, creating a task per item so
+each can set its own options:
 
 ```csharp
 .Target("test", t => t
@@ -171,11 +183,7 @@ in `--dry-run`, can be targeted individually with `--step`, gets its own retry c
             "tests/Loom.Tasks.Git.Tests/Loom.Tasks.Git.Tests.csproj",
         ],
         project => $"Test {Path.GetFileNameWithoutExtension(project)}",
-        new DotNetTestTask(),
-        (project, s) => s
-            .Input("project", project)
-            .Input("configuration", "Release")
-            .Input("noBuild", "true")))   // "build" already built it
+        project => new DotNetTestTask { Projects = [project], Configuration = "Release", NoBuild = true }))   // "build" already built it
 ```
 
 ```text
@@ -194,13 +202,14 @@ Wave 2:
 $ dotnet run workflow.loom.cs -- --target test --step "Test Loom.Tasks.Tests"   # just one project
 ```
 
-There are also `ForEach` overloads for inline C# instead of an `ITask` (matching `.Step`'s
-`Action<StepContext>`/`Func<StepContext, CancellationToken, Task>` shapes), and `dotnet-test`
-itself separately accepts a comma-separated `project` list for the simple case where you
-don't need per-project retries, filtering, or parallelism - just "run these together":
+There are also `ForEach` overloads that share one task and set per-item string inputs
+(`(item, s) => s.Input(...)`), and for inline C# instead of an `ITask` (matching `.Step`'s
+`Action<StepContext>`/`Func<StepContext, CancellationToken, Task>` shapes). `dotnet-test`
+itself also takes several projects, for the simple case where you don't need per-project
+retries, filtering, or parallelism - just "run these together":
 
 ```csharp
-.Step("Run all tests", new DotNetTestTask(), s => s.Input("project", "tests/A.csproj,tests/B.csproj"))
+.Step("Run all tests", new DotNetTestTask { Projects = ["tests/A.csproj", "tests/B.csproj"] })
 ```
 
 ### Conditional targets: `.When(...)`
@@ -215,7 +224,7 @@ common real-world case — don't push an image built from a pull request:
 ```csharp
 .Target("docker", t => t
     .When(ctx => ctx.Variables["build_reason"] != "PullRequest")
-    .Step("Build sample docker image", new DockerBuildTask(), s => s.Input("tag", "myapp:$(environment)")))
+    .Step("Build sample docker image", new DockerBuildTask { Tags = ["myapp:$(environment)"] }))
 ```
 
 ```sh
@@ -229,7 +238,8 @@ without listing its steps. `.When(...)` is target-level only (there's no per-ste
 equivalent); for a single step that needs to be conditional, put an early return at the
 top of an inline step instead: `.Step(name, ctx => { if (!condition) return; ... })`.
 `Workflow.When(...)` sets a condition on the implicit "default" target the same way, for
-workflows with no named targets.
+workflows with no named targets. JSON targets have a simpler `"when"` (see
+[Targets](#targets)).
 
 ### Error handling: fail-fast vs. continue-on-error
 
@@ -263,7 +273,7 @@ treated as a real failure — a network-dependent step like pulling a base image
 usual case:
 
 ```csharp
-.Step("Build image", new DockerBuildTask(), s => s.Input("tag", "myapp:$(environment)"), retries: 2)
+.Step("Build image", new DockerBuildTask { Tags = ["myapp:$(environment)"] }, retries: 2)
 ```
 
 That's up to 2 extra attempts (3 total) with no delay between them. Add
@@ -278,7 +288,7 @@ below).
 Pass `timeout` to `.Step(...)` to bound how long a single attempt is allowed to run:
 
 ```csharp
-.Step("Build image", new DockerBuildTask(), s => s.Input("tag", "myapp:$(environment)"), retries: 2, timeout: TimeSpan.FromMinutes(5))
+.Step("Build image", new DockerBuildTask { Tags = ["myapp:$(environment)"] }, retries: 2, timeout: TimeSpan.FromMinutes(5))
 ```
 
 A timed-out attempt is treated exactly like a thrown exception - it's retried if attempts
@@ -308,10 +318,12 @@ captured output out of the log (stderr is still logged), and the value is redact
 
 ```csharp
 .WithSecret("access_token")
-.Step("Get token", new ExecTask(), s => s
-    .Input("command", "az")
-    .Input("arguments", "account get-access-token --query accessToken -o tsv")
-    .Input("captureStdoutAs", "access_token"))
+.Step("Get token", new ExecTask
+{
+    Command = "az",
+    Arguments = ["account", "get-access-token", "--query", "accessToken", "-o", "tsv"],
+    CaptureStdoutAs = "access_token",
+})
 ```
 
 A custom task that produces a secret should set the variable before logging anything that
@@ -331,11 +343,8 @@ later steps' `$(name)` expansion, by writing straight to `context.Workflow.Varia
 (a thread-safe `ConcurrentDictionary<string, string>`, since steps can run concurrently):
 
 ```csharp
-.Step("Capture .NET SDK version", new ExecTask(), s => s
-    .Input("command", "dotnet")
-    .Input("arguments", "--version")
-    .Input("captureStdoutAs", "dotnet_sdk_version"))
-.Step("Build ($(dotnet_sdk_version))", new DotNetBuildTask(), s => s.Input("project", "MyApp.csproj"))
+.Step("Capture .NET SDK version", new ExecTask { Command = "dotnet", Arguments = ["--version"], CaptureStdoutAs = "dotnet_sdk_version" })
+.Step("Build ($(dotnet_sdk_version))", new DotNetBuildTask { Project = "MyApp.csproj" })
 ```
 
 `exec`'s `captureStdoutAs` input (shown above) is the built-in way to turn a command's
@@ -374,10 +383,148 @@ Wave 3:
   [all] (no steps)
 ```
 
+Finally steps (below) appear as `[target] (finally) ...` lines, and the workflow's own under
+a closing `Finally (always runs):` heading.
+
+### Finally steps: cleanup that always runs
+
+`.Finally(...)` adds steps that run after a target's own steps, whether they succeeded,
+failed or were stopped by Ctrl+C. Starting and stopping a database around integration tests
+is the usual case:
+
+```csharp
+.Target("integration", t => t
+    .DependsOn("build")
+    .Step("Start database", new ExecTask { Command = "docker", Arguments = ["compose", "up", "-d", "db"] })
+    .Step("Integration tests", new DotNetTestTask { Projects = ["tests/Integration/Integration.csproj"] })
+    .Finally(f => f.Step("Stop database", new ExecTask { Command = "docker", Arguments = ["compose", "down"] })))
+```
+
+- A target's finally steps run only if one of its own steps started. If the target was
+  skipped (its condition, a failed dependency, or a `--step` filter that matches none of its
+  steps), they don't run.
+- They run in order, and each runs even if one before it failed. A failure among them fails
+  the target, so what depends on it is skipped.
+- The run's cancellation (Ctrl+C, or fail-fast after another target failed) doesn't stop them;
+  a step's own `timeout` still does. A second Ctrl+C still ends Loom at once.
+- `--step` doesn't filter them, and they can have `retries` and `timeout` like any step.
+- The builder passed to `.Finally(...)` only adds steps: `.DependsOn`, `.When`, `.Parallel`,
+  `.Description` and a nested `.Finally` throw there.
+
+`Workflow.Finally(...)` adds steps that run once after everything else, whatever happened,
+as long as the run started (an unknown target or a missing parameter stops it before then).
+Their failures are reported under `(finally)`.
+
+### Parameters: values a run needs
+
+`.WithParameter(...)` declares a value the run is given rather than one the workflow
+defines. It is used like a variable, `$(name)`, and takes its value from, in order:
+`--set name=value`, the environment variable named by `fromEnvironment` (an empty one counts
+as unset), then `defaultValue`. A parameter with no default is required:
+
+```csharp
+.WithParameter("version", "The package version")
+.WithParameter("nuget_api_key", "API key for nuget.org", fromEnvironment: "NUGET_API_KEY", secret: true)
+.WithParameter("configuration", defaultValue: "Release")
+```
+
+Every missing parameter is reported before anything runs, including with `--dry-run`, and
+the run exits with code 1:
+
+```text
+loom: Missing required parameters; set each with --set <name>=<value>:
+  version - The package version
+  nuget_api_key - API key for nuget.org (or set the environment variable NUGET_API_KEY)
+```
+
+`secret: true` redacts the value as `.WithSecret(...)` does. Reading a secret from the
+environment keeps it off the command line, where it could end up in shell history or a
+process listing. A parameter can't share its name with a variable.
+
+### Listing targets: `--list` and `--help`
+
+`--list` prints the targets and parameters without running anything, and without needing
+the parameters to be set. `.Description(...)` on a target gives it a summary line:
+
+```text
+$ dotnet run workflow.loom.cs -- --list
+Targets:
+  transform      Generate appsettings.json and web.config for the chosen environment into dist/
+  build          Build the solution in Release
+  test           Run every test project, in parallel [depends on: build]
+  package        Zip dist/ into dist.zip [depends on: transform, build]
+  all (default)  Everything that runs without docker, helm or the network [depends on: transform, test, package]
+  ...
+
+Parameters (set with --set <name>=<value>):
+  environment   Which appsettings overlay to apply (default: dev)
+  build_reason  Why the build is running; PullRequest skips docker (default: Manual, or environment variable BUILD_REASON)
+```
+
+`--help` (or `-h`) prints the options every workflow accepts, followed by the same list.
+`RunArguments.OptionsHelp` holds that options text, for a host that prints its own help.
+
+### Run summary
+
+A run ends by logging each target's outcome and how long it took, followed by the
+workflow's finally steps if it has any:
+
+```text
+Summary:
+  build      succeeded in 0.8s
+  lint       failed after 1.2s
+  publish    skipped: a dependency failed
+  docs       skipped: condition not met
+  (finally)  succeeded in 0.1s
+```
+
+A target stopped part-way by Ctrl+C or by fail-fast shows `cancelled after ...`; one that
+never started shows `not run`. A target skipped by `.Incremental(...)` (below) shows `up to date`.
+
+### Incremental targets: skip what hasn't changed
+
+`.Incremental(...)` skips a target when nothing it depends on has changed since its last
+successful run:
+
+```csharp
+.Target("transform", t => t
+    .Incremental(
+        inputs: ["samples/appsettings*.json", "samples/web.config.scriban"],
+        outputs: ["dist/appsettings.json", "dist/web.$(environment).config"],
+        variables: ["environment"])
+    .Step(...))
+```
+
+The target is up to date, and skipped, when all of these are the same as last time:
+
+- the files the `inputs` patterns match, and their contents;
+- the values of the `variables`;
+- the target's steps: each one's task, display name and inputs, with `$(name)` expanded;
+- the files the `outputs` patterns match, and their contents (so deleting or editing an
+  output makes the target run again).
+
+Patterns are relative to the working directory and can't leave it; `**` matches any number of
+folders, a leading `!` excludes, and `$(name)` is expanded. Contents are compared by hash, not
+by timestamp, so a fresh checkout or a touched file isn't a change.
+
+- An up-to-date target counts as a success: what depends on it still runs. If it depends on a
+  target that produces its inputs, list those files as inputs and it reruns when they change.
+- A typed task property isn't part of the comparison by itself. If it uses a variable
+  (`Configuration = "$(configuration)"`), name the variable in `variables`.
+- What each successful run leaves is kept in `.loom/incremental.json` under the working
+  directory; add `.loom/` to `.gitignore`. A failed or cancelled run removes the target's entry.
+- `--force` runs incremental targets anyway, and still records them. `--step` runs part of a
+  target, so it neither skips nor records.
+- If the outputs match no files after a run, Loom warns and the target always runs.
+- `--dry-run` shows an up-to-date target as `(up to date: skipped)`. It can't see files a
+  dependency would produce, so it may list a target that a real run would then skip.
+
+In this repo, `transform` and `package` are incremental: run `dotnet run workflow.loom.cs`
+twice and the second run skips both.
+
 ### Defining your own task inline
 
-Any `ITask` can be declared in the same file as the workflow that uses it (see
-`ArchiveTask` in `workflow.loom.cs`):
+Any `ITask` can be declared in the same file as the workflow that uses it:
 
 ```csharp
 sealed class ArchiveTask : ITask
@@ -394,7 +541,21 @@ sealed class ArchiveTask : ITask
 }
 ```
 
-Promote it to `Loom.Tasks` only once it's actually reused across projects.
+Promote it to `Loom.Tasks` only once it's actually reused across projects. To give it
+typed options like the built-in tasks, use `InputString` (text, expanded when the step
+runs), `bool?`, `int?` and `IReadOnlyList<InputString>?` properties, and read each through
+`TaskOptions`, which also rejects inputs the task doesn't have:
+
+```csharp
+public InputString Directory { get; init; }
+
+public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
+{
+    var options = new TaskOptions(context, "directory", "destination");   // every input name it accepts
+    var directory = options.GetRequired("directory", Directory);
+    ...
+}
+```
 
 ### Two ways to transform config: `transform-config` vs. `render-template`
 
@@ -410,7 +571,7 @@ Promote it to `Loom.Tasks` only once it's actually reused across projects.
   every `--environment`/`--set` override, whatever the file's format (XML, YAML, `.env`,
   anything text-based). Use it when the shape of the output actually needs to change
   per-environment, not just a handful of values. A variable the template uses but the workflow
-  doesn't define is an error; set the `allowUndefined` input to `true` to render it as empty text.
+  doesn't define is an error; set `AllowUndefined = true` to render it as empty text.
 
   `workflow.loom.cs`'s `transform` target renders `samples/web.config.scriban` — a
   `web.config` with a conditional (`EnableDebug` on everywhere except `production`) and a
@@ -431,31 +592,97 @@ Promote it to `Loom.Tasks` only once it's actually reused across projects.
   ```
 
   Both `transform-config` and `render-template` still respect Loom's own `$(name)` token
-  expansion on their `template`/`source`/`overlay`/`output` *paths* (e.g.
+  expansion on their `Template`/`Source`/`Overlay`/`Output` *paths* (e.g.
   `dist/web.$(environment).config`) — only the template's own *content* uses Scriban's
   `{{ }}` syntax.
+
+### .NET: restore, build, test, pack, publish and push
+
+`Loom.Tasks.DotNet` wraps the `dotnet` commands a pipeline usually runs, in order:
+
+```csharp
+.Target("package", t => t
+    .Step("Restore", new DotNetRestoreTask { Project = "MyApp.slnx", LockedMode = true })
+    .Step("Build", new DotNetBuildTask { Project = "MyApp.slnx", NoRestore = true })
+    .Step("Pack", new DotNetPackTask
+    {
+        Project = "src/MyLib/MyLib.csproj",
+        Output = "artifacts",
+        Version = "$(version)",       // -p:Version=...
+        NoBuild = true,
+    })
+    .Step("Publish", new DotNetPublishTask
+    {
+        Project = "src/MyApp/MyApp.csproj",
+        Output = "artifacts/app",
+        Runtime = "linux-x64",
+        SelfContained = false,        // unset leaves it to the project
+        NoBuild = true,
+    })
+    .Step("Push", new NuGetPushTask
+    {
+        Packages = ["artifacts/*.nupkg"],
+        Source = "https://pkgs.dev.azure.com/org/_packaging/feed/nuget/v3/index.json",
+        ApiKey = "$(nuget_api_key)",  // declare it with .WithSecret(...) so it's redacted
+        SkipDuplicate = true,
+    }))
+```
+
+`Configuration` defaults to `Release` throughout. `nuget-push` requires `Source`, so a missing
+setting never pushes to nuget.org by accident; Loom expands the wildcards in `Packages` itself
+(absolute paths work too), and a pattern that matches nothing fails the step.
+
+### Files: copy, delete, clean and zip
+
+These take glob patterns relative to `From` (default: the working directory): `*` matches
+within a folder, `**` across folders, and a pattern starting with `!` excludes.
+
+```csharp
+.Step("Clean output", new CleanDirectoryTask { Directories = ["dist", "artifacts"] })
+.Step("Copy config", new CopyFilesTask { From = "src/MyApp", Files = ["**/*.json", "!**/bin/**"], To = "dist" })
+.Step("Remove PDBs", new DeleteFilesTask { From = "dist", Files = ["**/*.pdb"] })
+.Step("Zip", new ZipTask { From = "dist", Output = "artifacts/myapp-$(version).zip" })
+```
+
+- **`clean-directory`** empties each directory and creates any that are missing. It refuses a
+  drive root, the working directory and its parents, and checks every directory before
+  touching any. A link inside is removed without following it.
+- **`copy-files`** keeps the folder structure under `From`, or drops it with
+  `Flatten = true` (two files with the same name are then an error). Existing files are
+  replaced unless `Overwrite = false`.
+- **`delete-files`** needs at least one include pattern, so it never deletes everything by
+  default; matching nothing is fine.
+- **`zip`** writes to a temporary file and moves it into place, so a failure never leaves a
+  half-written zip; it replaces an existing one.
+
+`copy-files` and `zip` fail when nothing matches, since that's almost always a wrong path.
+For your own tasks or inline steps, `FileGlob.Match(directory, patterns)` does the matching.
 
 ### Git: cloning a repo as part of a pipeline
 
 **`git-clone`** (from `Loom.Tasks.Git`) runs `git clone`:
 
 ```csharp
-.Step("Clone dependency", new GitCloneTask(), s => s
-    .Input("repository", "https://github.com/example/dependency.git")  // required
-    .Input("destination", "dist/dependency")   // optional; git infers a name from the URL if omitted
-    .Input("branch", "release/2.0")            // optional
-    .Input("depth", "1")                       // optional shallow clone
-    .Input("submodules", "true"))              // optional, default "false"
+.Step("Clone dependency", new GitCloneTask
+{
+    Repository = "https://github.com/example/dependency.git",  // required
+    Destination = "dist/dependency",   // optional; git infers a name from the URL if omitted
+    Branch = "release/2.0",            // optional
+    Depth = 1,                         // optional shallow clone
+    Submodules = true,                 // optional, default false
+})
 ```
 
 **`git-checkout`** switches an already-cloned repo to a different ref, or creates a new
 local branch off the current one:
 
 ```csharp
-.Step("Switch branch", new GitCheckoutTask(), s => s
-    .Input("directory", "dist/dependency")   // optional, default "." (the workflow's own working directory)
-    .Input("ref", "main")                    // required: a branch, tag, or commit
-    .Input("createBranch", "true"))          // optional, default "false" - git checkout -b
+.Step("Switch branch", new GitCheckoutTask
+{
+    Directory = "dist/dependency",   // optional, default "." (the workflow's own working directory)
+    Ref = "main",                    // required: a branch, tag, or commit
+    CreateBranch = true,             // optional, default false - git checkout -b
+})
 ```
 
 `workflow.loom.cs` wires both up as a standalone `git` target (`--target git`, not part of
@@ -467,35 +694,47 @@ repo and creates a local branch off it.
 **`docker-build`** runs `docker build` with a familiar shape:
 
 ```csharp
-.Step("Build image", new DockerBuildTask(), s => s
-    .Input("dockerfile", "samples/Dockerfile")   // default: "Dockerfile"
-    .Input("context", "samples")                 // default: "."
-    .Input("tag", "myapp:$(environment)")        // required; comma-separated for multiple -t flags
-    .Input("target", "runtime")                  // optional multi-stage build target
-    .Input("platform", "linux/amd64")             // optional
-    .Input("buildArgs", "APP_VERSION=$(environment),GIT_SHA=$(git_sha)")  // optional, comma-separated KEY=VALUE
-    .Input("noCache", "true"))                    // optional, default "false"
+.Step("Build image", new DockerBuildTask
+{
+    Dockerfile = "samples/Dockerfile",   // default: "Dockerfile"
+    Context = "samples",                 // default: "."
+    Tags = ["myapp:$(environment)", "myapp:latest"],           // required; one --tag each
+    Target = "runtime",                  // optional multi-stage build target
+    Platform = "linux/amd64",            // optional
+    BuildArgs = ["APP_VERSION=$(environment)", "GIT_SHA=$(git_sha)"],   // optional KEY=VALUE items
+    NoCache = true,                      // optional, default false
+})
+```
+
+**`docker-push`** pushes each tag, e.g. after `docker login`:
+
+```csharp
+.Step("Push image", new DockerPushTask { Tags = ["myregistry.azurecr.io/myapp:$(version)"] })
 ```
 
 **`exec`** is the escape hatch for anything else — helm, kubectl, az, a deploy script,
 whatever doesn't have (or doesn't need) a dedicated task:
 
 ```csharp
-.Step("Lint Helm chart", new ExecTask(), s => s
-    .Input("command", "helm")
-    .Input("arguments", "lint samples/chart")     // split into argv the way a shell would;
-    .Input("workingDirectory", "."))              // "--set image.tag=\"1.2.3 rc1\"" stays one argument
+.Step("Lint Helm chart", new ExecTask
+{
+    Command = "helm",
+    Arguments = ["lint", "samples/chart", "--set", "image.tag=1.2.3 rc1"],   // one item per argument, passed as is
+    WorkingDirectory = ".",
+})
 ```
 
-`arguments` is one string, split by `CommandLineTokenizer` the way a shell would — spaces
-separate arguments, and a double-quoted segment keeps its spaces as a single argument (so
-values containing spaces don't get split apart). Variables are substituted *after* splitting,
-so `$(message)` is always part of a single argument whatever its value contains (an empty one
-becomes an empty argument); to pass several arguments, write them out separately.
+Each item of `Arguments` is passed as exactly one argument. The `arguments` *string input*
+(JSON, or `.Input("arguments", "...")`) is instead split by `CommandLineTokenizer` the way a
+shell would — spaces separate arguments, and a double-quoted segment keeps its spaces as a
+single argument. Variables are substituted *after* splitting, so `$(message)` is always part
+of a single argument whatever its value contains (an empty one becomes an empty argument).
 On Windows, a bare command that isn't an `.exe` is also looked up on `PATH` as a `.cmd`/`.bat`
 (`npm`, `az`, ...); arguments containing `"`, `%` or a line break are rejected for those,
 because cmd.exe can't pass them through safely. `workingDirectory` is optional and
 relative to the workflow's own working directory.
+`CaptureStdoutAs` names a variable to store the trimmed output in (see
+[A step can produce a variable](#a-step-can-produce-a-variable-for-later-steps)).
 
 `workflow.loom.cs` has both wired up as standalone `docker` and `helm` targets (each
 `--target docker` / `--target helm` only, not part of `all`, since not every machine
@@ -524,17 +763,95 @@ available through the `loom` CLI and a JSON file:
       }
     },
     { "task": "dotnet-build", "inputs": { "project": "src/MyApp/MyApp.csproj" }, "retries": 2, "retryDelaySeconds": 5, "timeoutSeconds": 300 },
-    { "task": "dotnet-test", "inputs": { "project": "tests/MyApp.Tests/MyApp.Tests.csproj" } }
+    { "task": "dotnet-test", "inputs": { "project": ["tests/A.Tests/A.Tests.csproj", "tests/B.Tests/B.Tests.csproj"], "noBuild": true } }
   ]
 }
 ```
 
 A property Loom doesn't recognize, such as a misspelled `"retries"`, is an error (`"$schema"`
-is allowed at the top level, for editors).
+is allowed at the top level, for editors). So is an input the task doesn't have.
+
+A project runs on the same engine as a C# workflow (`Workflow.FromProject` builds one from
+it), so everything in the C# sections above applies: retries, timeouts, secrets, variables
+produced by a step, Azure Pipelines annotations, `--dry-run`, and exit codes.
+
+### Targets
+
+Top-level `"steps"` form a target named `default`, as in C#. For more than one, use
+`"targets"`:
+
+```json
+{
+  "name": "MyApp",
+  "variables": { "build_reason": "Manual" },
+  "defaultTarget": "all",
+  "continueOnError": false,
+  "targets": {
+    "build": { "steps": [ { "task": "dotnet-build", "inputs": { "project": "MyApp.slnx" } } ] },
+    "test": {
+      "dependsOn": ["build"],
+      "parallel": true,
+      "steps": [
+        { "task": "dotnet-test", "displayName": "Unit tests", "inputs": { "project": "tests/Unit/Unit.csproj", "noBuild": true } },
+        { "task": "dotnet-test", "displayName": "Integration tests", "inputs": { "project": "tests/Integration/Integration.csproj", "noBuild": true } }
+      ]
+    },
+    "docker": {
+      "dependsOn": ["build"],
+      "when": { "build_reason": { "notEquals": "PullRequest" } },
+      "steps": [ { "task": "docker-build", "inputs": { "tag": "myapp:latest" } } ]
+    },
+    "all": { "dependsOn": ["test", "docker"] }
+  }
+}
+```
+
+- `dependsOn`, `defaultTarget`, `continueOnError` and `parallel` work like `.DependsOn(...)`,
+  `.DefaultTarget(...)`, `.ContinueOnError()` and `.Parallel()` in C#, including
+  `--target`, `--continue-on-error` and `--fail-fast` on the command line.
+- `when` maps variable names to an `equals` or a `notEquals` value; the target runs only
+  if every entry holds. Values compare ignoring case and aren't `$(name)`-expanded. As
+  with `.When(...)`, a skipped target isn't a failure, and a condition naming a variable
+  that isn't defined fails the target.
+- `description` is shown by `--list`, as `.Description(...)` is in C#.
+- `incremental` works like `.Incremental(...)`:
+  `"incremental": { "inputs": ["src/**/*.cs"], "outputs": ["dist/**"], "variables": ["configuration"] }`.
+  `variables` is optional.
+
+### Parameters and finally steps
+
+`"parameters"` declares the values a run needs, as `.WithParameter(...)` does in C#.
+`"finally"` lists steps that always run: on a target, after its steps (as long as one
+started); at the top level, after everything else. See the C# sections above for the rules.
+
+```json
+{
+  "name": "MyApp",
+  "parameters": {
+    "version": { "description": "The package version" },
+    "nugetApiKey": { "description": "API key for nuget.org", "fromEnvironment": "NUGET_API_KEY", "secret": true },
+    "configuration": { "default": "Release" }
+  },
+  "targets": {
+    "integration": {
+      "description": "Run the integration tests against a local database",
+      "steps": [
+        { "task": "exec", "displayName": "Start database", "inputs": { "command": "docker", "arguments": ["compose", "up", "-d", "db"] } },
+        { "task": "dotnet-test", "inputs": { "project": "tests/Integration/Integration.csproj", "configuration": "$(configuration)" } }
+      ],
+      "finally": [
+        { "task": "exec", "displayName": "Stop database", "inputs": { "command": "docker", "arguments": ["compose", "down"] } }
+      ]
+    }
+  },
+  "finally": [ { "task": "delete-files", "inputs": { "from": ".", "files": "*.tmp" } } ]
+}
+```
 
 ```sh
 dotnet run --project src/Loom.Cli -- tasks
 dotnet run --project src/Loom.Cli -- run myapp.loom.json --environment staging
+dotnet run --project src/Loom.Cli -- run myapp.loom.json --target docker --set build_reason=PullRequest
 ```
 
 ```text
@@ -543,15 +860,61 @@ loom tasks [--plugins <dir>]        List registered task names (built-in and plu
 loom --help                         Show usage
 
 Options for 'run':
+  --target <name>              Run this target and what it depends on (default: the default target)
+  --step <name>                Run only steps with this display name or task name
   --environment <name>         Shorthand for --set environment=<name>
-  --set <key=value>            Override or set a project variable (repeatable)
-  --task <task-name>           Run only steps that use this task
-  --working-directory <dir>    Base directory for relative paths (default: the project file's directory)
+  --set <name=value>           Set a variable or parameter (repeatable)
+  --working-directory <dir>    Base directory for relative paths
+  --continue-on-error          Keep running what doesn't depend on a failure; --fail-fast stops at the first
   --verbose                    Enable debug-level logging
-  --dry-run                    Print the resolved step list without executing anything
-  --ado / --no-ado             Force Azure Pipelines logging commands on/off (default: auto-detect via TF_BUILD)
-  --plugins <dir>               Extra directory to scan for plugin task assemblies (repeatable)
+  --dry-run                    Print the plan without executing anything
+  --force                      Run incremental targets even when they're up to date
+  --list                       List the targets and parameters
+  --ci <auto|none|azure|github>
+                               Which CI system's annotations and log groups to emit (default: auto, which
+                               detects Azure Pipelines and GitHub Actions)
+  --help, -h                   Show this help
+  --plugins <dir>              Extra directory to scan for plugin task assemblies (repeatable).
+                               "loom-plugins" next to the project file is always scanned too.
 ```
+
+For `loom run`, relative paths are resolved from the project file's directory unless
+`--working-directory` is given.
+
+### Task options
+
+In JSON, each task option is an entry in `"inputs"`, named like the C# property but in
+camelCase. A value is a string, a number or `true`/`false`; a list option (marked *list*
+below) takes an array, each item expanded on its own, or a single string as a one-item list.
+`$(name)` works in any of them.
+
+| Task | Inputs (C# property where the name differs) |
+|---|---|
+| `transform-config` | `source`, `overlay`, `output` |
+| `render-template` | `template`, `output`, `allowUndefined` |
+| `exec` | `command`, `arguments` (*list*; a string is split like a shell), `workingDirectory`, `captureStdoutAs` |
+| `docker-build` | `dockerfile`, `context`, `tag` (*list*, `Tags`), `target`, `platform`, `buildArgs` (*list*), `noCache` |
+| `docker-push` | `tag` (*list*, `Tags`) |
+| `copy-files` | `from`, `files` (*list*), `to`, `flatten`, `overwrite` |
+| `delete-files` | `from`, `files` (*list*) |
+| `clean-directory` | `directory` (*list*, `Directories`) |
+| `zip` | `from`, `files` (*list*), `output` |
+| `dotnet-restore` | `project`, `lockedMode` |
+| `dotnet-build` | `project`, `configuration`, `noRestore` |
+| `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `filter` |
+| `dotnet-pack` | `project`, `configuration`, `output`, `version`, `includeSymbols`, `noBuild`, `noRestore` |
+| `dotnet-publish` | `project`, `configuration`, `output`, `runtime`, `framework`, `selfContained`, `noBuild`, `noRestore` |
+| `nuget-push` | `package` (*list*, `Packages`), `source`, `apiKey`, `skipDuplicate` |
+| `git-clone` | `repository`, `destination`, `branch`, `depth`, `submodules` |
+| `git-checkout` | `directory`, `ref`, `createBranch` |
+
+Every task that runs a program (`exec`, the `docker-`, `dotnet-`, `git-` tasks and
+`nuget-push`) also takes `environmentVariables` (*list*), as `KEY=VALUE` items set for that
+program only, e.g. `"environmentVariables": ["DOTNET_CLI_TELEMETRY_OPTOUT=1", "TOKEN=$(token)"]`.
+
+In C# you can still give string inputs with `.Step(name, task, s => s.Input("key", "value"))`
+(or `.Input("key", ["a", "b"])` for a list), for example when a flag comes from a variable:
+`s.Input("noCache", "$(no_cache)")`. Setting the same option both ways is an error.
 
 Built-in tasks are added by implementing `ITask` in whichever domain project it belongs
 to — `Loom.Tasks`, `Loom.Tasks.DotNet`, `Loom.Tasks.Git`, or a new one for a new domain —
@@ -567,7 +930,7 @@ A JSON project references a task by name (`"task": "my-custom-task"`), so unlike
 fluent workflow — where you can always just `#:package`/`#:project` a task's assembly and
 write `new MyCustomTask()` — there's no way to add one from outside Loom's own source,
 unless the `loom` CLI can find it itself. That's what plugins are: a class implementing
-`ITask`, built against nothing but the `Loom.Core` package, dropped into a directory as a
+`ITask`, built against nothing but the `LoomRunner.Core` package, dropped into a directory as a
 compiled assembly.
 
 `loom` always scans a `loom-plugins/` folder next to the project file (and its immediate
@@ -631,9 +994,9 @@ This is JSON-mode only. The fluent `Workflow` doesn't need it: referencing a tas
 assembly directly (typed, IntelliSense-friendly, checked at compile time) is strictly
 better than an invisible reflection lookup by string name when you're already writing C#.
 
-## Using from Azure DevOps
+## Using in CI: Azure Pipelines and GitHub Actions
 
-Loom needs no special pipeline task — call it like any other CLI step:
+Loom needs no special pipeline task or action — call it like any other CLI step. Azure Pipelines:
 
 ```yaml
 steps:
@@ -644,61 +1007,127 @@ steps:
     displayName: 'Run Loom workflow'
 ```
 
-Every Azure Pipelines agent sets the `TF_BUILD` environment variable, and Loom checks for
-it automatically: a step failure or a skipped target emits an
-[`##vso[task.logissue]`](https://learn.microsoft.com/azure/devops/pipelines/scripts/logging-commands)
-logging command alongside the normal log line, so it shows up as a proper annotation in
-the pipeline UI instead of being just another line of console text. `--ado`/`--no-ado`
-force it on or off if you need to override the auto-detection (e.g. to see what the
-annotations look like when testing locally).
+GitHub Actions:
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+  - uses: actions/setup-dotnet@v6
+    with:
+      global-json-file: global.json
+  - run: dotnet run workflow.loom.cs -- --target test
+```
+
+Loom detects which one it runs under, from the variable each sets on every run (`TF_BUILD`
+for Azure Pipelines, `GITHUB_ACTIONS` for GitHub Actions), and uses its logging commands:
+
+- A failed step is an error annotation, and a target skipped because a dependency failed is
+  a warning: [`##vso[task.logissue]`](https://learn.microsoft.com/azure/devops/pipelines/scripts/logging-commands)
+  or [`::error::`/`::warning::`](https://docs.github.com/actions/reference/workflow-commands-for-github-actions).
+- Each step's log is a collapsible group (`##[group]` or `::group::`) named after the step.
+  Groups can't overlap, so a step gets one only while it is the only step running; steps that
+  run alongside others (concurrent targets, `.Parallel()`) log ungrouped.
+
+Secrets are redacted from annotations and group names as from everything else.
+`--ci azure`, `--ci github` or `--ci none` overrides the detection, for example to see the
+commands when trying things locally; `--ci auto` is the default. `--ado` and `--no-ado`
+still work, as `--ci azure` and `--ci none`.
+
+This repo's own [CI](.github/workflows/ci.yml) works this way: each job runs a target of
+`workflow.loom.cs` (`test` on Windows and Linux, then `pack`, then `publish` for a `v*` tag).
 
 ## Packaging and using Loom from another repo
 
-`workflow.loom.cs`'s `#:project ../src/Loom.Core/...` only works when the consuming file
-sits next to a checked-out copy of Loom's source, which is fine for this repo building
-itself but not for reuse elsewhere. `Loom.Core` and every task project (`Loom.Tasks`,
-`Loom.Tasks.DotNet`, `Loom.Tasks.Git`) are ordinary packable class libraries and `Loom.Cli`
-packs as a `dotnet tool` (`PackAsTool`), so a real release means publishing them as NuGet
-packages and referencing them by id/version instead — pack only the ones a consumer
-actually needs (a workflow using just git tasks needs `Loom.Core` + `Loom.Tasks.Git`, not
-all four):
+`workflow.loom.cs`'s `#:project src/Loom.Core/...` only works next to a checkout of Loom's
+source, which is fine for this repo building itself but not for reuse elsewhere. Anywhere
+else, reference Loom's NuGet packages. The package IDs start with `LoomRunner.`, because
+`Loom.Core` was already taken on nuget.org; the assemblies and namespaces are still
+`Loom.Core`, `Loom.Tasks` and so on.
 
-```sh
-dotnet pack src/Loom.Core/Loom.Core.csproj -c Release -o local-packages
-dotnet pack src/Loom.Tasks/Loom.Tasks.csproj -c Release -o local-packages
-dotnet pack src/Loom.Tasks.DotNet/Loom.Tasks.DotNet.csproj -c Release -o local-packages
-dotnet pack src/Loom.Tasks.Git/Loom.Tasks.Git.csproj -c Release -o local-packages
-dotnet pack src/Loom.Cli/Loom.Cli.csproj -c Release -o local-packages
-```
+| Package | Contains |
+| --- | --- |
+| `LoomRunner.Core` | `Workflow`, `ITask`, the JSON project model, the plugin loader |
+| `LoomRunner.Tasks` | `transform-config`, `render-template`, `exec`, docker and file tasks |
+| `LoomRunner.Tasks.DotNet` | `dotnet-*` tasks and `nuget-push` |
+| `LoomRunner.Tasks.Git` | `git-clone`, `git-checkout` |
+| `LoomRunner.Cli` | the `loom` command, as a .NET tool: `dotnet tool install -g LoomRunner.Cli` |
 
-`nuget.config` at the repo root points at `local-packages/` (plus nuget.org) so those packed
-versions resolve locally without needing a real feed yet. `samples/consumer/workflow.loom.cs`
-is a self-contained proof this works — it's what a *different* repo's workflow file would
-look like, using `#:package` instead of `#:project`:
+Reference only what a workflow uses; one that only runs git tasks needs `LoomRunner.Core` and
+`LoomRunner.Tasks.Git`. `samples/consumer/workflow.loom.cs` is what another repo's workflow
+looks like:
 
 ```csharp
-#:package Loom.Core@0.1.0
-#:package Loom.Tasks@0.1.0
+#:package LoomRunner.Core@0.2.0
+#:package LoomRunner.Tasks@0.2.0
 
 using Loom.Core;
 using Loom.Tasks;
 
 return await new Workflow("ConsumerApp")
-    .WithVariable("environment", "dev")
-    .Step("Switch appsettings to $(environment)", new TransformConfigTask(), s => s
-        .Input("source", "appsettings.json")
-        .Input("overlay", "appsettings.$(environment).json")
-        .Input("output", "appsettings.generated.json"))
+    .WithParameter("environment", "Which appsettings overlay to apply", defaultValue: "dev")
+    .Step("Switch appsettings to $(environment)", new TransformConfigTask
+    {
+        Source = "appsettings.json",
+        Overlay = "appsettings.$(environment).json",
+        Output = "appsettings.generated.json",
+    })
     .RunAsync(args);
 ```
 
+In this repo, the samples restore the packages from `local-packages/`, which `nuget.config`
+lists before nuget.org. Pack them there first:
+
 ```sh
+dotnet pack Loom.slnx -c Release -o local-packages
 cd samples/consumer
 dotnet run workflow.loom.cs -- --environment staging
 ```
 
-To actually publish for other repos/teams to use, push the packed `.nupkg` files to a real
-feed (nuget.org, an Azure Artifacts feed, GitHub Packages, ...) and point `nuget.config`'s
-`local` source at that feed's URL instead of a local folder — nothing else about the
-consuming workflow file changes. `Loom.Cli` being a `dotnet tool` means it can also be
-installed directly: `dotnet tool install -g Loom.Cli` gives you a global `loom` command.
+NuGet caches a package by ID and version, so after changing Loom, clear the cached copy
+(`dotnet nuget locals global-packages --clear`) or pack a new version (`-p:Version=0.2.1-dev.1`).
+
+### Releasing
+
+`workflow.loom.cs` has a `pack` target, which packs every package (with its `.snupkg` symbols,
+Source Link and this README) into `artifacts/packages/`, and a `publish` target, which pushes
+them to nuget.org:
+
+```sh
+LOOM_VERSION=0.2.1 dotnet run workflow.loom.cs -- --target pack     # or --set version=0.2.1
+NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
+```
+
+Without a version, `pack` uses `<Version>` in `Directory.Build.props`. CI does both for a
+tag: pushing `v0.2.1` tests on Windows and Linux, packs version `0.2.1` and publishes it. That
+needs a `NUGET_API_KEY` secret in the repository (or in its `nuget.org` environment, which is
+also where to require an approval before publishing). Publishing skips a version that is
+already on nuget.org rather than failing.
+
+## Upgrading from 0.1.0
+
+- Every built-in task now rejects an input it doesn't have, instead of ignoring it.
+- List inputs are no longer split on commas. `"tag": "app:1, app:latest"` is now one tag
+  containing a comma; write `"tag": ["app:1", "app:latest"]`. The same goes for
+  `buildArgs` and `dotnet-test`'s `project`.
+- `exec`'s `arguments` string is split as before; an array is passed through unsplit.
+- In C#, prefer properties over `.Input(...)`. `ForEach` has an overload that creates a task
+  per item (`item => new DotNetTestTask { Projects = [item] }`) for options that vary by item.
+- A `*.loom.json` input can now be a number or `true`/`false` as well as a string.
+- `loom run` uses the same engine and options as a C# workflow. `--task <name>` is replaced
+  by `--step <name>`, which matches a step's display name or its task name. `--dry-run`
+  prints the plan in waves, and log lines are named after the project instead of `loom`.
+- An unknown task in a `*.loom.json` file fails before any step runs, not when it is reached.
+- `WorkflowRunner` is gone: run a project with
+  `Workflow.FromProject(project, taskRegistry).RunAsync(options, logger)`, which returns an exit
+  code instead of throwing.
+- Ctrl+C now gives exit code 130 even when a step fails because its child process was stopped
+  (before, a C# workflow could return 1).
+- A run now ends with a summary of each target's outcome and duration.
+- A C# workflow accepts `--list` and `--help`/`-h` (before, they were "Unexpected argument").
+- The package IDs are now `LoomRunner.Core`, `LoomRunner.Tasks`, `LoomRunner.Tasks.DotNet`,
+  `LoomRunner.Tasks.Git` and `LoomRunner.Cli`. Change `#:package Loom.Core@0.1.0` to
+  `#:package LoomRunner.Core@0.2.0`, and the same for `PackageReference`s. Namespaces are unchanged.
+- `RunArguments.AzureDevOps` is replaced by `RunArguments.Ci` (`CiSystem.AzurePipelines`,
+  `GitHubActions` or `None`; null detects it). `--ado`/`--no-ado` still work.
+- A workflow's console log lines are `HH:mm:ss info: message`, without the workflow name and
+  `[0]` event ID. Loom.Core no longer depends on `Microsoft.Extensions.Logging.Console`.

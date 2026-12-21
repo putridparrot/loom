@@ -8,7 +8,7 @@ public class DockerBuildTaskTests
     [Fact]
     public void BuildArguments_DefaultsDockerfileAndContext()
     {
-        var arguments = DockerBuildTask.BuildArguments(NewContext(new() { ["tag"] = "myapp:latest" }));
+        var arguments = new DockerBuildTask().BuildArguments(NewContext(new() { ["tag"] = "myapp:latest" }));
 
         Assert.Equal(["build", "--file", "Dockerfile", "--tag", "myapp:latest", "."], arguments);
     }
@@ -16,7 +16,7 @@ public class DockerBuildTaskTests
     [Fact]
     public void BuildArguments_UsesCustomDockerfileAndContext()
     {
-        var arguments = DockerBuildTask.BuildArguments(NewContext(new()
+        var arguments = new DockerBuildTask().BuildArguments(NewContext(new()
         {
             ["dockerfile"] = "samples/Dockerfile",
             ["context"] = "samples",
@@ -27,49 +27,40 @@ public class DockerBuildTaskTests
     }
 
     [Fact]
-    public void BuildArguments_AddsATagFlagPerCommaSeparatedTag()
+    public void BuildArguments_AddsATagFlagPerListedTag()
     {
-        var arguments = DockerBuildTask.BuildArguments(NewContext(new() { ["tag"] = "myapp:latest, myapp:1.2.3" }));
+        var arguments = new DockerBuildTask().BuildArguments(NewContext(lists: new() { ["tag"] = ["myapp:latest", "myapp:1.2.3"] }));
 
         Assert.Equal(["build", "--file", "Dockerfile", "--tag", "myapp:latest", "--tag", "myapp:1.2.3", "."], arguments);
     }
 
     [Fact]
-    public void BuildArguments_IncludesTargetWhenGiven()
+    public void BuildArguments_NoLongerSplitsAStringOnCommas()
     {
-        var arguments = DockerBuildTask.BuildArguments(NewContext(new() { ["tag"] = "x", ["target"] = "runtime" }));
+        var arguments = new DockerBuildTask().BuildArguments(NewContext(new() { ["tag"] = "x", ["buildArgs"] = "NOTE=a, b" }));
 
-        Assert.Contains("--target", arguments);
-        Assert.Contains("runtime", arguments);
+        Assert.Equal(["build", "--file", "Dockerfile", "--tag", "x", "--build-arg", "NOTE=a, b", "."], arguments);
     }
 
     [Fact]
-    public void BuildArguments_IncludesPlatformWhenGiven()
+    public void BuildArguments_IncludesTargetAndPlatformWhenGiven()
     {
-        var arguments = DockerBuildTask.BuildArguments(NewContext(new() { ["tag"] = "x", ["platform"] = "linux/amd64" }));
+        var arguments = new DockerBuildTask().BuildArguments(NewContext(new() { ["tag"] = "x", ["target"] = "runtime", ["platform"] = "linux/amd64" }));
 
-        Assert.Contains("--platform", arguments);
-        Assert.Contains("linux/amd64", arguments);
+        Assert.Equal(["build", "--file", "Dockerfile", "--tag", "x", "--target", "runtime", "--platform", "linux/amd64", "."], arguments);
     }
 
     [Fact]
     public void BuildArguments_IncludesNoCacheOnlyWhenTrue()
     {
-        var withNoCache = DockerBuildTask.BuildArguments(NewContext(new() { ["tag"] = "x", ["noCache"] = "true" }));
-        var withoutNoCache = DockerBuildTask.BuildArguments(NewContext(new() { ["tag"] = "x" }));
-
-        Assert.Contains("--no-cache", withNoCache);
-        Assert.DoesNotContain("--no-cache", withoutNoCache);
+        Assert.Contains("--no-cache", new DockerBuildTask().BuildArguments(NewContext(new() { ["tag"] = "x", ["noCache"] = "true" })));
+        Assert.DoesNotContain("--no-cache", new DockerBuildTask().BuildArguments(NewContext(new() { ["tag"] = "x" })));
     }
 
     [Fact]
-    public void BuildArguments_AddsABuildArgFlagPerCommaSeparatedPair()
+    public void BuildArguments_AddsABuildArgFlagPerListedPair()
     {
-        var arguments = DockerBuildTask.BuildArguments(NewContext(new()
-        {
-            ["tag"] = "x",
-            ["buildArgs"] = "APP_VERSION=1.2.3, GIT_SHA=abc123",
-        }));
+        var arguments = new DockerBuildTask().BuildArguments(NewContext(new() { ["tag"] = "x" }, new() { ["buildArgs"] = ["APP_VERSION=1.2.3", "GIT_SHA=abc123"] }));
 
         Assert.Equal(
             ["build", "--file", "Dockerfile", "--tag", "x", "--build-arg", "APP_VERSION=1.2.3", "--build-arg", "GIT_SHA=abc123", "."],
@@ -77,15 +68,43 @@ public class DockerBuildTaskTests
     }
 
     [Fact]
-    public void BuildArguments_ThrowsWhenTagIsMissing()
+    public void Properties_GiveTheSameArgumentsAsInputs()
     {
-        Assert.Throws<LoomTaskException>(() => DockerBuildTask.BuildArguments(NewContext(new())));
+        var context = NewContext();
+        context.Workflow.Variables["version"] = "1.2.3";
+        var task = new DockerBuildTask
+        {
+            Dockerfile = "samples/Dockerfile",
+            Context = "samples",
+            Tags = ["myapp:latest", "myapp:$(version)"],
+            Target = "runtime",
+            Platform = "linux/amd64",
+            BuildArgs = ["APP_VERSION=$(version)"],
+            NoCache = true,
+        };
+
+        Assert.Equal(
+            ["build", "--file", "samples/Dockerfile", "--tag", "myapp:latest", "--tag", "myapp:1.2.3", "--target", "runtime",
+             "--platform", "linux/amd64", "--no-cache", "--build-arg", "APP_VERSION=1.2.3", "samples"],
+            task.BuildArguments(context));
     }
 
-    private static StepContext NewContext(Dictionary<string, string> inputs) => new()
+    [Fact]
+    public void BuildArguments_ThrowsWhenTagIsMissing()
+    {
+        Assert.Throws<LoomTaskException>(() => new DockerBuildTask().BuildArguments(NewContext(new())));
+        Assert.Throws<LoomTaskException>(() => new DockerBuildTask { Tags = [] }.BuildArguments(NewContext()));
+    }
+
+    [Fact]
+    public void BuildArguments_ThrowsForAnUnknownInput() =>
+        Assert.Contains("tags", Assert.Throws<LoomTaskException>(() => new DockerBuildTask().BuildArguments(NewContext(new() { ["tags"] = "x" }))).Message);
+
+    private static StepContext NewContext(Dictionary<string, string>? inputs = null, Dictionary<string, IReadOnlyList<string>>? lists = null) => new()
     {
         Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance },
         DisplayName = "docker-build",
-        Inputs = inputs,
+        Inputs = inputs ?? [],
+        ListInputs = lists ?? [],
     };
 }

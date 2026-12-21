@@ -87,6 +87,36 @@ public sealed class TransformConfigTaskTests : IDisposable
 
     private string Read(string name) => File.ReadAllText(Path.Combine(_directory, name));
 
+    [Fact]
+    public async Task ExecuteAsync_TakesItsOptionsAsProperties()
+    {
+        Write("base.json", """{ "a": 1 }""");
+        Write("overlay.json", """{ "a": 2 }""");
+
+        await new TransformConfigTask { Source = "base.json", Overlay = "overlay.json", Output = "result.json" }.ExecuteAsync(
+            NewContext(new Dictionary<string, string>()),
+            CancellationToken.None);
+
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{ "a": 2 }"""), JsonNode.Parse(Read("result.json"))));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThrowsForAnUnknownInput()
+    {
+        var context = NewContext(new Dictionary<string, string> { ["source"] = "base.json", ["overlay"] = "overlay.json", ["output"] = "out.json", ["ouput"] = "x" });
+
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => new TransformConfigTask().ExecuteAsync(context, CancellationToken.None));
+
+        Assert.Contains("ouput", ex.Message);
+    }
+
+    private StepContext NewContext(Dictionary<string, string> inputs) => new()
+    {
+        Workflow = new WorkflowContext { WorkingDirectory = _directory, Logger = NullLogger.Instance },
+        DisplayName = "transform",
+        Inputs = inputs,
+    };
+
     // async so a synchronous throw from the task surfaces through the returned Task.
     private async Task RunAsync(string? output)
     {

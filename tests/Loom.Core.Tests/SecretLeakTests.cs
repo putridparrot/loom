@@ -28,7 +28,7 @@ public class SecretLeakTests
     }
 
     [Fact]
-    public async Task JsonRunner_RedactsWhatATaskLogsAndKeepsVariablesShared()
+    public async Task JsonRunner_RedactsWhatATaskLogsAndSharesVariablesBetweenSteps()
     {
         var logger = new CapturingLogger();
         var task = new RecordingTask("noop", ctx =>
@@ -37,38 +37,41 @@ public class SecretLeakTests
             ctx.Workflow.Variables["produced"] = "value";
         });
         var project = NewProject();
-        project.Steps.Add(new TaskStep { Task = "noop", DisplayName = "$(produced)" });
-        var context = NewContext(logger);
+        project.Steps.Add(new TaskStep { Task = "noop", DisplayName = "Then $(produced)" });
 
-        await new WorkflowRunner(new TaskRegistry([task])).RunAsync(project, context, azureDevOps: false);
+        Assert.Equal(0, await RunAsync(project, task, logger));
 
         Assert.Contains("connecting with ***", logger.Messages);
+        Assert.Contains(logger.Messages, m => m.Contains("Then value"));
         Assert.DoesNotContain(logger.Messages, m => m.Contains("hunter2"));
-        Assert.Equal("value", context.Variables["produced"]);
     }
 
     [Fact]
     public async Task JsonRunner_RedactsFailuresAnnotationsAndDryRun()
     {
-        var runner = new WorkflowRunner(new TaskRegistry([new RecordingTask("noop", _ => throw new LoomTaskException("rejected hunter2"))]));
+        var logger = new CapturingLogger();
+        var task = new RecordingTask("noop", _ => throw new LoomTaskException("rejected hunter2"));
 
         var output = await ConsoleCapture.CaptureAsync(async () =>
         {
-            var ex = await Assert.ThrowsAsync<LoomTaskException>(() => runner.RunAsync(NewProject(), NewContext(new CapturingLogger()), azureDevOps: true));
-            Assert.DoesNotContain("hunter2", ex.ToString());
-            await runner.RunAsync(NewProject(), NewContext(new CapturingLogger()), dryRun: true);
+            Assert.Equal(1, await RunAsync(NewProject(), task, logger, "--ado"));
+            Assert.Equal(0, await RunAsync(NewProject(), task, logger, "--dry-run"));
         });
 
+        Assert.Contains("##vso[task.logissue", output);
         Assert.DoesNotContain("hunter2", output);
+        Assert.Contains(logger.Messages, m => m.Contains("rejected ***"));
+        Assert.DoesNotContain(logger.Messages, m => m.Contains("hunter2"));
     }
 
     [Fact]
     public async Task JsonRunner_RedactsAnUnexpectedExceptionWithoutMakingItALoomException()
     {
-        var runner = new WorkflowRunner(new TaskRegistry([new RecordingTask("noop", _ => throw new FormatException("bad hunter2"))]));
+        var logger = new CapturingLogger();
 
-        var ex = await Assert.ThrowsAnyAsync<Exception>(() => runner.RunAsync(NewProject(), NewContext(new CapturingLogger()), azureDevOps: false));
+        Assert.Equal(2, await RunAsync(NewProject(), new RecordingTask("noop", _ => throw new FormatException("bad hunter2")), logger));
 
+        var ex = Assert.Single(logger.Exceptions);
         Assert.IsNotAssignableFrom<LoomException>(ex);
         Assert.DoesNotContain("hunter2", ex.ToString());
         Assert.Contains(nameof(FormatException), ex.ToString());
@@ -105,7 +108,7 @@ public class SecretLeakTests
         });
         var project = new LoomProject { Secrets = ["token"], Steps = [new TaskStep { Task = "noop" }] };
 
-        await new WorkflowRunner(new TaskRegistry([task])).RunAsync(project, NewContext(logger), azureDevOps: false);
+        Assert.Equal(0, await RunAsync(project, task, logger));
 
         Assert.Contains("got ***", logger.Messages);
         Assert.Contains("replaced *** with ***", logger.Messages);
@@ -127,5 +130,6 @@ public class SecretLeakTests
         Steps = [new TaskStep { Task = "noop", DisplayName = "Use $(password)" }],
     };
 
-    private static WorkflowContext NewContext(ILogger logger) => new() { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = logger };
+    private static Task<int> RunAsync(LoomProject project, ITask task, ILogger logger, params string[] args) =>
+        Workflow.FromProject(project, new TaskRegistry([task])).RunAsync(RunArguments.Parse(args), logger);
 }

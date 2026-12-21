@@ -18,5 +18,10 @@ public static class ServiceCollectionExtensions
         .AddSingleton<ITask, TransformConfigTask>()
         .AddSingleton<ITask, RenderTemplateTask>()
         .AddSingleton<ITask, DockerBuildTask>()
-        .AddSingleton<ITask, ExecTask>();
+        .AddSingleton<ITask, DockerPushTask>()
+        .AddSingleton<ITask, ExecTask>()
+        .AddSingleton<ITask, CopyFilesTask>()
+        .AddSingleton<ITask, DeleteFilesTask>()
+        .AddSingleton<ITask, CleanDirectoryTask>()
+        .AddSingleton<ITask, ZipTask>();
 }

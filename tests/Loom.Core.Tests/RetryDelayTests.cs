@@ -48,7 +48,7 @@ public class RetryDelayTests
     }
 
     [Fact]
-    public async Task Runner_CancellingDuringTheDelayStopsWithoutRetrying()
+    public async Task JsonProject_CancellingDuringTheDelayStopsWithoutRetrying()
     {
         using var cts = new CancellationTokenSource();
         var task = new RecordingTask("flaky", _ =>
@@ -57,14 +57,9 @@ public class RetryDelayTests
             throw new LoomTaskException("failed");
         });
         var project = new LoomProject { Steps = [new TaskStep { Task = "flaky", Retries = 1, RetryDelaySeconds = 3600 }] };
-        var context = new WorkflowContext
-        {
-            WorkingDirectory = Directory.GetCurrentDirectory(),
-            Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
-        };
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new WorkflowRunner(new TaskRegistry([task])).RunAsync(project, context, cancellationToken: cts.Token));
+        Assert.Equal(130, await Workflow.FromProject(project, new TaskRegistry([task]))
+            .RunAsync(new RunArguments(), new CapturingLogger(), cts.Token));
         Assert.Single(task.Invocations);
     }
 

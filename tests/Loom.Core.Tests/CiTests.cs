@@ -1,0 +1,187 @@
+namespace Loom.Core.Tests;
+
+public class CiTests
+{
+    [Theory]
+    [InlineData("auto", null)]
+    [InlineData("none", CiSystem.None)]
+    [InlineData("azure", CiSystem.AzurePipelines)]
+    [InlineData("GitHub", CiSystem.GitHubActions)]
+    public void Parse_ReadsCi(string value, CiSystem? expected) =>
+        Assert.Equal(expected, RunArguments.Parse(["--ci", value]).Ci);
+
+    [Fact]
+    public void Parse_KeepsAdoAndNoAdo()
+    {
+        Assert.Equal(CiSystem.AzurePipelines, RunArguments.Parse(["--ado"]).Ci);
+        Assert.Equal(CiSystem.None, RunArguments.Parse(["--no-ado"]).Ci);
+    }
+
+    [Fact]
+    public void Parse_RejectsAnUnknownCi() =>
+        Assert.Contains("auto, none, azure or github", Assert.Throws<LoomException>(() => RunArguments.Parse(["--ci", "jenkins"])).Message);
+
+    [Fact]
+    public void Detect_RecognizesAzurePipelinesAndGitHubActions()
+    {
+        try
+        {
+            Environment.SetEnvironmentVariable("GITHUB_ACTIONS", "true");
+            Assert.Equal(CiSystem.GitHubActions, CiEnvironment.Detect());
+
+            Environment.SetEnvironmentVariable("TF_BUILD", "True");
+            Assert.Equal(CiSystem.AzurePipelines, CiEnvironment.Detect());
+
+            Environment.SetEnvironmentVariable("TF_BUILD", null);
+            Environment.SetEnvironmentVariable("GITHUB_ACTIONS", null);
+            Assert.Equal(CiSystem.None, CiEnvironment.Detect());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TF_BUILD", null);
+            Environment.SetEnvironmentVariable("GITHUB_ACTIONS", null);
+        }
+    }
+
+    [Fact]
+    public async Task GitHub_AnnotatesAFailureAndGroupsEachStep()
+    {
+        var workflow = new Workflow("test")
+            .Step("Compile", _ => { })
+            .Step("Lint", _ => throw new LoomTaskException("100% broken\nsecond line"));
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(1, await workflow.RunAsync(["--ci", "github"])));
+        var lines = Lines(output);
+
+        Assert.Contains("::error::Lint: 100%25 broken%0Asecond line", lines);
+        Assert.Equal(["::group::Compile", "::endgroup::", "::group::Lint", "::endgroup::"], lines.Where(l => l.StartsWith("::") && !l.StartsWith("::error")));
+
+        // The step's own log line sits inside its group.
+        var compileGroup = lines.IndexOf("::group::Compile");
+        Assert.EndsWith("info: ==> Compile", lines[compileGroup + 1]);
+    }
+
+    [Fact]
+    public async Task GitHub_WarnsWhenATargetIsSkippedForAFailedDependency()
+    {
+        var workflow = new Workflow("test")
+            .ContinueOnError()
+            .Target("build", t => t.Step("build", _ => throw new LoomTaskException("boom")))
+            .Target("test", t => t.DependsOn("build").Step("test", _ => { }))
+            .DefaultTarget("test");
+
+        var output = await ConsoleCapture.CaptureAsync(async () => await workflow.RunAsync(["--ci", "github"]));
+
+        Assert.Contains("::warning::Skipping target 'test': a dependency failed.", Lines(output));
+    }
+
+    [Fact]
+    public async Task Azure_GroupsEachStep()
+    {
+        var workflow = new Workflow("test").Step("Compile", _ => { });
+
+        var output = await ConsoleCapture.CaptureAsync(async () => await workflow.RunAsync(["--ci", "azure"]));
+
+        Assert.Equal(["##[group]Compile", "##[endgroup]"], Lines(output).Where(l => l.StartsWith("##[")));
+    }
+
+    [Fact]
+    public async Task Groups_AreDetectedFromTheEnvironment()
+    {
+        try
+        {
+            Environment.SetEnvironmentVariable("GITHUB_ACTIONS", "true");
+            var workflow = new Workflow("test").Step("Compile", _ => { });
+
+            var output = await ConsoleCapture.CaptureAsync(async () => await workflow.RunAsync([]));
+
+            Assert.Contains("::group::Compile", Lines(output));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GITHUB_ACTIONS", null);
+        }
+    }
+
+    [Fact]
+    public async Task GroupNames_AreRedacted()
+    {
+        var workflow = new Workflow("test")
+            .WithSecret("token", "s3cret-value")
+            .Step("Use $(token)", _ => { });
+
+        var output = await ConsoleCapture.CaptureAsync(async () => await workflow.RunAsync(["--ci", "github"]));
+
+        Assert.Contains("::group::Use ***", Lines(output));
+        Assert.DoesNotContain("s3cret-value", output);
+    }
+
+    [Fact]
+    public async Task NoCi_WritesNoCommands()
+    {
+        var workflow = new Workflow("test").Step("Lint", _ => throw new LoomTaskException("broken"));
+
+        var output = await ConsoleCapture.CaptureAsync(async () => await workflow.RunAsync(["--ci", "none"]));
+
+        Assert.DoesNotContain("::", output);
+        Assert.DoesNotContain("##", output);
+    }
+
+    [Fact]
+    public void StepGroups_CloseTheOpenGroupWhenASecondStepStarts()
+    {
+        var reporter = new RecordingReporter();
+        var groups = new CiStepGroups(reporter);
+
+        var first = groups.Begin("first");
+        var second = groups.Begin("second");
+        first.Dispose();
+        second.Dispose();
+        groups.Begin("third").Dispose();
+
+        Assert.Equal(["begin first", "end", "begin third", "end"], reporter.Calls);
+    }
+
+    [Fact]
+    public void StepGroups_DisposingTwiceEndsOnce()
+    {
+        var reporter = new RecordingReporter();
+        var group = new CiStepGroups(reporter).Begin("only");
+
+        group.Dispose();
+        group.Dispose();
+
+        Assert.Equal(["begin only", "end"], reporter.Calls);
+    }
+
+    [Fact]
+    public void ConsoleLineLogger_WritesTimeLevelAndMessage()
+    {
+        var output = ConsoleCapture.CaptureAsync(() =>
+        {
+            var logger = new ConsoleLineLogger(Microsoft.Extensions.Logging.LogLevel.Information);
+            Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(logger, "hidden");
+            Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger, "careful {Name}", "x");
+            return Task.CompletedTask;
+        }).GetAwaiter().GetResult();
+
+        var line = Assert.Single(Lines(output));
+        Assert.Matches(@"^\d\d:\d\d:\d\d warn: careful x$", line);
+    }
+
+    private static List<string> Lines(string output) =>
+        output.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).ToList();
+
+    private sealed class RecordingReporter : CiReporter
+    {
+        public List<string> Calls { get; } = [];
+
+        public override void Error(string message) => Calls.Add($"error {message}");
+
+        public override void Warning(string message) => Calls.Add($"warning {message}");
+
+        public override void BeginGroup(string name) => Calls.Add($"begin {name}");
+
+        public override void EndGroup() => Calls.Add("end");
+    }
+}

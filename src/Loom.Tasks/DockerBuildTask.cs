@@ -7,71 +7,79 @@ public sealed class DockerBuildTask : ITask
 {
     public string Name => "docker-build";
 
-    public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
+    /// <summary>Defaults to <c>Dockerfile</c>.</summary>
+    public InputString Dockerfile { get; init; }
+
+    /// <summary>The build context directory. Defaults to <c>.</c>.</summary>
+    public InputString Context { get; init; }
+
+    /// <summary>One <c>--tag</c> each. Required. The input is named <c>tag</c>.</summary>
+    public IReadOnlyList<InputString>? Tags { get; init; }
+
+    /// <summary>A multi-stage build target.</summary>
+    public InputString Target { get; init; }
+
+    /// <summary>For example <c>linux/amd64</c>.</summary>
+    public InputString Platform { get; init; }
+
+    /// <summary><c>KEY=VALUE</c> items, one <c>--build-arg</c> each.</summary>
+    public IReadOnlyList<InputString>? BuildArgs { get; init; }
+
+    /// <summary>Defaults to false.</summary>
+    public bool? NoCache { get; init; }
+
+    /// <summary><c>KEY=VALUE</c> items to set for <c>docker</c>, e.g. <c>DOCKER_BUILDKIT=1</c>.</summary>
+    public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
+
+    public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
         var arguments = BuildArguments(context);
+        var environment = Options(context).GetEnvironment("environmentVariables", EnvironmentVariables);
 
-        var exitCode = await ProcessRunner.RunAsync(
-            "docker",
-            arguments,
-            context.Workflow.WorkingDirectory,
-            context.Workflow.Logger,
-            cancellationToken).ConfigureAwait(false);
-
-        if (exitCode != 0)
-        {
-            throw new LoomTaskException($"Step '{context.DisplayName}': 'docker build' exited with code {exitCode}.");
-        }
+        return ProcessRunner.RunCheckedAsync(
+            context, "docker build", "docker", arguments, new ProcessRunOptions { EnvironmentVariables = environment }, cancellationToken);
     }
 
-    /// <summary>
-    /// Builds the <c>docker build</c> argument list from the step's inputs. Separated from
-    /// <see cref="ExecuteAsync"/> so it can be unit tested without invoking the real docker CLI.
-    /// </summary>
-    internal static List<string> BuildArguments(StepContext context)
+    private static TaskOptions Options(StepContext context) =>
+        new(context, "dockerfile", "context", "tag", "target", "platform", "buildArgs", "noCache", "environmentVariables");
+
+    /// <summary>Separated from <see cref="ExecuteAsync"/> so it can be unit tested without the real docker CLI.</summary>
+    internal List<string> BuildArguments(StepContext context)
     {
-        var dockerfile = context.GetInput("dockerfile", "Dockerfile");
-        var buildContext = context.GetInput("context", ".");
+        var options = Options(context);
 
-        var arguments = new List<string> { "build", "--file", dockerfile };
+        var arguments = new List<string> { "build", "--file", options.Get("dockerfile", Dockerfile, "Dockerfile") };
 
-        foreach (var tag in SplitCommaSeparated(context.GetRequiredInput("tag")))
+        foreach (var tag in options.GetRequiredList("tag", Tags))
         {
             arguments.Add("--tag");
             arguments.Add(tag);
         }
 
-        var target = context.GetInputOrDefault("target");
-        if (!string.IsNullOrWhiteSpace(target))
+        if (options.GetOptional("target", Target) is { } target)
         {
             arguments.Add("--target");
             arguments.Add(target);
         }
 
-        var platform = context.GetInputOrDefault("platform");
-        if (!string.IsNullOrWhiteSpace(platform))
+        if (options.GetOptional("platform", Platform) is { } platform)
         {
             arguments.Add("--platform");
             arguments.Add(platform);
         }
 
-        if (context.GetBool("noCache"))
+        if (options.GetBool("noCache", NoCache))
         {
             arguments.Add("--no-cache");
         }
 
-        foreach (var buildArg in SplitCommaSeparated(context.GetInputOrDefault("buildArgs")))
+        foreach (var buildArg in options.GetList("buildArgs", BuildArgs))
         {
             arguments.Add("--build-arg");
             arguments.Add(buildArg);
         }
 
-        arguments.Add(buildContext);
+        arguments.Add(options.Get("context", Context, "."));
         return arguments;
     }
-
-    private static IReadOnlyList<string> SplitCommaSeparated(string? value) =>
-        string.IsNullOrWhiteSpace(value)
-            ? []
-            : value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }

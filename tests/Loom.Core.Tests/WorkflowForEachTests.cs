@@ -16,6 +16,38 @@ public class WorkflowForEachTests
     }
 
     [Fact]
+    public async Task RunAsync_ForEachCanCreateATaskPerItem()
+    {
+        var tasks = new List<RecordingTask>();
+        var workflow = new Workflow("test").ForEach(["a", "b"], item => $"Process {item}", item =>
+        {
+            var task = new RecordingTask($"task-{item}");
+            tasks.Add(task);
+            return task;
+        });
+
+        Assert.Equal(0, await workflow.RunAsync([]));
+
+        Assert.Equal(["task-a", "task-b"], tasks.Select(t => t.Name));
+        Assert.All(tasks, task => Assert.Single(task.Invocations));
+    }
+
+    [Fact]
+    public async Task RunAsync_ExpandsEachItemOfAListInputOnItsOwn()
+    {
+        var task = new RecordingTask("noop");
+        var workflow = new Workflow("test")
+            .WithVariable("v", "a, b")
+            .Step("Use list", task, s => s.Input("items", ["$(v)", "c"]).Input("name", "x"));
+
+        Assert.Equal(0, await workflow.RunAsync([]));
+
+        var context = Assert.Single(task.Invocations);
+        Assert.Equal(["a, b", "c"], context.ListInputs["ITEMS"]);
+        Assert.Equal("x", context.Inputs["name"]);
+    }
+
+    [Fact]
     public async Task RunAsync_ForEachGeneratesIndependentlyFilterableSteps()
     {
         var seen = new List<string>();

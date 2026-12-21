@@ -34,33 +34,111 @@ public static class LoomProjectLoader
             throw new LoomException($"Project file '{path}' is empty.");
         }
 
+        var owner = $"Project file '{path}'";
+
         // "$schema" is how editors are pointed at a JSON schema; it means nothing to Loom.
         RejectUnknown(
             project.UnknownProperties?.Keys.Where(name => name != "$schema"),
-            $"Project file '{path}'",
-            "name, variables, secrets, steps");
+            owner,
+            "name, variables, secrets, parameters, steps, targets, finally, defaultTarget, continueOnError");
 
-        if (project.Steps.Count == 0)
+        if (project.Steps.Count == 0 && project.Targets.Count == 0)
         {
-            throw new LoomException($"Project file '{path}' defines no steps.");
+            throw new LoomException($"{owner} defines no steps or targets.");
         }
 
-        foreach (var step in project.Steps)
-        {
-            RejectUnknown(
-                step.UnknownProperties?.Keys,
-                $"Project file '{path}': step '{step.DisplayName ?? step.Task}'",
-                "task, displayName, inputs, retries, retryDelaySeconds, timeoutSeconds");
+        ReadSteps(project.Steps, owner);
+        ReadSteps(project.Finally, $"{owner}: finally");
 
-            if (step.RetryDelaySeconds is { } seconds && !RetryBackoff.IsValid(TimeSpan.FromSeconds(seconds)))
+        foreach (var (name, parameter) in project.Parameters)
+        {
+            RejectUnknown(parameter.UnknownProperties?.Keys, $"{owner}: parameter '{name}'", "description, fromEnvironment, secret, default");
+        }
+
+        foreach (var (name, target) in project.Targets)
+        {
+            var targetOwner = $"{owner}: target '{name}'";
+            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, incremental, steps, finally");
+
+            if (target.Incremental is { } incremental)
             {
-                throw new LoomException(
-                    $"Project file '{path}': step '{step.DisplayName ?? step.Task}' has retryDelaySeconds {seconds}; it must be between 0 and {RetryBackoff.MaxDelay.TotalSeconds}.");
+                RejectUnknown(incremental.UnknownProperties?.Keys, $"{targetOwner}: incremental", "inputs, outputs, variables");
+                if (!incremental.Inputs.Any(p => !p.StartsWith('!')) || !incremental.Outputs.Any(p => !p.StartsWith('!')))
+                {
+                    throw new LoomException($"{targetOwner}: 'incremental' needs at least one input and one output pattern that isn't an exclude.");
+                }
+            }
+            ReadSteps(target.Steps, targetOwner);
+            ReadSteps(target.Finally, $"{targetOwner}: finally");
+
+            foreach (var (variable, condition) in target.When ?? [])
+            {
+                RejectUnknown(condition.UnknownProperties?.Keys, $"{targetOwner}: condition on '{variable}'", "equals, notEquals");
+                if ((condition.EqualTo is null) == (condition.NotEqualTo is null))
+                {
+                    throw new LoomException($"{targetOwner}: the condition on '{variable}' needs exactly one of 'equals' and 'notEquals'.");
+                }
             }
         }
 
         return project;
     }
+
+    private static void ReadSteps(List<TaskStep> steps, string owner)
+    {
+        foreach (var step in steps)
+        {
+            var stepOwner = $"{owner}: step '{step.DisplayName ?? step.Task}'";
+
+            RejectUnknown(step.UnknownProperties?.Keys, stepOwner, "task, displayName, inputs, retries, retryDelaySeconds, timeoutSeconds");
+            ReadInputs(step, stepOwner);
+
+            if (step.RetryDelaySeconds is { } seconds && !RetryBackoff.IsValid(TimeSpan.FromSeconds(seconds)))
+            {
+                throw new LoomException(
+                    $"{stepOwner} has retryDelaySeconds {seconds}; it must be between 0 and {RetryBackoff.MaxDelay.TotalSeconds}.");
+            }
+
+            if (step.TimeoutSeconds is <= 0)
+            {
+                throw new LoomException($"{stepOwner} has timeoutSeconds {step.TimeoutSeconds}; it must be more than 0.");
+            }
+        }
+    }
+
+    private static void ReadInputs(TaskStep step, string owner)
+    {
+        foreach (var (name, value) in step.JsonInputs ?? [])
+        {
+            if (step.Inputs.ContainsKey(name) || step.ListInputs.ContainsKey(name))
+            {
+                throw new LoomException($"{owner} sets input '{name}' more than once (input names ignore case).");
+            }
+
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                step.ListInputs[name] = value.EnumerateArray()
+                    .Select(item => Scalar(item) ?? throw new LoomException($"{owner}: input '{name}' can only list strings, numbers and true/false."))
+                    .ToList();
+            }
+            else
+            {
+                step.Inputs[name] = Scalar(value)
+                    ?? throw new LoomException($"{owner}: input '{name}' must be a string, number, true/false or an array of them.");
+            }
+        }
+
+        step.JsonInputs = null;
+    }
+
+    private static string? Scalar(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number => value.GetRawText(),
+        JsonValueKind.True => "true",
+        JsonValueKind.False => "false",
+        _ => null,
+    };
 
     private static void RejectUnknown(IEnumerable<string>? names, string owner, string validNames)
     {

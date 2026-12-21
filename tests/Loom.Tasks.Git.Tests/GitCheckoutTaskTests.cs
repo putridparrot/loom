@@ -37,6 +37,28 @@ public class GitCheckoutTaskTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteAsync_TakesItsOptionsAsProperties()
+    {
+        var repo = Path.Combine(_root, "repo");
+        GitTestRepository.InitWithOneCommit(repo);
+
+        var task = new GitCheckoutTask { Directory = "repo", Ref = "from-properties", CreateBranch = true };
+        await task.ExecuteAsync(NewStepContext(null, new Dictionary<string, string>()), CancellationToken.None);
+
+        Assert.Equal("from-properties", GetCurrentBranch(repo));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThrowsForAnUnknownInput()
+    {
+        var context = NewStepContext("repo", new Dictionary<string, string> { ["ref"] = "main", ["create"] = "true" });
+
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => new GitCheckoutTask().ExecuteAsync(context, CancellationToken.None));
+
+        Assert.Contains("create", ex.Message);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_CreatesANewBranchWhenRequested()
     {
         var repo = Path.Combine(_root, "repo");
@@ -92,9 +114,14 @@ public class GitCheckoutTaskTests : IDisposable
         return output;
     }
 
-    private StepContext NewStepContext(string directory, IReadOnlyDictionary<string, string> inputs)
+    private StepContext NewStepContext(string? directory, IReadOnlyDictionary<string, string> inputs)
     {
-        var allInputs = new Dictionary<string, string>(inputs, StringComparer.OrdinalIgnoreCase) { ["directory"] = directory };
+        var allInputs = new Dictionary<string, string>(inputs, StringComparer.OrdinalIgnoreCase);
+        if (directory is not null)
+        {
+            allInputs["directory"] = directory;
+        }
+
         return new StepContext
         {
             Workflow = new WorkflowContext { WorkingDirectory = _root, Logger = NullLogger.Instance },

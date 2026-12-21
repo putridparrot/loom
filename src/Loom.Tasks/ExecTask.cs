@@ -14,16 +14,35 @@ public sealed class ExecTask : ITask
 {
     public string Name => "exec";
 
+    /// <summary>The program to run. Required.</summary>
+    public InputString Command { get; init; }
+
+    /// <summary>
+    /// One item per argument, passed as is. As a string input instead, it's split the way a shell
+    /// would (a double-quoted segment stays one argument) before <c>$(name)</c> tokens are expanded.
+    /// </summary>
+    public IReadOnlyList<InputString>? Arguments { get; init; }
+
+    /// <summary>Relative to the workflow's working directory. Defaults to it.</summary>
+    public InputString WorkingDirectory { get; init; }
+
+    /// <summary>A variable to store the trimmed standard output in. If it's a secret, the output isn't logged.</summary>
+    public InputString CaptureStdoutAs { get; init; }
+
+    /// <summary><c>KEY=VALUE</c> items to set for the command.</summary>
+    public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
+
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
-        var command = context.GetRequiredInput("command");
-        var arguments = ResolveArguments(context);
+        var options = Options(context);
+        var command = options.GetRequired("command", Command);
+        var arguments = ResolveArguments(options);
 
-        var workingDirectory = context.GetInputOrDefault("workingDirectory") is { } relative
+        var workingDirectory = options.GetOptional("workingDirectory", WorkingDirectory) is { } relative
             ? Path.Combine(context.Workflow.WorkingDirectory, relative)
             : context.Workflow.WorkingDirectory;
 
-        var captureStdoutAs = context.GetInputOrDefault("captureStdoutAs");
+        var captureStdoutAs = options.GetOptional("captureStdoutAs", CaptureStdoutAs);
         var capturedOutput = captureStdoutAs is not null ? new StringBuilder() : null;
 
         // The value can't be redacted until it has been captured, so don't log it on the way.
@@ -33,19 +52,19 @@ public sealed class ExecTask : ITask
             context.Workflow.Logger.LogInformation("Output is not logged: it is captured as the secret '{Variable}'.", captureStdoutAs);
         }
 
-        var exitCode = await ProcessRunner.RunAsync(
+        await ProcessRunner.RunCheckedAsync(
+            context,
+            command,
             command,
             arguments,
-            workingDirectory,
-            context.Workflow.Logger,
+            new ProcessRunOptions
+            {
+                CapturedOutput = capturedOutput,
+                LogStandardOutput = !capturesSecret,
+                EnvironmentVariables = options.GetEnvironment("environmentVariables", EnvironmentVariables),
+            },
             cancellationToken,
-            capturedOutput,
-            logStandardOutput: !capturesSecret).ConfigureAwait(false);
-
-        if (exitCode != 0)
-        {
-            throw new LoomTaskException($"Step '{context.DisplayName}': '{command}' exited with code {exitCode}.");
-        }
+            workingDirectory).ConfigureAwait(false);
 
         if (captureStdoutAs is not null)
         {
@@ -53,12 +72,11 @@ public sealed class ExecTask : ITask
         }
     }
 
-    /// <summary>
-    /// Splits the arguments as written and only then substitutes variables, so a value containing
-    /// spaces or quotes stays part of one argument instead of being re-split.
-    /// </summary>
-    internal static IReadOnlyList<string> ResolveArguments(StepContext context) =>
-        context.RawInputs.TryGetValue("arguments", out var raw)
-            ? CommandLineTokenizer.Split(raw).Select(argument => VariableExpander.Expand(argument, context.Workflow.Variables)).ToList()
-            : CommandLineTokenizer.Split(context.GetInput("arguments", string.Empty));
+    internal IReadOnlyList<string> ResolveArguments(StepContext context) => ResolveArguments(Options(context));
+
+    private IReadOnlyList<string> ResolveArguments(TaskOptions options) =>
+        options.GetList("arguments", Arguments, CommandLineTokenizer.Split);
+
+    private static TaskOptions Options(StepContext context) =>
+        new(context, "command", "arguments", "workingDirectory", "captureStdoutAs", "environmentVariables");
 }

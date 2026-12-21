@@ -9,5 +9,8 @@ dist.zip
 local-packages/*
 !local-packages/.gitkeep
 *.nupkg
+*.snupkg
+artifacts/
+.loom/
 samples/plugin/loom-plugins/
 /BACKLOG.md

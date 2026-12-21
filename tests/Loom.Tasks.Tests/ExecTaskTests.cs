@@ -47,14 +47,33 @@ public class ExecTaskTests
         var task = new ExecTask();
         var context = NewStepContext(new Dictionary<string, string>
         {
-            ["command"] = "cmd",
-            ["arguments"] = "/c echo hello-world",
+            // A string of arguments, split like a shell would.
+            ["command"] = OperatingSystem.IsWindows() ? "cmd" : "sh",
+            ["arguments"] = OperatingSystem.IsWindows() ? "/c echo hello-world" : "-c \"echo hello-world\"",
             ["captureStdoutAs"] = "greeting",
         });
 
         await task.ExecuteAsync(context, CancellationToken.None);
 
         Assert.Equal("hello-world", context.Workflow.Variables["greeting"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SetsEnvironmentVariables()
+    {
+        var task = new ExecTask
+        {
+            Command = OperatingSystem.IsWindows() ? "cmd" : "sh",
+            Arguments = OperatingSystem.IsWindows() ? ["/c", "echo %LOOM_GREETING%"] : ["-c", "echo \"$LOOM_GREETING\""],
+            CaptureStdoutAs = "greeting",
+            EnvironmentVariables = ["LOOM_GREETING=hello $(name)"],
+        };
+        var context = NewStepContext(new Dictionary<string, string>());
+        context.Workflow.Variables["name"] = "world";
+
+        await task.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("hello world", context.Workflow.Variables["greeting"]);
     }
 
     [Fact]
@@ -90,13 +109,14 @@ public class ExecTaskTests
                 },
             ],
         };
-        var workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = logger };
+        project.Steps.Add(new TaskStep { Task = "exec", DisplayName = "Captured $(sdk)", Inputs = new() { ["command"] = "dotnet", ["arguments"] = "--version" } });
 
-        await new WorkflowRunner(new TaskRegistry([new ExecTask()])).RunAsync(project, workflow, azureDevOps: false);
+        Assert.Equal(0, await Workflow.FromProject(project, new TaskRegistry([new ExecTask()])).RunAsync(new RunArguments(), logger));
 
-        var captured = workflow.Variables["sdk"];
-        Assert.NotEmpty(captured);
-        Assert.Equal(!secret, logger.Messages.Contains(captured));
+        // The second step's display name shows the captured value, unless it is a secret.
+        var captured = logger.Messages.Single(m => m.StartsWith("==> Captured ", StringComparison.Ordinal))["==> Captured ".Length..];
+        Assert.Equal(secret, captured == "***");
+        Assert.Equal(!secret, logger.Messages.Count(m => m == captured) == 2);
     }
 
     private sealed class ListLogger : ILogger

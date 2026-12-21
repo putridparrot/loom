@@ -30,6 +30,20 @@ public static partial class VariableExpander
         return result;
     }
 
+    /// <summary>Expands every item of every list on its own, so a value never splits or merges items.</summary>
+    public static Dictionary<string, IReadOnlyList<string>> ExpandLists(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? lists,
+        IReadOnlyDictionary<string, string> variables)
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, items) in lists ?? new Dictionary<string, IReadOnlyList<string>>())
+        {
+            result[key] = items.Select(item => Expand(item, variables)).ToList();
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// Like <see cref="Expand"/>, but tolerant of an undefined variable: returns <paramref name="input"/>
     /// unexpanded instead of throwing. For dry-run listings, where a token might reference a

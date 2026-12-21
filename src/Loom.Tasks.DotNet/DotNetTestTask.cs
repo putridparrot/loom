@@ -2,23 +2,39 @@ using Loom.Core;
 
 namespace Loom.Tasks.DotNet;
 
-/// <summary>Runs <c>dotnet test</c> against a project, a solution, or a comma-separated list of projects.</summary>
+/// <summary>Runs <c>dotnet test</c> against one or more projects or solutions, one after another, reporting every failure together.</summary>
 public sealed class DotNetTestTask : ITask
 {
     public string Name => "dotnet-test";
 
+    /// <summary>The projects or solutions to test. Required. The input is named <c>project</c>.</summary>
+    public IReadOnlyList<InputString>? Projects { get; init; }
+
+    /// <summary>Defaults to <c>Release</c>.</summary>
+    public InputString Configuration { get; init; }
+
+    /// <summary>Skip building first. Defaults to false.</summary>
+    public bool? NoBuild { get; init; }
+
+    /// <summary>A <c>dotnet test --filter</c> expression.</summary>
+    public InputString Filter { get; init; }
+
+    /// <summary><c>KEY=VALUE</c> items to set for <c>dotnet</c>.</summary>
+    public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
+
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
-        var projects = SplitCommaSeparated(context.GetRequiredInput("project"));
         var failures = new List<string>();
+        var runOptions = new ProcessRunOptions { EnvironmentVariables = Options(context).GetEnvironment("environmentVariables", EnvironmentVariables) };
 
-        foreach (var project in projects)
+        foreach (var (project, arguments) in BuildCommands(context))
         {
             var exitCode = await ProcessRunner.RunAsync(
                 "dotnet",
-                BuildArguments(context, project),
+                arguments,
                 context.Workflow.WorkingDirectory,
                 context.Workflow.Logger,
+                runOptions,
                 cancellationToken).ConfigureAwait(false);
 
             if (exitCode != 0)
@@ -34,26 +50,34 @@ public sealed class DotNetTestTask : ITask
         }
     }
 
-    /// <summary>Separated from <see cref="ExecuteAsync"/> so it can be unit tested without running the real CLI.</summary>
-    internal static List<string> BuildArguments(StepContext context, string project)
+    /// <summary>The arguments for each project. Separated from <see cref="ExecuteAsync"/> so it can be unit tested without running the real CLI.</summary>
+    internal List<(string Project, List<string> Arguments)> BuildCommands(StepContext context)
     {
-        var arguments = new List<string> { "test", project, "--configuration", context.GetInput("configuration", "Release") };
+        var options = Options(context);
+        var projects = options.GetRequiredList("project", Projects);
+        var configuration = options.Get("configuration", Configuration, "Release");
+        var noBuild = options.GetBool("noBuild", NoBuild);
+        var filter = options.GetOptional("filter", Filter);
 
-        if (context.GetBool("noBuild"))
+        return projects.Select(project =>
         {
-            arguments.Add("--no-build");
-        }
+            var arguments = new List<string> { "test", project, "--configuration", configuration };
 
-        var filter = context.GetInputOrDefault("filter");
-        if (!string.IsNullOrWhiteSpace(filter))
-        {
-            arguments.Add("--filter");
-            arguments.Add(filter);
-        }
+            if (noBuild)
+            {
+                arguments.Add("--no-build");
+            }
 
-        return arguments;
+            if (filter is not null)
+            {
+                arguments.Add("--filter");
+                arguments.Add(filter);
+            }
+
+            return (project, arguments);
+        }).ToList();
     }
 
-    private static IReadOnlyList<string> SplitCommaSeparated(string value) =>
-        value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    private static TaskOptions Options(StepContext context) =>
+        new(context, "project", "configuration", "noBuild", "filter", "environmentVariables");
 }

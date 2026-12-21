@@ -6,7 +6,7 @@
 
   <PropertyGroup>
     <RootNamespace>Loom.Tasks.Git</RootNamespace>
-    <PackageId>Loom.Tasks.Git</PackageId>
+    <PackageId>LoomRunner.Tasks.Git</PackageId>
     <Description>Loom tasks for git: git-clone, git-checkout.</Description>
   </PropertyGroup>
 

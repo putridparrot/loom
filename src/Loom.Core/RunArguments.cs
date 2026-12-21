@@ -1,7 +1,10 @@
 namespace Loom.Core;
 
-/// <summary>Command-line options accepted by a code-first <see cref="Workflow"/> when run via <c>dotnet run workflow.loom.cs -- ...</c>.</summary>
-public sealed class RunArguments
+/// <summary>
+/// The command-line options every workflow accepts, whether a C# workflow run with
+/// <c>dotnet run workflow.loom.cs -- ...</c> or a <c>*.loom.json</c> project run with <c>loom run</c>.
+/// </summary>
+public sealed record RunArguments
 {
     public string? WorkingDirectory { get; init; }
 
@@ -17,12 +20,50 @@ public sealed class RunArguments
     /// <summary>Print the resolved plan (which targets/steps would run, and in what order/concurrency) without executing anything.</summary>
     public bool DryRun { get; init; }
 
-    /// <summary>Overrides auto-detection (the <c>TF_BUILD</c> environment variable) of whether to emit Azure Pipelines logging commands: <c>--ado</c> forces on, <c>--no-ado</c> forces off.</summary>
-    public bool? AzureDevOps { get; init; }
+    /// <summary>Run incremental targets even when they're up to date; see <see cref="TargetBuilder.Incremental"/>.</summary>
+    public bool Force { get; init; }
+
+    /// <summary>Print the targets (with descriptions and dependencies) and parameters, then exit without running anything.</summary>
+    public bool List { get; init; }
+
+    /// <summary>Print usage, the options below, and the targets and parameters, then exit without running anything.</summary>
+    public bool Help { get; init; }
+
+    /// <summary>A description of the options <see cref="Parse(string[])"/> understands, one per line, for a host's help text.</summary>
+    public const string OptionsHelp = """
+          --target <name>              Run this target and what it depends on (default: the default target)
+          --step <name>                Run only steps with this display name or task name
+          --environment <name>         Shorthand for --set environment=<name>
+          --set <name=value>           Set a variable or parameter (repeatable)
+          --working-directory <dir>    Base directory for relative paths
+          --continue-on-error          Keep running what doesn't depend on a failure; --fail-fast stops at the first
+          --verbose                    Enable debug-level logging
+          --dry-run                    Print the plan without executing anything
+          --force                      Run incremental targets even when they're up to date
+          --list                       List the targets and parameters
+          --ci <auto|none|azure|github>
+                                       Which CI system's annotations and log groups to emit (default: auto, which
+                                       detects Azure Pipelines and GitHub Actions)
+          --help, -h                   Show this help
+        """;
+
+    /// <summary>
+    /// Which CI system's logging commands to emit (annotations and a log group per step). Null
+    /// means detect it with <see cref="CiEnvironment.Detect"/>. Set with <c>--ci auto|none|azure|github</c>;
+    /// <c>--ado</c> and <c>--no-ado</c> are kept as <c>--ci azure</c> and <c>--ci none</c>.
+    /// </summary>
+    public CiSystem? Ci { get; init; }
 
     public Dictionary<string, string> VariableOverrides { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public static RunArguments Parse(string[] args)
+    public static RunArguments Parse(string[] args) => Parse(args, parseOther: null);
+
+    /// <param name="args">The arguments to parse.</param>
+    /// <param name="parseOther">
+    /// For a host with options of its own: given an argument this parser doesn't know, and a function
+    /// that reads the value following it, returns true if it handled the argument. Unhandled ones are an error.
+    /// </param>
+    public static RunArguments Parse(string[] args, Func<string, Func<string>, bool>? parseOther)
     {
         string? workingDirectory = null;
         string? target = null;
@@ -30,7 +71,10 @@ public sealed class RunArguments
         var verbose = false;
         bool? continueOnError = null;
         var dryRun = false;
-        bool? azureDevOps = null;
+        var force = false;
+        var list = false;
+        var help = false;
+        CiSystem? ci = null;
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         for (var i = 0; i < args.Length; i++)
@@ -80,16 +124,47 @@ public sealed class RunArguments
                     dryRun = true;
                     break;
 
+                case "--force":
+                    force = true;
+                    break;
+
+                case "--list":
+                    list = true;
+                    break;
+
+                case "--help":
+                case "-h":
+                    help = true;
+                    break;
+
+                case "--ci":
+                    var ciName = RequireValue(args, ref i, "--ci");
+                    ci = ciName.ToLowerInvariant() switch
+                    {
+                        "auto" => null,
+                        "none" => CiSystem.None,
+                        "azure" or "ado" or "azure-pipelines" => CiSystem.AzurePipelines,
+                        "github" or "github-actions" => CiSystem.GitHubActions,
+                        _ => throw new LoomException($"--ci expects auto, none, azure or github, got '{ciName}'."),
+                    };
+                    break;
+
                 case "--ado":
-                    azureDevOps = true;
+                    ci = CiSystem.AzurePipelines;
                     break;
 
                 case "--no-ado":
-                    azureDevOps = false;
+                    ci = CiSystem.None;
                     break;
 
                 default:
-                    throw new LoomException($"Unexpected argument '{args[i]}'.");
+                    var option = args[i];
+                    if (parseOther is null || !parseOther(option, () => RequireValue(args, ref i, option)))
+                    {
+                        throw new LoomException($"Unexpected argument '{option}'.");
+                    }
+
+                    break;
             }
         }
 
@@ -101,7 +176,10 @@ public sealed class RunArguments
             Verbose = verbose,
             ContinueOnError = continueOnError,
             DryRun = dryRun,
-            AzureDevOps = azureDevOps,
+            Force = force,
+            List = list,
+            Help = help,
+            Ci = ci,
             VariableOverrides = overrides,
         };
     }

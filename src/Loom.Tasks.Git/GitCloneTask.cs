@@ -7,49 +7,70 @@ public sealed class GitCloneTask : ITask
 {
     public string Name => "git-clone";
 
-    public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
-    {
-        var repository = context.GetRequiredInput("repository");
+    /// <summary>The URL or path to clone. Required.</summary>
+    public InputString Repository { get; init; }
 
+    /// <summary>Where to clone to. git names it after the repository when not set.</summary>
+    public InputString Destination { get; init; }
+
+    /// <summary>The branch to check out.</summary>
+    public InputString Branch { get; init; }
+
+    /// <summary>Shallow clone with this many commits.</summary>
+    public int? Depth { get; init; }
+
+    /// <summary>Clone submodules too. Defaults to false.</summary>
+    public bool? Submodules { get; init; }
+
+    /// <summary><c>KEY=VALUE</c> items to set for <c>git</c>, e.g. <c>GIT_TERMINAL_PROMPT=0</c>.</summary>
+    public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
+
+    public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken) =>
+        ProcessRunner.RunCheckedAsync(
+            context,
+            "git clone",
+            "git",
+            BuildArguments(context),
+            new ProcessRunOptions { EnvironmentVariables = Options(context).GetEnvironment("environmentVariables", EnvironmentVariables) },
+            cancellationToken);
+
+    private static TaskOptions Options(StepContext context) =>
+        new(context, "repository", "destination", "branch", "depth", "submodules", "environmentVariables");
+
+    internal List<string> BuildArguments(StepContext context)
+    {
+        var options = Options(context);
         var arguments = new List<string> { "clone" };
 
-        var branch = context.GetInputOrDefault("branch");
-        if (!string.IsNullOrWhiteSpace(branch))
+        if (options.GetOptional("branch", Branch) is { } branch)
         {
             arguments.Add("--branch");
             arguments.Add(branch);
         }
 
-        var depth = context.GetInputOrDefault("depth");
-        if (!string.IsNullOrWhiteSpace(depth))
+        if (options.GetInt("depth", Depth) is { } depth)
         {
+            if (depth < 1)
+            {
+                throw new LoomTaskException($"Step '{context.DisplayName}': depth must be at least 1, got {depth}.");
+            }
+
             arguments.Add("--depth");
-            arguments.Add(depth);
+            arguments.Add(depth.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        if (context.GetBool("submodules"))
+        if (options.GetBool("submodules", Submodules))
         {
             arguments.Add("--recurse-submodules");
         }
 
-        arguments.Add(repository);
+        arguments.Add(options.GetRequired("repository", Repository));
 
-        var destination = context.GetInputOrDefault("destination");
-        if (!string.IsNullOrWhiteSpace(destination))
+        if (options.GetOptional("destination", Destination) is { } destination)
         {
             arguments.Add(destination);
         }
 
-        var exitCode = await ProcessRunner.RunAsync(
-            "git",
-            arguments,
-            context.Workflow.WorkingDirectory,
-            context.Workflow.Logger,
-            cancellationToken).ConfigureAwait(false);
-
-        if (exitCode != 0)
-        {
-            throw new LoomTaskException($"Step '{context.DisplayName}': 'git clone' exited with code {exitCode}.");
-        }
+        return arguments;
     }
 }

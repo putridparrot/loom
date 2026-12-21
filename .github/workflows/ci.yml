@@ -1,0 +1,73 @@
+# Loom builds, tests, packs and publishes itself: the steps are the targets in workflow.loom.cs,
+# and running under GitHub Actions makes Loom group each step's log and annotate failures.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build and test
+        run: dotnet run workflow.loom.cs -- --target test
+        env:
+          BUILD_REASON: ${{ github.event_name == 'pull_request' && 'PullRequest' || 'IndividualCI' }}
+
+  pack:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Pack
+        shell: bash
+        run: |
+          # A v1.2.3 tag packs version 1.2.3; any other build keeps the version in Directory.Build.props.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            export LOOM_VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          dotnet run workflow.loom.cs -- --target pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts/packages
+          if-no-files-found: error
+
+  publish:
+    # Only for a v* tag. The "nuget.org" environment is where to add required reviewers;
+    # NUGET_API_KEY can be a repository or an environment secret.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: pack
+    runs-on: ubuntu-latest
+    environment: nuget.org
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Push to nuget.org
+        run: dotnet run workflow.loom.cs -- --target publish
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}

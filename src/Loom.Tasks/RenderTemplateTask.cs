@@ -11,17 +11,26 @@ namespace Loom.Tasks;
 /// variables — loops, conditionals, and any text output, not just JSON. Complements
 /// <see cref="TransformConfigTask"/>, which does a structural overlay-merge and is a better fit when
 /// the file in question is JSON and the change is "only override these few keys".
-/// An undefined variable is an error unless the <c>allowUndefined</c> input is true, in which case it
-/// renders as empty text.
 /// </summary>
 public sealed class RenderTemplateTask : ITask
 {
     public string Name => "render-template";
 
+    /// <summary>The Scriban template file. Required.</summary>
+    public InputString Template { get; init; }
+
+    /// <summary>The file to write. Required.</summary>
+    public InputString Output { get; init; }
+
+    /// <summary>Render a variable the workflow doesn't define as empty text instead of failing. Defaults to false.</summary>
+    public bool? AllowUndefined { get; init; }
+
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
-        var templatePath = Path.Combine(context.Workflow.WorkingDirectory, context.GetRequiredInput("template"));
-        var outputPath = Path.Combine(context.Workflow.WorkingDirectory, context.GetRequiredInput("output"));
+        var options = new TaskOptions(context, "template", "output", "allowUndefined");
+        var templatePath = Path.Combine(context.Workflow.WorkingDirectory, options.GetRequired("template", Template));
+        var outputPath = Path.Combine(context.Workflow.WorkingDirectory, options.GetRequired("output", Output));
+        var allowUndefined = options.GetBool("allowUndefined", AllowUndefined);
 
         if (!File.Exists(templatePath))
         {
@@ -29,7 +38,7 @@ public sealed class RenderTemplateTask : ITask
         }
 
         var templateText = await File.ReadAllTextAsync(templatePath, cancellationToken).ConfigureAwait(false);
-        var template = Template.Parse(templateText, templatePath);
+        var template = Scriban.Template.Parse(templateText, templatePath);
         if (template.HasErrors)
         {
             throw new LoomTaskException(
@@ -42,7 +51,7 @@ public sealed class RenderTemplateTask : ITask
             model[key] = value;
         }
 
-        var templateContext = new TemplateContext { StrictVariables = !context.GetBool("allowUndefined") };
+        var templateContext = new TemplateContext { StrictVariables = !allowUndefined };
         templateContext.PushGlobal(model);
 
         string rendered;

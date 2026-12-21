@@ -44,7 +44,20 @@ public class WorkflowCancellationTests
         };
         var workflow = new Workflow("test").Step("flaky", flaky, retries: 3);
 
-        Assert.NotEqual(0, await workflow.RunAsync([], cts.Token));
+        Assert.Equal(130, await workflow.RunAsync([], cts.Token));
         Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task RunAsync_ReturnsCancelledNotFailedWhenAStepFailsBecauseOfTheCancellation()
+    {
+        using var cts = new CancellationTokenSource();
+        var workflow = new Workflow("test").Step("child", _ =>
+        {
+            cts.Cancel();
+            throw new LoomTaskException("child exited with code 1 after Ctrl+C");
+        });
+
+        Assert.Equal(130, await workflow.RunAsync(new RunArguments(), new CapturingLogger(), cts.Token));
     }
 }

@@ -3,9 +3,14 @@ namespace Loom.Core;
 /// <summary>Builds one named target within a <see cref="Workflow"/>: its own steps, plus any other targets it depends on.</summary>
 public sealed class TargetBuilder(string name)
 {
+    /// <summary>True for the builder given to <c>Finally(...)</c>, which may only add steps.</summary>
+    private bool _finallyOnly;
+
     internal string Name { get; } = name;
 
     internal List<StepDefinition> Steps { get; } = [];
+
+    internal List<StepDefinition> FinallySteps { get; } = [];
 
     internal List<string> Dependencies { get; } = [];
 
@@ -13,10 +18,70 @@ public sealed class TargetBuilder(string name)
 
     internal Func<WorkflowContext, bool>? Condition { get; private set; }
 
+    internal string? DescriptionText { get; private set; }
+
+    internal IncrementalSpec? IncrementalSpec { get; private set; }
+
+    internal static TargetBuilder ForFinally(string name) => new(name) { _finallyOnly = true };
+
+    /// <summary>A one-line summary of what the target does, shown by <c>--list</c> and <c>--help</c>.</summary>
+    public TargetBuilder Description(string description)
+    {
+        RejectInFinally(nameof(Description));
+        DescriptionText = description;
+        return this;
+    }
+
+    /// <summary>
+    /// Skips the target when nothing it depends on has changed since its last successful run: the
+    /// same <paramref name="inputs"/> files with the same contents, the same values for
+    /// <paramref name="variables"/>, the same steps (task, display name and inputs, with
+    /// <c>$(name)</c> expanded), and <paramref name="outputs"/> still the files that run left,
+    /// unchanged. A skipped target counts as a success, so what depends on it still runs.
+    /// </summary>
+    /// <param name="inputs">File patterns relative to the working directory, e.g. <c>src/**/*.cs</c>; a leading <c>!</c> excludes. <c>$(name)</c> is expanded.</param>
+    /// <param name="outputs">File patterns for what the target produces, e.g. <c>dist/**</c>. If they match no files after a run, the target always runs.</param>
+    /// <param name="variables">Variables whose values matter, such as <c>configuration</c>. A typed task property isn't included on its own, so name any variable it uses here.</param>
+    /// <remarks>
+    /// What each successful run leaves is kept in <c>.loom/incremental.json</c> under the working
+    /// directory (add <c>.loom/</c> to <c>.gitignore</c>). <c>--force</c> runs the target anyway.
+    /// Hashes are of file contents, not timestamps, so a fresh checkout or a touched file doesn't
+    /// count as a change.
+    /// </remarks>
+    public TargetBuilder Incremental(IEnumerable<string> inputs, IEnumerable<string> outputs, IEnumerable<string>? variables = null)
+    {
+        RejectInFinally(nameof(Incremental));
+
+        var spec = new IncrementalSpec([.. inputs], [.. outputs], [.. variables ?? []]);
+        if (!spec.Inputs.Any(pattern => !pattern.StartsWith('!')) || !spec.Outputs.Any(pattern => !pattern.StartsWith('!')))
+        {
+            throw new ArgumentException($"Incremental target '{Name}' needs at least one input and one output pattern that isn't an exclude.");
+        }
+
+        IncrementalSpec = spec;
+        return this;
+    }
+
     /// <summary>Targets that must run (in the order given, each only once overall) before this target's own steps.</summary>
     public TargetBuilder DependsOn(params string[] targetNames)
     {
+        RejectInFinally(nameof(DependsOn));
         Dependencies.AddRange(targetNames);
+        return this;
+    }
+
+    /// <summary>
+    /// Steps that run after this target's own steps, whether they succeeded, failed or were
+    /// cancelled, as long as one of them started. They run in order, each even if one before it
+    /// failed, and a failure among them fails the target. <c>--step</c> doesn't filter them.
+    /// For example: <c>t.Step("Start database", ...).Step("Integration tests", ...).Finally(f =&gt; f.Step("Stop database", ...))</c>.
+    /// </summary>
+    public TargetBuilder Finally(Action<TargetBuilder> configure)
+    {
+        RejectInFinally(nameof(Finally));
+        var builder = ForFinally(Name);
+        configure(builder);
+        FinallySteps.AddRange(builder.Steps);
         return this;
     }
 
@@ -28,6 +93,7 @@ public sealed class TargetBuilder(string name)
     /// </summary>
     public TargetBuilder When(Func<WorkflowContext, bool> condition)
     {
+        RejectInFinally(nameof(When));
         Condition = condition;
         return this;
     }
@@ -40,6 +106,7 @@ public sealed class TargetBuilder(string name)
     /// </summary>
     public TargetBuilder Parallel()
     {
+        RejectInFinally(nameof(Parallel));
         RunStepsConcurrently = true;
         return this;
     }
@@ -56,7 +123,7 @@ public sealed class TargetBuilder(string name)
 
         var inputs = new StepInputs();
         configure?.Invoke(inputs);
-        Steps.Add(new StepDefinition(displayName, task, inputs.Values, retries, timeout, retryDelay));
+        Steps.Add(new StepDefinition(displayName, task, inputs.Values, retries, timeout, retryDelay, inputs.Lists));
         return this;
     }
 
@@ -87,6 +154,20 @@ public sealed class TargetBuilder(string name)
         return this;
     }
 
+    /// <summary>
+    /// Like the overload taking one <see cref="ITask"/>, but creates a task per item, so each can
+    /// set its own options: <c>project =&gt; new DotNetTestTask { Projects = [project] }</c>.
+    /// </summary>
+    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, ITask> task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    {
+        foreach (var item in items)
+        {
+            Step(displayName(item), task(item), configure is null ? null : inputs => configure(item, inputs), retries, timeout, retryDelay);
+        }
+
+        return this;
+    }
+
     /// <summary>Adds one ad-hoc inline step per item in <paramref name="items"/>.</summary>
     public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
     {
@@ -107,5 +188,13 @@ public sealed class TargetBuilder(string name)
         }
 
         return this;
+    }
+
+    private void RejectInFinally(string method)
+    {
+        if (_finallyOnly)
+        {
+            throw new InvalidOperationException($"{method}(...) can't be used inside Finally(...), which only adds steps; they always run in order.");
+        }
     }
 }

@@ -1,0 +1,165 @@
+namespace Loom.Core;
+
+/// <summary>A CI system whose logging commands Loom can emit: annotations for failures and skipped targets, and a collapsible log group per step.</summary>
+public enum CiSystem
+{
+    /// <summary>Plain console output.</summary>
+    None,
+
+    /// <summary>Azure Pipelines <c>##vso[...]</c> and <c>##[group]</c> logging commands.</summary>
+    AzurePipelines,
+
+    /// <summary>GitHub Actions <c>::error::</c>, <c>::warning::</c> and <c>::group::</c> workflow commands.</summary>
+    GitHubActions,
+}
+
+public static class CiEnvironment
+{
+    /// <summary>
+    /// The CI system this process runs under, from the variables each one sets on every run:
+    /// <c>TF_BUILD=True</c> for Azure Pipelines, <c>GITHUB_ACTIONS=true</c> for GitHub Actions.
+    /// </summary>
+    public static CiSystem Detect()
+    {
+        if (string.Equals(Environment.GetEnvironmentVariable("TF_BUILD"), "True", StringComparison.OrdinalIgnoreCase))
+        {
+            return CiSystem.AzurePipelines;
+        }
+
+        if (string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return CiSystem.GitHubActions;
+        }
+
+        return CiSystem.None;
+    }
+}
+
+/// <summary>Writes one CI system's logging commands. Every line goes through <see cref="ConsoleOutput"/>, so it can't land in the middle of a log line.</summary>
+internal abstract class CiReporter
+{
+    public static CiReporter For(CiSystem system) => system switch
+    {
+        CiSystem.AzurePipelines => new AzurePipelinesReporter(),
+        CiSystem.GitHubActions => new GitHubActionsReporter(),
+        _ => new NoCiReporter(),
+    };
+
+    public abstract void Error(string message);
+
+    public abstract void Warning(string message);
+
+    public abstract void BeginGroup(string name);
+
+    public abstract void EndGroup();
+
+    /// <summary>A group name must stay on one line.</summary>
+    protected static string OneLine(string value) => value.ReplaceLineEndings(" ");
+
+    private sealed class NoCiReporter : CiReporter
+    {
+        public override void Error(string message)
+        {
+        }
+
+        public override void Warning(string message)
+        {
+        }
+
+        public override void BeginGroup(string name)
+        {
+        }
+
+        public override void EndGroup()
+        {
+        }
+    }
+
+    private sealed class AzurePipelinesReporter : CiReporter
+    {
+        public override void Error(string message) => AzureDevOpsLogging.LogIssue("error", message);
+
+        public override void Warning(string message) => AzureDevOpsLogging.LogIssue("warning", message);
+
+        public override void BeginGroup(string name) => ConsoleOutput.WriteLine($"##[group]{OneLine(name)}");
+
+        public override void EndGroup() => ConsoleOutput.WriteLine("##[endgroup]");
+    }
+
+    private sealed class GitHubActionsReporter : CiReporter
+    {
+        public override void Error(string message) => ConsoleOutput.WriteLine($"::error::{Escape(message)}");
+
+        public override void Warning(string message) => ConsoleOutput.WriteLine($"::warning::{Escape(message)}");
+
+        public override void BeginGroup(string name) => ConsoleOutput.WriteLine($"::group::{Escape(OneLine(name))}");
+
+        public override void EndGroup() => ConsoleOutput.WriteLine("::endgroup::");
+
+        // https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts (escapeData)
+        private static string Escape(string value) => value
+            .Replace("%", "%25", StringComparison.Ordinal)
+            .Replace("\r", "%0D", StringComparison.Ordinal)
+            .Replace("\n", "%0A", StringComparison.Ordinal);
+    }
+}
+
+/// <summary>
+/// Wraps each step's log lines in a CI log group. Groups can't nest or overlap, so a step gets a
+/// group only while it is the only step running: when a second one starts, the open group is
+/// closed, and steps that run alongside others log ungrouped. Every line in a group is then
+/// that step's own.
+/// </summary>
+internal sealed class CiStepGroups(CiReporter reporter)
+{
+    private readonly object _lock = new();
+    private int _running;
+    private object? _owner;
+
+    public IDisposable Begin(string stepName)
+    {
+        var token = new object();
+        lock (_lock)
+        {
+            _running++;
+            if (_running == 1)
+            {
+                reporter.BeginGroup(stepName);
+                _owner = token;
+            }
+            else if (_owner is not null)
+            {
+                reporter.EndGroup();
+                _owner = null;
+            }
+        }
+
+        return new Releaser(this, token);
+    }
+
+    private void End(object token)
+    {
+        lock (_lock)
+        {
+            _running--;
+            if (ReferenceEquals(_owner, token))
+            {
+                reporter.EndGroup();
+                _owner = null;
+            }
+        }
+    }
+
+    private sealed class Releaser(CiStepGroups groups, object token) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                groups.End(token);
+            }
+        }
+    }
+}

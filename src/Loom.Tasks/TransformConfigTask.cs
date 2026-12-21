@@ -16,12 +16,22 @@ public sealed class TransformConfigTask : ITask
 {
     public string Name => "transform-config";
 
+    /// <summary>The base JSON file. Required.</summary>
+    public InputString Source { get; init; }
+
+    /// <summary>The JSON file merged on top. Required.</summary>
+    public InputString Overlay { get; init; }
+
+    /// <summary>The file to write; not the source, so switching environment never builds on stale values. Required.</summary>
+    public InputString Output { get; init; }
+
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
+        var options = new TaskOptions(context, "source", "overlay", "output");
         var workingDirectory = context.Workflow.WorkingDirectory;
-        var sourcePath = Path.Combine(workingDirectory, context.GetRequiredInput("source"));
-        var overlayPath = Path.Combine(workingDirectory, context.GetRequiredInput("overlay"));
-        var outputPath = Path.Combine(workingDirectory, context.GetRequiredInput("output"));
+        var sourcePath = Path.Combine(workingDirectory, options.GetRequired("source", Source));
+        var overlayPath = Path.Combine(workingDirectory, options.GetRequired("overlay", Overlay));
+        var outputPath = Path.Combine(workingDirectory, options.GetRequired("output", Output));
 
         if (!File.Exists(sourcePath))
         {

@@ -1,6 +1,6 @@
 namespace Loom.Core;
 
-/// <summary>How long to wait before retrying a failed step; shared by <see cref="Workflow"/> and <see cref="WorkflowRunner"/>.</summary>
+/// <summary>How long to wait before retrying a failed step.</summary>
 internal static class RetryBackoff
 {
     /// <summary>Doubling stops here, unless the configured delay is itself longer.</summary>

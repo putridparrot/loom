@@ -26,42 +26,42 @@ Mistyped input names currently compile and are silently ignored. Done before add
 
 - [x] **Decided:** options are properties on the task, e.g. `new DotNetBuildTask { Project = "..." }`; string inputs remain for JSON. `TaskOptions` resolves both, and setting one option both ways is an error. Prototyped on `dotnet-build`.
 - [x] **Decided:** text options are `InputString`, expanded when the step runs. Flags are `bool?`; a variable-driven flag uses a string input.
-- [ ] Unknown inputs are an error, in C# and JSON (done for `dotnet-build`, when its step runs).
-- [ ] Real lists for values now comma-separated (docker tags and build args, test projects), and a real argument list for `exec`.
-- [ ] Migrate built-in tasks, samples and README; add a migration note.
+- [x] Unknown inputs are an error, in C# and JSON, for every built-in task (checked when its step runs, before it does anything).
+- [x] Real lists for values now comma-separated (docker tags and build args, test projects), and a real argument list for `exec`. **Decided:** in JSON a list is an array; a single string is a one-item list (no comma splitting), except `exec`'s `arguments`, which is still split like a shell.
+- [x] Migrate built-in tasks, samples and README; add a migration note. `ForEach` gained an overload that creates a task per item. `samples/consumer` and `samples/plugin` keep string inputs, since they build against the 0.1.0 packages.
 
 ## 3. One engine
 
 `Workflow` and `WorkflowRunner` duplicate retry, timeout, secret and logging logic.
 
-- [ ] Extract one execution engine; build a `Workflow` from a `LoomProject`.
-- [ ] Remove the duplicate logic, and share argument parsing between `RunArguments` and `CommandLineParser`.
-- [ ] JSON gains targets, `dependsOn`, `continueOnError` and parallel steps.
-- [ ] **Decision:** a condition syntax for JSON, or leave conditions C#-only?
+- [x] Extract one execution engine; build a `Workflow` from a `LoomProject` (`Workflow.FromProject`).
+- [x] Remove the duplicate logic (`WorkflowRunner` and the CLI's `CancellableRun` are gone), and share argument parsing: `loom run` uses `RunArguments`, plus its project file and `--plugins`. `--task` is replaced by `--step`.
+- [x] JSON gains targets, `dependsOn`, `defaultTarget`, `continueOnError` and parallel steps.
+- [x] **Decided:** JSON conditions are simple comparisons: `"when": { "variable": { "equals" | "notEquals": "value" } }`, all must hold, ignoring case.
 
 ## 4. Everyday build tasks
 
-- [ ] `dotnet-restore`, `dotnet-pack`, `dotnet-publish`, `nuget-push`
-- [ ] File globbing and path helpers; clean/copy/delete/zip tasks (replaces the inline `ArchiveTask`)
-- [ ] `docker-push`
-- [ ] Environment variables for `exec` and other process tasks
+- [x] `dotnet-restore`, `dotnet-pack`, `dotnet-publish`, `nuget-push` (Loom expands `nuget-push` wildcards itself: `dotnet nuget push` doesn't on Windows).
+- [x] File globbing and path helpers (`FileGlob`); `clean-directory`, `copy-files`, `delete-files` and `zip` tasks (replaced the inline `ArchiveTask`).
+- [x] `docker-push`
+- [x] Environment variables for `exec` and every other process task (`environmentVariables`, `KEY=VALUE` items); `ProcessRunOptions` and `ProcessRunner.RunCheckedAsync` for task authors.
 
 ## 5. Workflow features
 
-- [ ] Teardown steps that always run, including after failure or cancellation
-- [ ] End-of-run summary: each target's status and duration
-- [ ] `--list` and `--help` for C# workflows (currently "Unexpected argument"), with target descriptions
-- [ ] Required parameters, validated before anything runs, optionally read from environment variables
+- [x] Teardown steps that always run, including after failure or cancellation: `.Finally(...)` on a target and on the workflow; `"finally"` in JSON.
+- [x] End-of-run summary: each target's status and duration
+- [x] `--list` and `--help` for C# workflows, with target descriptions (`.Description(...)`, JSON `"description"`)
+- [x] Required parameters, validated before anything runs, optionally read from environment variables: `.WithParameter(...)`, JSON `"parameters"`.
 
 ## 6. CI
 
-- [ ] GitHub Actions annotations and log grouping, behind one abstraction shared with Azure Pipelines
-- [ ] CI for this repo, on Windows and Linux (some tests assume Windows, e.g. `powershell`)
-- [ ] Versioning and package metadata (readme, repository URL, symbols); **decision:** where to publish
+- [x] GitHub Actions annotations and log grouping, behind one abstraction shared with Azure Pipelines (`CiSystem`, `--ci`)
+- [x] CI for this repo, on Windows and Linux (`.github/workflows/ci.yml`, running `workflow.loom.cs`)
+- [x] Versioning and package metadata (readme, repository URL, symbols). **Decided:** nuget.org on `v*` tags, as `LoomRunner.*` (`Loom.Core` is taken there).
 
 ## 7. Incremental builds
 
-- [ ] Declare inputs/outputs on a target and skip it when unchanged. Needs globbing from phase 4.
+- [x] Declare inputs/outputs on a target and skip it when unchanged: `.Incremental(inputs, outputs, variables)`, JSON `"incremental"`, `--force`. Content hashes in `.loom/incremental.json`.
 
 ## Suggested first session
 

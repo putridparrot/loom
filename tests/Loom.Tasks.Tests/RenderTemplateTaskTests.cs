@@ -97,6 +97,31 @@ public class RenderTemplateTaskTests : IDisposable
         Assert.Equal("a1false a2true ", ReadOutput());
     }
 
+    [Fact]
+    public async Task ExecuteAsync_TakesItsOptionsAsProperties()
+    {
+        WriteTemplate("value={{ missing }}");
+        var context = NewStepContext();
+        var task = new RenderTemplateTask { Template = "template.scriban", Output = "other.txt", AllowUndefined = true };
+
+        await task.ExecuteAsync(new StepContext { Workflow = context.Workflow, DisplayName = "render", Inputs = new Dictionary<string, string>() }, CancellationToken.None);
+
+        Assert.Equal("value=", File.ReadAllText(Path.Combine(_root, "other.txt")));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThrowsForAnUnknownInput()
+    {
+        WriteTemplate("x");
+        var context = NewStepContext();
+        var inputs = new Dictionary<string, string>(context.Inputs) { ["allowUndefind"] = "true" };
+
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() =>
+            new RenderTemplateTask().ExecuteAsync(new StepContext { Workflow = context.Workflow, DisplayName = "render", Inputs = inputs }, CancellationToken.None));
+
+        Assert.Contains("allowUndefind", ex.Message);
+    }
+
     private void WriteTemplate(string contents) => File.WriteAllText(Path.Combine(_root, "template.scriban"), contents);
 
     private string ReadOutput() => File.ReadAllText(Path.Combine(_root, "output.txt"));

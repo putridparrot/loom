@@ -19,24 +19,17 @@ public sealed class DotNetBuildTask : ITask
     /// <summary>Skip the implicit restore. Defaults to false.</summary>
     public bool? NoRestore { get; init; }
 
-    public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
-    {
-        var exitCode = await ProcessRunner.RunAsync(
-            "dotnet",
-            BuildArguments(context),
-            context.Workflow.WorkingDirectory,
-            context.Workflow.Logger,
-            cancellationToken).ConfigureAwait(false);
+    /// <summary><c>KEY=VALUE</c> items to set for <c>dotnet</c>.</summary>
+    public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
-        if (exitCode != 0)
-        {
-            throw new LoomTaskException($"Step '{context.DisplayName}': 'dotnet build' exited with code {exitCode}.");
-        }
-    }
+    public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken) =>
+        DotNetCli.RunAsync(context, "build", BuildArguments(context), Options(context).GetEnvironment("environmentVariables", EnvironmentVariables), cancellationToken);
+
+    private static TaskOptions Options(StepContext context) => new(context, "project", "configuration", "noRestore", "environmentVariables");
 
     internal List<string> BuildArguments(StepContext context)
     {
-        var options = new TaskOptions(context, "project", "configuration", "noRestore");
+        var options = Options(context);
 
         var arguments = new List<string>
         {

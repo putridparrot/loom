@@ -20,7 +20,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>loom</AssemblyName>
     <RootNamespace>Loom.Cli</RootNamespace>
-    <PackageId>Loom.Cli</PackageId>
+    <PackageId>LoomRunner.Cli</PackageId>
     <Description>The "loom" console app: runs a *.loom.json project file's pipeline of built-in and pluggable tasks.</Description>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>loom</ToolCommandName>

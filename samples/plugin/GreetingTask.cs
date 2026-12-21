@@ -5,16 +5,21 @@ namespace LoomSamplePlugin;
 
 /// <summary>
 /// A trivial task proving the plugin mechanism end-to-end: logs a greeting and stores it as
-/// a workflow variable. Everything it needs (<see cref="ITask"/>, <see cref="StepContext"/>)
-/// comes from the <c>Loom.Core</c> package - nothing here references Loom's own source.
+/// a workflow variable. Everything it needs (<see cref="ITask"/>, <see cref="TaskOptions"/>)
+/// comes from the <c>LoomRunner.Core</c> package - nothing here references Loom's own source.
 /// </summary>
 public sealed class GreetingTask : ITask
 {
     public string Name => "greet";
 
+    /// <summary>Who to greet; the input is named <c>name</c>. Defaults to "world".</summary>
+    public InputString Person { get; init; }
+
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
-        var name = context.GetInput("name", "world");
+        // Naming every input this task takes makes a misspelled one an error, as with built-in tasks.
+        var options = new TaskOptions(context, "name");
+        var name = options.GetOptional("name", Person) ?? "world";
         var greeting = $"Hello, {name}! (from a Loom plugin)";
 
         context.Workflow.Logger.LogInformation("{Greeting}", greeting);
