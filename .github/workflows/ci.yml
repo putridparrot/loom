@@ -38,13 +38,8 @@ jobs:
         with:
           global-json-file: global.json
       - name: Pack
-        shell: bash
-        run: |
-          # A v1.2.3 tag packs version 1.2.3; any other build keeps the version in Directory.Build.props.
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            export LOOM_VERSION="${GITHUB_REF_NAME#v}"
-          fi
-          dotnet run workflow.loom.cs -- --target pack
+        # A v1.2.3 tag packs version 1.2.3 (git-info reads it); any other build keeps the version in Directory.Build.props.
+        run: dotnet run workflow.loom.cs -- --target pack
       - uses: actions/upload-artifact@v7
         with:
           name: packages

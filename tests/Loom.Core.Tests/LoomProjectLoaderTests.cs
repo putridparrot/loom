@@ -103,10 +103,11 @@ public sealed class LoomProjectLoaderTests : IDisposable
     [InlineData("""{ "steps": [ { "task": "x", "timeoutSeconds": 0 } ] }""", "must be more than 0")]
     [InlineData("""{ "name": "n" }""", "defines no steps or targets")]
     [InlineData("""{ "finally": [ { "task": "x" } ] }""", "defines no steps or targets")]
+    [InlineData("""{ "steps": [ { "task": "x" } ], "maxParallel": 0 }""", "maxParallel 0; it must be at least 1")]
     [InlineData("""{ "steps": [ { "task": "x" } ], "finally": [ { "task": "y", "retry": 1 } ] }""", "finally: step 'y' has unknown properties: retry.")]
     [InlineData("""{ "targets": { "a": { "steps": [], "finally": [ { "task": "y", "timeoutSeconds": -1 } ] } } }""", "target 'a': finally: step 'y' has timeoutSeconds -1")]
     [InlineData("""{ "steps": [ { "task": "x" } ], "parameters": { "v": { "required": true } } }""", "parameter 'v' has unknown properties: required.")]
-    [InlineData("""{ "targets": { "a": { "summary": "x" } } }""", "Valid properties: description, dependsOn, parallel, when, incremental, steps, finally.")]
+    [InlineData("""{ "targets": { "a": { "summary": "x" } } }""", "Valid properties: description, dependsOn, parallel, when, requires, incremental, steps, finally.")]
     public void Load_RejectsABadTarget(string json, string expected) =>
         Assert.Contains(expected, Assert.Throws<LoomException>(() => Load(json)).Message);
 

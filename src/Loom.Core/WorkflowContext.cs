@@ -38,4 +38,14 @@ public sealed class WorkflowContext
     /// is in <see cref="Variables"/>.
     /// </summary>
     public bool IsSecret(string variableName) => Redactor.IsSecret(variableName);
+
+    /// <summary>The same context (sharing its variables) with another logger, e.g. one that labels a step's lines.</summary>
+    internal WorkflowContext WithLogger(ILogger logger) => new()
+    {
+        WorkingDirectory = WorkingDirectory,
+        Logger = logger,
+        VariableOverrides = VariableOverrides,
+        Variables = Variables,
+        Redactor = Redactor,
+    };
 }

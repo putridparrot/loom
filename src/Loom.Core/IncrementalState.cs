@@ -71,7 +71,7 @@ internal sealed class IncrementalState
                 Add(hash, $"input {key}={VariableExpander.ExpandOrDefault(value, variables)}");
             }
 
-            foreach (var (key, values) in step.ListInputs.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+            foreach (var (key, values) in (step.ListInputs ?? new Dictionary<string, IReadOnlyList<string>>()).OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
             {
                 Add(hash, $"list {key}={string.Join("\u001f", values.Select(value => VariableExpander.ExpandOrDefault(value, variables)))}");
             }

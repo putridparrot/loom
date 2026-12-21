@@ -32,6 +32,19 @@ public sealed class ExecTask : ITask
     /// <summary><c>KEY=VALUE</c> items to set for the command.</summary>
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
+    /// <summary>
+    /// Text written to the command's standard input. <c>$(name)</c> is expanded, so this is how to
+    /// hand a command a secret it reads from stdin without putting it on the command line. Without
+    /// it, the command gets no input: a prompt sees end-of-input rather than waiting.
+    /// </summary>
+    public InputString StandardInput { get; init; }
+
+    /// <summary>Exit codes that count as success. Defaults to 0 alone. E.g. <c>[0, 1]</c> for a tool that exits 1 for "changes found".</summary>
+    public IReadOnlyList<int>? SuccessExitCodes { get; init; }
+
+    /// <summary>A variable to store the exit code in, for later steps or conditions; useful with <see cref="SuccessExitCodes"/>.</summary>
+    public InputString CaptureExitCodeAs { get; init; }
+
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
         var options = Options(context);
@@ -52,7 +65,9 @@ public sealed class ExecTask : ITask
             context.Workflow.Logger.LogInformation("Output is not logged: it is captured as the secret '{Variable}'.", captureStdoutAs);
         }
 
-        await ProcessRunner.RunCheckedAsync(
+        var captureExitCodeAs = options.GetOptional("captureExitCodeAs", CaptureExitCodeAs);
+
+        var exitCode = await ProcessRunner.RunCheckedAsync(
             context,
             command,
             command,
@@ -62,6 +77,8 @@ public sealed class ExecTask : ITask
                 CapturedOutput = capturedOutput,
                 LogStandardOutput = !capturesSecret,
                 EnvironmentVariables = options.GetEnvironment("environmentVariables", EnvironmentVariables),
+                StandardInput = options.GetOptional("standardInput", StandardInput),
+                SuccessExitCodes = options.GetIntList("successExitCodes", SuccessExitCodes),
             },
             cancellationToken,
             workingDirectory).ConfigureAwait(false);
@@ -69,6 +86,11 @@ public sealed class ExecTask : ITask
         if (captureStdoutAs is not null)
         {
             context.Workflow.Variables[captureStdoutAs] = capturedOutput!.ToString().Trim();
+        }
+
+        if (captureExitCodeAs is not null)
+        {
+            context.Workflow.Variables[captureExitCodeAs] = exitCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 
@@ -78,5 +100,5 @@ public sealed class ExecTask : ITask
         options.GetList("arguments", Arguments, CommandLineTokenizer.Split);
 
     private static TaskOptions Options(StepContext context) =>
-        new(context, "command", "arguments", "workingDirectory", "captureStdoutAs", "environmentVariables");
+        new(context, "command", "arguments", "workingDirectory", "captureStdoutAs", "environmentVariables", "standardInput", "successExitCodes", "captureExitCodeAs");
 }

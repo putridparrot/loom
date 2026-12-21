@@ -23,6 +23,12 @@ public sealed record RunArguments
     /// <summary>Run incremental targets even when they're up to date; see <see cref="TargetBuilder.Incremental"/>.</summary>
     public bool Force { get; init; }
 
+    /// <summary>At most this many steps at once; overrides <see cref="Workflow.MaxParallel"/>. Null leaves it to the workflow.</summary>
+    public int? MaxParallel { get; init; }
+
+    /// <summary>Where to write a JSON report of the run (full path), or null for none.</summary>
+    public string? ReportPath { get; init; }
+
     /// <summary>Print the targets (with descriptions and dependencies) and parameters, then exit without running anything.</summary>
     public bool List { get; init; }
 
@@ -40,6 +46,8 @@ public sealed record RunArguments
           --verbose                    Enable debug-level logging
           --dry-run                    Print the plan without executing anything
           --force                      Run incremental targets even when they're up to date
+          --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
+          --report <file>              Write a JSON report of the run: each target's and step's result
           --list                       List the targets and parameters
           --ci <auto|none|azure|github>
                                        Which CI system's annotations and log groups to emit (default: auto, which
@@ -72,6 +80,8 @@ public sealed record RunArguments
         bool? continueOnError = null;
         var dryRun = false;
         var force = false;
+        int? maxParallel = null;
+        string? reportPath = null;
         var list = false;
         var help = false;
         CiSystem? ci = null;
@@ -128,6 +138,17 @@ public sealed record RunArguments
                     force = true;
                     break;
 
+                case "--max-parallel":
+                    var maxParallelText = RequireValue(args, ref i, "--max-parallel");
+                    maxParallel = int.TryParse(maxParallelText, out var parsed) && parsed >= 1
+                        ? parsed
+                        : throw new LoomException($"--max-parallel expects a whole number of at least 1, got '{maxParallelText}'.");
+                    break;
+
+                case "--report":
+                    reportPath = RequireValue(args, ref i, "--report");
+                    break;
+
                 case "--list":
                     list = true;
                     break;
@@ -177,6 +198,8 @@ public sealed record RunArguments
             ContinueOnError = continueOnError,
             DryRun = dryRun,
             Force = force,
+            MaxParallel = maxParallel,
+            ReportPath = reportPath is null ? null : Path.GetFullPath(reportPath),
             List = list,
             Help = help,
             Ci = ci,

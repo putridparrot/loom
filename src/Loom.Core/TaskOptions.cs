@@ -121,6 +121,23 @@ public sealed class TaskOptions
             : throw new LoomTaskException($"Step '{_context.DisplayName}': input '{name}' must be a whole number, got '{value}'.");
     }
 
+    /// <summary>A list of whole numbers, from the property or a list (or comma-separated string) input. Empty when not set.</summary>
+    public IReadOnlyList<int> GetIntList(string name, IReadOnlyList<int>? property)
+    {
+        CheckOneSource(name, property is not null);
+        if (property is not null)
+        {
+            return property;
+        }
+
+        var items = GetList(name, null, value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        return items.Select(item =>
+                int.TryParse(item, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var result)
+                    ? result
+                    : throw new LoomTaskException($"Step '{_context.DisplayName}': input '{name}' must list whole numbers, got '{item}'."))
+            .ToList();
+    }
+
     public bool GetBool(string name, bool? property, bool defaultValue = false)
     {
         CheckOneSource(name, property is not null);

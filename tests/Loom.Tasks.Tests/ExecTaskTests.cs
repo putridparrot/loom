@@ -119,6 +119,83 @@ public class ExecTaskTests
         Assert.Equal(!secret, logger.Messages.Count(m => m == captured) == 2);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_PassesStandardInput()
+    {
+        var task = new ExecTask
+        {
+            Command = OperatingSystem.IsWindows() ? "findstr" : "cat",
+            Arguments = OperatingSystem.IsWindows() ? ["."] : [],
+            StandardInput = "hello $(name)",
+            CaptureStdoutAs = "echoed",
+        };
+        var context = NewStepContext(new Dictionary<string, string>());
+        context.Workflow.Variables["name"] = "stdin";
+
+        await task.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("hello stdin", context.Workflow.Variables["echoed"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AcceptsListedExitCodesAndCapturesTheCode()
+    {
+        var task = new ExecTask();
+        var context = NewStepContext(new Dictionary<string, string>
+        {
+            ["command"] = OperatingSystem.IsWindows() ? "cmd" : "sh",
+            ["arguments"] = OperatingSystem.IsWindows() ? "/c exit 1" : "-c \"exit 1\"",
+            ["successExitCodes"] = "0, 1",
+            ["captureExitCodeAs"] = "diff_result",
+        });
+
+        await task.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("1", context.Workflow.Variables["diff_result"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CapturesZeroAsTheExitCode()
+    {
+        var task = new ExecTask
+        {
+            Command = OperatingSystem.IsWindows() ? "cmd" : "sh",
+            Arguments = OperatingSystem.IsWindows() ? ["/c", "exit 0"] : ["-c", "exit 0"],
+            CaptureExitCodeAs = "code",
+        };
+        var context = NewStepContext(new Dictionary<string, string>());
+
+        await task.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("0", context.Workflow.Variables["code"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_StillFailsOnAnUnlistedExitCode()
+    {
+        var task = new ExecTask
+        {
+            Command = OperatingSystem.IsWindows() ? "cmd" : "sh",
+            Arguments = OperatingSystem.IsWindows() ? ["/c", "exit 2"] : ["-c", "exit 2"],
+            SuccessExitCodes = [0, 1],
+            CaptureExitCodeAs = "code",
+        };
+        var context = NewStepContext(new Dictionary<string, string>());
+
+        await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(context, CancellationToken.None));
+        Assert.False(context.Workflow.Variables.ContainsKey("code"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RejectsAnExitCodeThatIsNotANumber()
+    {
+        var context = NewStepContext(new Dictionary<string, string> { ["command"] = "dotnet", ["successExitCodes"] = "0, one" });
+
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => new ExecTask().ExecuteAsync(context, CancellationToken.None));
+
+        Assert.Contains("successExitCodes", ex.Message);
+    }
+
     private sealed class ListLogger : ILogger
     {
         public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();

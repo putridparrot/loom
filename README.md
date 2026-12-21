@@ -42,10 +42,10 @@ src/
   Loom.Core/   ITask, WorkflowContext/StepContext, the fluent Workflow builder, variable
                expansion, secrets redaction, CI logging (Azure Pipelines, GitHub Actions), the plugin loader, plus
                the JSON project-file model (LoomProject, run with Workflow.FromProject)
-  Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-push, exec,
-                      copy-files, delete-files, clean-directory, zip
+  Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-login, docker-push,
+                      exec, wait-for-http, copy-files, delete-files, clean-directory, zip, unzip, replace-in-file
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-pack, dotnet-publish, nuget-push
-  Loom.Tasks.Git/     git-clone, git-checkout
+  Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
 tests/
   Loom.Core.Tests/
@@ -160,6 +160,17 @@ with `.Parallel()` when a target's own steps are genuinely independent:
     .Step("Lint C#", new ExecTask { Command = "dotnet", Arguments = ["format", "--verify-no-changes"] })
     .Step("Lint Helm chart", new ExecTask { Command = "helm", Arguments = ["lint", "samples/chart"] }))
 ```
+
+**Telling concurrent output apart.** When two targets could run at the same time, every log
+line from a step, including what its task and child processes print, starts with the target:
+`[build] ==> Build Loom.slnx`. In a `.Parallel()` target the step is named too:
+`[test/Test Loom.Core.Tests] ...`. A run where only one thing happens at a time has no labels.
+
+**Limiting it.** Everything that's ready starts at once. `--max-parallel <n>` (or
+`.MaxParallel(n)` in the workflow, `"maxParallel"` in JSON) caps how many steps run at the
+same time, across all targets; `--max-parallel 1` runs one step at a time, which helps when
+reading a log or debugging. A step waiting for a slot hasn't started: it doesn't count in its
+duration, and a failure elsewhere (in fail-fast mode) stops it from starting.
 
 ### Running a step over a collection: `.ForEach(...)`
 
@@ -441,6 +452,21 @@ loom: Missing required parameters; set each with --set <name>=<value>:
 environment keeps it off the command line, where it could end up in shell history or a
 process listing. A parameter can't share its name with a variable.
 
+A parameter only one target needs, such as an API key for `publish`, shouldn't be demanded
+for every run. Name it on that target with `.Requires(...)`: a parameter with no default that
+targets require is required only when one of them is in the run.
+
+```csharp
+.WithParameter("nuget_api_key", "API key for nuget.org", fromEnvironment: "NUGET_API_KEY", secret: true)
+.Target("publish", t => t.Requires("nuget_api_key").Step(...))
+```
+
+```text
+$ dotnet run workflow.loom.cs -- --target publish
+loom: Missing required parameters; set each with --set <name>=<value>:
+  nuget_api_key - API key for nuget.org (or set the environment variable NUGET_API_KEY) [needed by 'publish']
+```
+
 ### Listing targets: `--list` and `--help`
 
 `--list` prints the targets and parameters without running anything, and without needing
@@ -480,6 +506,42 @@ Summary:
 
 A target stopped part-way by Ctrl+C or by fail-fast shows `cancelled after ...`; one that
 never started shows `not run`. A target skipped by `.Incremental(...)` (below) shows `up to date`.
+
+### Run report: `--report <file>`
+
+`--report run.json` writes a JSON report when the run ends, whatever the result, for a CI job
+or dashboard to read. Names and messages are redacted like the log.
+
+```json
+{
+  "version": 1,
+  "workflow": "Loom self-build",
+  "target": "all",
+  "result": "failed",
+  "exitCode": 1,
+  "startedAt": "2026-12-21T22:32:26.1+00:00",
+  "durationSeconds": 9.2,
+  "targets": [
+    { "name": "build", "status": "succeeded", "durationSeconds": 1.4 },
+    { "name": "test", "status": "failed", "durationSeconds": 6.8 },
+    { "name": "all", "status": "skipped-dependency-failed", "durationSeconds": null }
+  ],
+  "steps": [
+    { "target": "build", "name": "Build Loom.slnx", "finally": false, "status": "succeeded",
+      "attempts": 1, "startSeconds": 0.1, "durationSeconds": 1.3, "error": null }
+  ],
+  "failures": [ { "target": "test", "step": "Test Loom.Core.Tests", "message": "..." } ]
+}
+```
+
+- `result` is `succeeded`, `failed` or `cancelled`.
+- A target's `status` is `succeeded`, `failed`, `skipped-condition`, `skipped-dependency-failed`,
+  `up-to-date`, `cancelled` or `not-run`. The workflow's finally steps appear as `(finally)`.
+- A step's `status` is `succeeded`, `failed` or `cancelled`; steps that never started aren't
+  listed. `startSeconds` is from the start of the run.
+- The report is only written once the run starts: not for `--dry-run`, `--list`, an unknown
+  target or a missing parameter. If it can't be written, that's an error, and a run that had
+  succeeded exits with 1.
 
 ### Incremental targets: skip what hasn't changed
 
@@ -658,7 +720,35 @@ within a folder, `**` across folders, and a pattern starting with `!` excludes.
 `copy-files` and `zip` fail when nothing matches, since that's almost always a wrong path.
 For your own tasks or inline steps, `FileGlob.Match(directory, patterns)` does the matching.
 
-### Git: cloning a repo as part of a pipeline
+**`replace-in-file`** replaces text in every file matching `Files`, e.g. to stamp a version
+into a file that isn't a config overlay or a template:
+
+```csharp
+.Step("Stamp version", new ReplaceInFileTask { Files = ["src/**/AssemblyInfo.cs"], Find = "0.0.0", Replace = "$(version)" })
+.Step("Set image tag", new ReplaceInFileTask
+{
+    Files = ["deploy/values.yaml"],
+    Find = @"tag: .*",                // with Regex = true, $1 etc. in Replace refer to groups
+    Replace = "tag: $(version)",
+    Regex = true,
+})
+```
+
+`Find` is plain text unless `Regex = true`. A file keeps its encoding, including a byte
+order mark or the lack of one. The step fails if nothing was replaced in any file, unless
+`FailIfNotFound = false`.
+
+**`unzip`** extracts a `.zip`, `.tar.gz`/`.tgz` or `.tar` archive, for example a tool
+downloaded by an earlier step:
+
+```csharp
+.Step("Unpack tools", new UnzipTask { Archive = "downloads/tools.tar.gz", To = "tools" })
+```
+
+Existing files are replaced unless `Overwrite = false`, which makes one an error. An entry
+that would land outside `To` (`../evil`) fails the step.
+
+### Git: clone, checkout, commit info, tag and push
 
 **`git-clone`** (from `Loom.Tasks.Git`) runs `git clone`:
 
@@ -689,6 +779,39 @@ local branch off the current one:
 `all`, since it needs network access to a real remote) that clones a small public demo
 repo and creates a local branch off it.
 
+**`git-info`** sets variables describing the current commit, for versions, image tags and labels:
+
+| Variable | Value |
+|---|---|
+| `git_commit` | the full commit SHA |
+| `git_short_commit` | the abbreviated SHA |
+| `git_branch` | the branch; empty for a detached HEAD outside CI |
+| `git_tag` | a tag on this commit, preferring the highest `v*` one; empty if none |
+| `git_version` | that tag without its `v` (`v1.2.3` gives `1.2.3`); empty if it isn't a `v*` tag |
+| `git_dirty` | `true` when there are uncommitted changes, else `false` |
+
+```csharp
+.Step("Read git info", new GitInfoTask())   // Directory, TagPrefix ("v") and VariablePrefix ("git_") are optional
+.Step("Build image", new DockerBuildTask { Tags = ["myapp:$(git_short_commit)"] })
+```
+
+CI usually checks out a commit rather than a branch, so `git-info` then takes the branch, and a
+tag a shallow clone can't see, from GitHub Actions' or Azure Pipelines' own variables. A
+variable given with `--set` isn't overwritten: `--set git_version=1.2.3-rc1` picks a version by
+hand. `workflow.loom.cs`'s `pack` target versions the packages this way.
+
+**`git-tag`** and **`git-push`** make and push a release tag:
+
+```csharp
+.Step("Tag", new GitTagTask { Tag = "v$(version)", Message = "Release $(version)" })   // Message makes an annotated tag
+.Step("Push tag", new GitPushTask { Refs = ["v$(version)"] })                         // Remote defaults to origin
+```
+
+`git-tag` also takes `Commit` (default `HEAD`) and `Force`; an existing tag is an error without
+`Force`. An annotated tag needs `user.name` and `user.email` set in git. `git-push` also takes
+`Tags` (`--tags`) and `ForceWithLease`. Both use git's own credentials: a credential helper, or
+the token CI checked out with.
+
 ### Building a Docker image, and running tools that don't have a task yet
 
 **`docker-build`** runs `docker build` with a familiar shape:
@@ -706,7 +829,19 @@ repo and creates a local branch off it.
 })
 ```
 
-**`docker-push`** pushes each tag, e.g. after `docker login`:
+**`docker-login`** signs in to a registry. The password goes to `docker` on standard input
+(`--password-stdin`), never on its command line; make it a secret so it's also kept out of the log:
+
+```csharp
+.Step("Sign in", new DockerLoginTask
+{
+    Registry = "myregistry.azurecr.io",   // optional; default Docker Hub
+    Username = "$(registry_user)",
+    Password = "$(registry_password)",
+})
+```
+
+**`docker-push`** pushes each tag:
 
 ```csharp
 .Step("Push image", new DockerPushTask { Tags = ["myregistry.azurecr.io/myapp:$(version)"] })
@@ -735,6 +870,40 @@ because cmd.exe can't pass them through safely. `workingDirectory` is optional a
 relative to the workflow's own working directory.
 `CaptureStdoutAs` names a variable to store the trimmed output in (see
 [A step can produce a variable](#a-step-can-produce-a-variable-for-later-steps)).
+
+`StandardInput` is written to the program's standard input. Without it, the program gets
+end-of-input straight away, so a prompt fails instead of waiting forever. Only exit code 0 is
+success, unless `SuccessExitCodes` lists others; `CaptureExitCodeAs` stores the code in a variable:
+
+```csharp
+// "git diff --quiet" exits 1 when there are changes; that isn't a failure here.
+.Step("Any changes?", new ExecTask
+{
+    Command = "git",
+    Arguments = ["diff", "--quiet"],
+    SuccessExitCodes = [0, 1],
+    CaptureExitCodeAs = "diff_exit_code",
+})
+```
+
+In JSON, `successExitCodes` is an array of numbers or a string like `"0, 1"`.
+
+**`wait-for-http`** waits for a URL to answer, e.g. for a service started by an earlier step or
+a deployment to come up:
+
+```csharp
+.Step("Wait for the API", new WaitForHttpTask
+{
+    Url = "http://localhost:8080/health",
+    ExpectedStatus = [200],        // optional; default any 2xx
+    Contains = "Healthy",          // optional: the body must contain it
+    TimeoutSeconds = 120,          // optional, default 60
+    IntervalSeconds = 2,           // optional, default 2
+})
+```
+
+Until then, it retries refused connections, timeouts and other status codes, and fails with
+the last problem when the time is up.
 
 `workflow.loom.cs` has both wired up as standalone `docker` and `helm` targets (each
 `--target docker` / `--target helm` only, not part of `all`, since not every machine
@@ -814,6 +983,8 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
   with `.When(...)`, a skipped target isn't a failure, and a condition naming a variable
   that isn't defined fails the target.
 - `description` is shown by `--list`, as `.Description(...)` is in C#.
+- `requires` lists parameters the target needs, as `.Requires(...)` does in C#, and a
+  top-level `maxParallel` works like `.MaxParallel(n)`.
 - `incremental` works like `.Incremental(...)`:
   `"incremental": { "inputs": ["src/**/*.cs"], "outputs": ["dist/**"], "variables": ["configuration"] }`.
   `variables` is optional.
@@ -858,6 +1029,7 @@ dotnet run --project src/Loom.Cli -- run myapp.loom.json --target docker --set b
 loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
 loom tasks [--plugins <dir>]        List registered task names (built-in and plugin)
 loom --help                         Show usage
+loom --version                      Show Loom's version
 
 Options for 'run':
   --target <name>              Run this target and what it depends on (default: the default target)
@@ -869,6 +1041,8 @@ Options for 'run':
   --verbose                    Enable debug-level logging
   --dry-run                    Print the plan without executing anything
   --force                      Run incremental targets even when they're up to date
+  --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
+  --report <file>              Write a JSON report of the run: each target's and step's result
   --list                       List the targets and parameters
   --ci <auto|none|azure|github>
                                Which CI system's annotations and log groups to emit (default: auto, which
@@ -892,13 +1066,17 @@ below) takes an array, each item expanded on its own, or a single string as a on
 |---|---|
 | `transform-config` | `source`, `overlay`, `output` |
 | `render-template` | `template`, `output`, `allowUndefined` |
-| `exec` | `command`, `arguments` (*list*; a string is split like a shell), `workingDirectory`, `captureStdoutAs` |
+| `exec` | `command`, `arguments` (*list*; a string is split like a shell), `workingDirectory`, `captureStdoutAs`, `standardInput`, `successExitCodes` (*list* of numbers), `captureExitCodeAs` |
 | `docker-build` | `dockerfile`, `context`, `tag` (*list*, `Tags`), `target`, `platform`, `buildArgs` (*list*), `noCache` |
+| `docker-login` | `registry`, `username`, `password` |
 | `docker-push` | `tag` (*list*, `Tags`) |
+| `wait-for-http` | `url`, `expectedStatus` (*list* of numbers), `contains`, `timeoutSeconds`, `intervalSeconds` |
 | `copy-files` | `from`, `files` (*list*), `to`, `flatten`, `overwrite` |
 | `delete-files` | `from`, `files` (*list*) |
 | `clean-directory` | `directory` (*list*, `Directories`) |
 | `zip` | `from`, `files` (*list*), `output` |
+| `replace-in-file` | `from`, `files` (*list*), `find`, `replace`, `regex`, `failIfNotFound` |
+| `unzip` | `archive`, `to`, `overwrite` |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
 | `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `filter` |
@@ -907,6 +1085,9 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `nuget-push` | `package` (*list*, `Packages`), `source`, `apiKey`, `skipDuplicate` |
 | `git-clone` | `repository`, `destination`, `branch`, `depth`, `submodules` |
 | `git-checkout` | `directory`, `ref`, `createBranch` |
+| `git-info` | `directory`, `tagPrefix`, `variablePrefix` |
+| `git-tag` | `directory`, `tag`, `message`, `commit`, `force` |
+| `git-push` | `directory`, `remote`, `ref` (*list*, `Refs`), `tags`, `forceWithLease` |
 
 Every task that runs a program (`exec`, the `docker-`, `dotnet-`, `git-` tasks and
 `nuget-push`) also takes `environmentVariables` (*list*), as `KEY=VALUE` items set for that
@@ -1047,9 +1228,9 @@ else, reference Loom's NuGet packages. The package IDs start with `LoomRunner.`,
 | Package | Contains |
 | --- | --- |
 | `LoomRunner.Core` | `Workflow`, `ITask`, the JSON project model, the plugin loader |
-| `LoomRunner.Tasks` | `transform-config`, `render-template`, `exec`, docker and file tasks |
+| `LoomRunner.Tasks` | `transform-config`, `render-template`, `exec`, `wait-for-http`, docker and file tasks |
 | `LoomRunner.Tasks.DotNet` | `dotnet-*` tasks and `nuget-push` |
-| `LoomRunner.Tasks.Git` | `git-clone`, `git-checkout` |
+| `LoomRunner.Tasks.Git` | `git-clone`, `git-checkout`, `git-info`, `git-tag`, `git-push` |
 | `LoomRunner.Cli` | the `loom` command, as a .NET tool: `dotnet tool install -g LoomRunner.Cli` |
 
 Reference only what a workflow uses; one that only runs git tasks needs `LoomRunner.Core` and
@@ -1093,11 +1274,12 @@ Source Link and this README) into `artifacts/packages/`, and a `publish` target,
 them to nuget.org:
 
 ```sh
-LOOM_VERSION=0.2.1 dotnet run workflow.loom.cs -- --target pack     # or --set version=0.2.1
+dotnet run workflow.loom.cs -- --target pack --set git_version=0.2.1-local
 NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 ```
 
-Without a version, `pack` uses `<Version>` in `Directory.Build.props`. CI does both for a
+`pack` takes the version from a `v*` tag on the commit (with `git-info`), or from `--set git_version=...`;
+otherwise it uses `<Version>` in `Directory.Build.props`. CI does both for a
 tag: pushing `v0.2.1` tests on Windows and Linux, packs version `0.2.1` and publishes it. That
 needs a `NUGET_API_KEY` secret in the repository (or in its `nuget.org` environment, which is
 also where to require an approval before publishing). Publishing skips a version that is
@@ -1131,3 +1313,12 @@ already on nuget.org rather than failing.
   `GitHubActions` or `None`; null detects it). `--ado`/`--no-ado` still work.
 - A workflow's console log lines are `HH:mm:ss info: message`, without the workflow name and
   `[0]` event ID. Loom.Core no longer depends on `Microsoft.Extensions.Logging.Console`.
+- When targets can run at the same time, a step's log lines start with `[target]` (and the step,
+  in a `.Parallel()` target), including lines a custom logger receives. Anything that matches
+  log text exactly may need updating.
+- A program a task runs no longer reads the console's standard input: it gets `StandardInput`,
+  or end-of-input. A command that prompted and waited for an answer now gets end-of-input and
+  usually fails; give the answer with `exec`'s `standardInput`, or the program's own
+  non-interactive flag.
+- `ProcessRunner.RunCheckedAsync` returns the exit code (`Task<int>`), and a non-zero one is
+  success when it is in `ProcessRunOptions.SuccessExitCodes`.

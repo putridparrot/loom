@@ -40,7 +40,12 @@ public static class LoomProjectLoader
         RejectUnknown(
             project.UnknownProperties?.Keys.Where(name => name != "$schema"),
             owner,
-            "name, variables, secrets, parameters, steps, targets, finally, defaultTarget, continueOnError");
+            "name, variables, secrets, parameters, steps, targets, finally, defaultTarget, continueOnError, maxParallel");
+
+        if (project.MaxParallel is < 1)
+        {
+            throw new LoomException($"{owner} has maxParallel {project.MaxParallel}; it must be at least 1.");
+        }
 
         if (project.Steps.Count == 0 && project.Targets.Count == 0)
         {
@@ -58,7 +63,7 @@ public static class LoomProjectLoader
         foreach (var (name, target) in project.Targets)
         {
             var targetOwner = $"{owner}: target '{name}'";
-            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, incremental, steps, finally");
+            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, requires, incremental, steps, finally");
 
             if (target.Incremental is { } incremental)
             {

@@ -22,6 +22,8 @@ public sealed class TargetBuilder(string name)
 
     internal IncrementalSpec? IncrementalSpec { get; private set; }
 
+    internal List<string> RequiredParameters { get; } = [];
+
     internal static TargetBuilder ForFinally(string name) => new(name) { _finallyOnly = true };
 
     /// <summary>A one-line summary of what the target does, shown by <c>--list</c> and <c>--help</c>.</summary>
@@ -59,6 +61,18 @@ public sealed class TargetBuilder(string name)
         }
 
         IncrementalSpec = spec;
+        return this;
+    }
+
+    /// <summary>
+    /// Parameters (see <see cref="Workflow.WithParameter"/>) this target needs. A parameter with no
+    /// default that one or more targets require is only required when one of them is in the run,
+    /// instead of on every run: an API key only <c>publish</c> uses, say.
+    /// </summary>
+    public TargetBuilder Requires(params string[] parameterNames)
+    {
+        RejectInFinally(nameof(Requires));
+        RequiredParameters.AddRange(parameterNames);
         return this;
     }
 

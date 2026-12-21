@@ -16,6 +16,17 @@ public sealed record ProcessRunOptions
 
     /// <summary>Set for the process, on top of the ones Loom itself runs with.</summary>
     public IReadOnlyDictionary<string, string>? EnvironmentVariables { get; init; }
+
+    /// <summary>
+    /// Written to the process's standard input, which is then closed. The safe way to hand a
+    /// program a secret it can read from stdin (<c>docker login --password-stdin</c>), since a
+    /// command line can be seen by other processes. When null, the process gets no input at all,
+    /// so a program that prompts sees end-of-input instead of waiting forever.
+    /// </summary>
+    public string? StandardInput { get; init; }
+
+    /// <summary>Exit codes <see cref="ProcessRunner.RunCheckedAsync"/> treats as success. Defaults to 0 alone.</summary>
+    public IReadOnlyCollection<int>? SuccessExitCodes { get; init; }
 }
 
 /// <summary>Runs an external process, streaming its output through the workflow logger, for tasks that shell out (dotnet build/test, git, etc.).</summary>
@@ -23,9 +34,11 @@ public static class ProcessRunner
 {
     /// <summary>
     /// Runs a command for a step in the workflow's working directory (unless given another one),
-    /// and fails the step if it exits non-zero, naming <paramref name="description"/> (e.g. "dotnet pack").
+    /// and fails the step if it exits with a code other than 0 (or one of
+    /// <see cref="ProcessRunOptions.SuccessExitCodes"/>), naming <paramref name="description"/>
+    /// (e.g. "dotnet pack"). Returns the exit code.
     /// </summary>
-    public static async Task RunCheckedAsync(
+    public static async Task<int> RunCheckedAsync(
         StepContext context,
         string description,
         string fileName,
@@ -34,18 +47,22 @@ public static class ProcessRunner
         CancellationToken cancellationToken,
         string? workingDirectory = null)
     {
+        options ??= new ProcessRunOptions();
         var exitCode = await RunAsync(
             fileName,
             arguments,
             workingDirectory ?? context.Workflow.WorkingDirectory,
             context.Workflow.Logger,
-            options ?? new ProcessRunOptions(),
+            options,
             cancellationToken).ConfigureAwait(false);
 
-        if (exitCode != 0)
+        var success = options.SuccessExitCodes is { Count: > 0 } codes ? codes.Contains(exitCode) : exitCode == 0;
+        if (!success)
         {
             throw new LoomTaskException($"Step '{context.DisplayName}': '{description}' exited with code {exitCode}.");
         }
+
+        return exitCode;
     }
 
     /// <param name="capturedOutput">When given, every stdout line is also appended to it (in addition to being logged) - e.g. so a caller can turn command output into a workflow variable.</param>
@@ -124,6 +141,26 @@ public static class ProcessRunner
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
+        // Closing stdin, with or without input, is what tells a program reading it that there's no more.
+        try
+        {
+            if (options.StandardInput is { } input)
+            {
+                await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
+            }
+
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // The program exited without reading its input; its exit code says what happened.
+        }
+        catch (OperationCanceledException)
+        {
+            TryKill(process, logger);
+            throw;
+        }
+
         try
         {
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
@@ -144,6 +181,8 @@ public static class ProcessRunner
         var startInfo = new ProcessStartInfo(fileName)
         {
             WorkingDirectory = workingDirectory,
+            RedirectStandardInput = true,
+            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

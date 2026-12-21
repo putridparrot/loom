@@ -82,6 +82,61 @@ public class ProcessRunnerTests
         Assert.Equal("Step 'Fails': 'shell exit' exited with code 3.", ex.Message);
     }
 
+    [Fact]
+    public async Task RunAsync_WritesStandardInputToTheProcess()
+    {
+        var output = new System.Text.StringBuilder();
+        var options = new ProcessRunOptions { CapturedOutput = output, StandardInput = "from stdin\n" };
+
+        // findstr with "." prints every non-empty line it reads; cat prints everything.
+        var (command, arguments) = OperatingSystem.IsWindows() ? ("findstr", new[] { "." }) : ("cat", Array.Empty<string>());
+        Assert.Equal(0, await ProcessRunner.RunAsync(command, arguments, Directory.GetCurrentDirectory(), NullLogger.Instance, options, CancellationToken.None));
+        Assert.Equal("from stdin", output.ToString().Trim());
+    }
+
+    [Fact]
+    public async Task RunAsync_ClosesStandardInputSoAReaderDoesNotWait()
+    {
+        // Without input the child gets end-of-input at once, rather than the console's stdin.
+        var (command, arguments) = OperatingSystem.IsWindows() ? ("findstr", new[] { "." }) : ("cat", Array.Empty<string>());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        await ProcessRunner.RunAsync(command, arguments, Directory.GetCurrentDirectory(), NullLogger.Instance, new ProcessRunOptions(), timeout.Token);
+    }
+
+    [Fact]
+    public async Task RunCheckedAsync_ReturnsAnExitCodeListedAsSuccess()
+    {
+        var context = new StepContext
+        {
+            Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance },
+            DisplayName = "Allowed",
+            Inputs = new Dictionary<string, string>(),
+        };
+
+        var (shell, arguments) = Shell("exit 3", "exit 3");
+        var options = new ProcessRunOptions { SuccessExitCodes = [0, 3] };
+
+        Assert.Equal(3, await ProcessRunner.RunCheckedAsync(context, "shell exit", shell, arguments, options, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RunCheckedAsync_FailsOnZeroWhenZeroIsNotListed()
+    {
+        var context = new StepContext
+        {
+            Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance },
+            DisplayName = "Only one",
+            Inputs = new Dictionary<string, string>(),
+        };
+
+        var (shell, arguments) = Shell("exit 0", "exit 0");
+        var options = new ProcessRunOptions { SuccessExitCodes = [1] };
+
+        await Assert.ThrowsAsync<LoomTaskException>(() =>
+            ProcessRunner.RunCheckedAsync(context, "shell exit", shell, arguments, options, CancellationToken.None));
+    }
+
     /// <summary>Runs a one-line script with cmd on Windows and sh elsewhere.</summary>
     private static (string FileName, string[] Arguments) Shell(string windowsScript, string unixScript) =>
         OperatingSystem.IsWindows() ? ("cmd", ["/c", windowsScript]) : ("sh", ["-c", unixScript]);

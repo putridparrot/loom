@@ -27,6 +27,11 @@ public sealed partial class Workflow
 
         workflow.ContinueOnError(project.ContinueOnError);
 
+        if (project.MaxParallel is { } maxParallel)
+        {
+            workflow.MaxParallel(maxParallel);
+        }
+
         if (project.Steps.Count > 0)
         {
             AddSteps(workflow.GetOrAddDefaultTarget(), project.Steps, tasks);
@@ -42,6 +47,7 @@ public sealed partial class Workflow
                 }
 
                 t.DependsOn([.. target.DependsOn]);
+                t.Requires([.. target.Requires]);
 
                 if (target.Parallel)
                 {

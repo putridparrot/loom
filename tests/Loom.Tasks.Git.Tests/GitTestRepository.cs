@@ -30,7 +30,10 @@ internal static class GitTestRepository
         RunGit(path, "config", "user.name", "Loom Tests");
     }
 
-    public static void RunGit(string workingDirectory, params string[] arguments)
+    public static void RunGit(string workingDirectory, params string[] arguments) => Output(workingDirectory, arguments);
+
+    /// <summary>Runs git and returns its trimmed standard output.</summary>
+    public static string Output(string workingDirectory, params string[] arguments)
     {
         var startInfo = new ProcessStartInfo("git")
         {
@@ -46,6 +49,7 @@ internal static class GitTestRepository
         }
 
         using var process = Process.Start(startInfo)!;
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEnd();
         process.WaitForExit();
 
@@ -53,5 +57,7 @@ internal static class GitTestRepository
         {
             throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed in '{workingDirectory}': {stderr}");
         }
+
+        return stdoutTask.Result.Trim();
     }
 }

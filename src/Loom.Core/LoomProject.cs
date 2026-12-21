@@ -73,6 +73,9 @@ public sealed class LoomTarget
 
     public List<TaskStep> Steps { get; init; } = new();
 
+    /// <summary>Parameters this target needs, so they're required only when it runs. See <see cref="TargetBuilder.Requires"/>.</summary>
+    public List<string> Requires { get; init; } = new();
+
     /// <summary>Skip the target when its inputs, outputs, variables and steps are unchanged since its last successful run. See <see cref="TargetBuilder.Incremental"/>.</summary>
     public LoomIncremental? Incremental { get; init; }
 
@@ -148,6 +151,9 @@ public sealed class LoomProject
 
     /// <summary>Keep running what doesn't depend on a failure, and report every failure at the end. <c>--fail-fast</c> overrides it.</summary>
     public bool ContinueOnError { get; init; }
+
+    /// <summary>At most this many steps at once. <c>--max-parallel</c> overrides it.</summary>
+    public int? MaxParallel { get; init; }
 
     /// <summary>Properties that match nothing above; <see cref="LoomProjectLoader"/> rejects them.</summary>
     [JsonInclude, JsonExtensionData]

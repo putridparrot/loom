@@ -12,7 +12,7 @@
   <PropertyGroup>
     <RootNamespace>Loom.Tasks</RootNamespace>
     <PackageId>LoomRunner.Tasks</PackageId>
-    <Description>Built-in Loom tasks: transform-config, render-template (Scriban), docker-build, docker-push, exec, copy-files, delete-files, clean-directory, zip. See also Loom.Tasks.DotNet and Loom.Tasks.Git.</Description>
+    <Description>Built-in Loom tasks: transform-config, render-template (Scriban), docker-build, docker-push, docker-login, exec, copy-files, delete-files, clean-directory, zip, unzip, replace-in-file, wait-for-http. See also LoomRunner.Tasks.DotNet and LoomRunner.Tasks.Git.</Description>
   </PropertyGroup>
 
   <ItemGroup>

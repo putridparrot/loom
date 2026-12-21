@@ -51,3 +51,14 @@ internal sealed class ConsoleLineLogger(LogLevel minimumLevel) : ILogger
         _ => "crit",
     };
 }
+
+/// <summary>Prefixes every message with <c>[label] </c>, so lines from steps running side by side can be told apart.</summary>
+internal sealed class LabelLogger(ILogger inner, string label) : ILogger
+{
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
+
+    public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(logLevel);
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        inner.Log(logLevel, eventId, state, exception, (s, e) => $"[{label}] {formatter(s, e)}");
+}

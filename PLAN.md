@@ -63,6 +63,22 @@ Mistyped input names currently compile and are silently ignored. Done before add
 
 - [x] Declare inputs/outputs on a target and skip it when unchanged: `.Incremental(inputs, outputs, variables)`, JSON `"incremental"`, `--force`. Content hashes in `.loom/incremental.json`.
 
+## 8. Running at scale
+
+- [x] Label log lines with their target (and step, in a parallel target) when more than one could be running
+- [x] Limit parallelism: `--max-parallel <n>`, `.MaxParallel(n)`, JSON `"maxParallel"`
+- [x] Parameters required by a target, checked only when it is in the plan: `.Requires(...)`, JSON `"requires"`
+- [x] Machine-readable run report: `--report <file>`
+- [x] `loom --version`
+
+## 9. Everyday tasks, round 2
+
+- [x] `git-info` (commit, branch, tag, version from a `v*` tag), `git-tag`, `git-push`; the self-build's version comes from `git-info`
+- [x] `docker-login`, with the password on stdin
+- [x] `replace-in-file` and `unzip` (zip, tar, tar.gz)
+- [x] `wait-for-http`
+- [x] `exec`: standard input, accepted exit codes, capturing the exit code; `ProcessRunOptions.StandardInput` for task authors
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.

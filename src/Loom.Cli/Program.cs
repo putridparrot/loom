@@ -22,6 +22,7 @@ try
         "run" => await RunAsync(rest),
         "tasks" => ListTasks(rest),
         "--help" or "-h" => Help(),
+        "--version" => PrintVersion(),
         _ => throw new LoomException($"Unknown command '{command}'. Run 'loom --help' for usage."),
     };
 }
@@ -155,6 +156,19 @@ static List<ITask> LoadPluginTasks(string workingDirectory, IReadOnlyList<string
     return tasks;
 }
 
+// The informational version is e.g. "0.2.0+<commit>"; a short commit is plenty to identify a build.
+static int PrintVersion()
+{
+    var version = typeof(Workflow).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), inherit: false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+        .FirstOrDefault()?.InformationalVersion ?? "unknown";
+
+    var plus = version.IndexOf('+');
+    Console.WriteLine(plus >= 0 && version.Length > plus + 8 ? version[..(plus + 8)] : version);
+    return 0;
+}
+
 static int Help()
 {
     PrintUsage();
@@ -170,6 +184,7 @@ static void PrintUsage()
           loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
           loom tasks [--plugins <dir>]        List registered task names (built-in and plugin)
           loom --help                         Show this help
+          loom --version                      Show Loom's version
 
         Options for 'run':
         """);

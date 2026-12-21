@@ -22,10 +22,9 @@ return await new Workflow("Loom self-build")
     .WithParameter("environment", "Which appsettings overlay to apply", defaultValue: "dev")
     // Azure Pipelines sets BUILD_REASON on every run; .github/workflows/ci.yml sets it too.
     .WithParameter("build_reason", "Why the build is running; PullRequest skips docker", fromEnvironment: "BUILD_REASON", defaultValue: "Manual")
-    // Empty means the version in Directory.Build.props. CI sets LOOM_VERSION from a v* tag.
-    .WithParameter("version", "Package version for pack (default: Directory.Build.props)", fromEnvironment: "LOOM_VERSION", defaultValue: "")
-    // Only "publish" needs it, so it isn't required for every run; that step checks for it instead.
-    .WithParameter("nuget_api_key", "nuget.org API key for publish", fromEnvironment: "NUGET_API_KEY", secret: true, defaultValue: "")
+
+    // Required, but only when "publish" is in the run: see .Requires below.
+    .WithParameter("nuget_api_key", "nuget.org API key for publish", fromEnvironment: "NUGET_API_KEY", secret: true)
     .WithSecret("connection_string", "Server=localhost;Database=SampleApp;Trusted_Connection=True;")
     .WithVariable("allowed_hosts", "app.example.com,admin.example.com")
     .Target("transform", t => t
@@ -105,23 +104,20 @@ return await new Workflow("Loom self-build")
     .Target("pack", t => t
         .Description("Pack the LoomRunner.* NuGet packages into artifacts/packages")
         .Step("Clean artifacts/packages", new CleanDirectoryTask { Directories = ["artifacts/packages"] })
+        // A v1.2.3 tag on this commit sets git_version to 1.2.3. Without one it's empty, which keeps
+        // the version in Directory.Build.props; "--set git_version=1.2.3-local" picks one by hand.
+        .Step("Read git info", new GitInfoTask())
         .Step("Pack Loom.slnx", new DotNetPackTask
         {
             Project = "Loom.slnx",
             Configuration = "Release",
             Output = "artifacts/packages",
-            Version = "$(version)",
+            Version = "$(git_version)",
         }))
     // Pushes what "pack" made; run "pack" first. CI packs in one job and publishes in another.
     .Target("publish", t => t
         .Description("Push artifacts/packages to nuget.org (needs NUGET_API_KEY)")
-        .Step("Check for an API key", ctx =>
-        {
-            if (string.IsNullOrEmpty(ctx.Workflow.Variables["nuget_api_key"]))
-            {
-                throw new LoomTaskException("publish needs a nuget.org API key: set NUGET_API_KEY, or pass --set nuget_api_key=...");
-            }
-        })
+        .Requires("nuget_api_key")
         .Step("Push to nuget.org", new NuGetPushTask
         {
             Packages = ["artifacts/packages/*.nupkg"],
