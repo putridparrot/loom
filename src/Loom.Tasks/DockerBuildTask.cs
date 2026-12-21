@@ -37,7 +37,7 @@ public sealed class DockerBuildTask : ITask
         var environment = Options(context).GetEnvironment("environmentVariables", EnvironmentVariables);
 
         return ProcessRunner.RunCheckedAsync(
-            context, "docker build", "docker", arguments, new ProcessRunOptions { EnvironmentVariables = environment }, cancellationToken);
+            context, "docker build", "docker", arguments, new ProcessRunOptions { EnvironmentVariables = environment, StandardErrorIsProgress = true }, cancellationToken);
     }
 
     private static TaskOptions Options(StepContext context) =>

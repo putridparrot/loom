@@ -8,7 +8,21 @@ public sealed record RunArguments
 {
     public string? WorkingDirectory { get; init; }
 
-    public string? Target { get; init; }
+    /// <summary>The targets to run, with what they depend on; empty means the default target. <c>--target</c>, repeatable.</summary>
+    public IReadOnlyList<string> Targets { get; init; } = [];
+
+    /// <summary>The first of <see cref="Targets"/>; setting it runs just that target.</summary>
+    public string? Target
+    {
+        get => Targets.Count > 0 ? Targets[0] : null;
+        init => Targets = value is null ? [] : [value];
+    }
+
+    /// <summary>Targets to leave out of the run (<c>--skip</c>, repeatable). What depends on them still runs, as if they had succeeded.</summary>
+    public IReadOnlyList<string> Skip { get; init; } = [];
+
+    /// <summary>Run only the requested targets, not what they depend on (<c>--no-deps</c>).</summary>
+    public bool NoDependencies { get; init; }
 
     public string? OnlyStep { get; init; }
 
@@ -37,7 +51,9 @@ public sealed record RunArguments
 
     /// <summary>A description of the options <see cref="Parse(string[])"/> understands, one per line, for a host's help text.</summary>
     public const string OptionsHelp = """
-          --target <name>              Run this target and what it depends on (default: the default target)
+          --target <name>              Run this target and what it depends on (default: the default target; repeatable)
+          --skip <name>                Leave this target out; what depends on it still runs (repeatable)
+          --no-deps                    Run only the requested targets, not what they depend on
           --step <name>                Run only steps with this display name or task name
           --environment <name>         Shorthand for --set environment=<name>
           --set <name=value>           Set a variable or parameter (repeatable)
@@ -74,7 +90,9 @@ public sealed record RunArguments
     public static RunArguments Parse(string[] args, Func<string, Func<string>, bool>? parseOther)
     {
         string? workingDirectory = null;
-        string? target = null;
+        var targets = new List<string>();
+        var skip = new List<string>();
+        var noDependencies = false;
         string? onlyStep = null;
         var verbose = false;
         bool? continueOnError = null;
@@ -92,7 +110,13 @@ public sealed record RunArguments
             switch (args[i])
             {
                 case "--target":
-                    target = RequireValue(args, ref i, "--target");
+                    targets.Add(RequireValue(args, ref i, "--target"));
+                    break;
+                case "--skip":
+                    skip.Add(RequireValue(args, ref i, "--skip"));
+                    break;
+                case "--no-deps":
+                    noDependencies = true;
                     break;
 
                 case "--environment":
@@ -192,7 +216,9 @@ public sealed record RunArguments
         return new RunArguments
         {
             WorkingDirectory = workingDirectory is null ? null : Path.GetFullPath(workingDirectory),
-            Target = target,
+            Targets = targets,
+            Skip = skip,
+            NoDependencies = noDependencies,
             OnlyStep = onlyStep,
             Verbose = verbose,
             ContinueOnError = continueOnError,

@@ -112,17 +112,30 @@ public class WorkflowRunningAtScaleTests
     [Fact]
     public async Task MaxParallel_ACancelledRunStopsStepsWaitingForASlot()
     {
+        // The steps start in no fixed order, so whichever gets the one slot first is the one that fails.
         var ran = new List<string>();
+        void Run(string name)
+        {
+            lock (ran)
+            {
+                ran.Add(name);
+                if (ran.Count == 1)
+                {
+                    throw new LoomTaskException("broken");
+                }
+            }
+        }
+
         var workflow = new Workflow("test").Target("t", t => t
             .Parallel()
-            .Step("fails", _ => throw new LoomTaskException("broken"))
-            .Step("second", _ => { lock (ran) { ran.Add("second"); } })
-            .Step("third", _ => { lock (ran) { ran.Add("third"); } }));
+            .Step("first", _ => Run("first"))
+            .Step("second", _ => Run("second"))
+            .Step("third", _ => Run("third")));
 
         Assert.Equal(1, await workflow.RunAsync(RunArguments.Parse(["--max-parallel", "1"]), new CapturingLogger()));
 
-        // Fail-fast: whichever steps were still waiting for the one slot don't start.
-        Assert.True(ran.Count < 2);
+        // Fail-fast: the run is cancelled before the failed step frees its slot, so the steps waiting for it never start.
+        Assert.Single(ran);
     }
 
     [Theory]

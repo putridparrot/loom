@@ -27,5 +27,8 @@ public static class ServiceCollectionExtensions
         .AddSingleton<ITask, CopyFilesTask>()
         .AddSingleton<ITask, DeleteFilesTask>()
         .AddSingleton<ITask, CleanDirectoryTask>()
-        .AddSingleton<ITask, ZipTask>();
+        .AddSingleton<ITask, ZipTask>()
+        .AddSingleton<ITask, DownloadFileTask>()
+        .AddSingleton<ITask, DockerComposeUpTask>()
+        .AddSingleton<ITask, DockerComposeDownTask>();
 }

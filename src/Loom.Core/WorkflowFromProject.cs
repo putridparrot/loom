@@ -26,6 +26,7 @@ public sealed partial class Workflow
         }
 
         workflow.ContinueOnError(project.ContinueOnError);
+        workflow.ExportToCi([.. project.ExportToCi]);
 
         if (project.MaxParallel is { } maxParallel)
         {
@@ -56,7 +57,7 @@ public sealed partial class Workflow
 
                 if (target.When is { Count: > 0 } conditions)
                 {
-                    t.When(context => conditions.All(condition => Holds(name, condition.Key, condition.Value, context)));
+                    t.When(context => conditions.All(condition => Holds($"target '{name}'", condition.Key, condition.Value, context)));
                 }
 
                 if (target.Incremental is { } incremental)
@@ -90,8 +91,10 @@ public sealed partial class Workflow
     {
         foreach (var step in steps)
         {
+            var displayName = string.IsNullOrWhiteSpace(step.DisplayName) ? step.Task : step.DisplayName;
+            var conditions = step.When is { Count: > 0 } when ? when : null;
             target.Step(
-                string.IsNullOrWhiteSpace(step.DisplayName) ? step.Task : step.DisplayName,
+                displayName,
                 tasks.Resolve(step.Task),
                 inputs =>
                 {
@@ -107,15 +110,17 @@ public sealed partial class Workflow
                 },
                 step.Retries,
                 step.TimeoutSeconds is { } timeout ? TimeSpan.FromSeconds(timeout) : null,
-                step.RetryDelaySeconds is { } delay ? TimeSpan.FromSeconds(delay) : null);
+                step.RetryDelaySeconds is { } delay ? TimeSpan.FromSeconds(delay) : null,
+                when: conditions is null ? null : context => conditions.All(condition => Holds($"step '{displayName}'", condition.Key, condition.Value, context)),
+                continueOnError: step.ContinueOnError);
         }
     }
 
-    private static bool Holds(string targetName, string variable, LoomCondition condition, WorkflowContext context)
+    private static bool Holds(string owner, string variable, LoomCondition condition, WorkflowContext context)
     {
         if (!context.Variables.TryGetValue(variable, out var value))
         {
-            throw new LoomException($"The condition on target '{targetName}' uses variable '{variable}', which is not defined.");
+            throw new LoomException($"The condition on {owner} uses variable '{variable}', which is not defined.");
         }
 
         return condition.EqualTo is not null

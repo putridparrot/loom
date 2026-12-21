@@ -48,6 +48,7 @@ public sealed partial class Workflow(string name)
     private readonly HashSet<string> _secretKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<WorkflowParameter> _parameters = [];
     private readonly List<StepDefinition> _finallySteps = [];
+    private readonly List<string> _ciExports = [];
     private int? _maxParallel;
     private string? _defaultTargetName;
     private bool _continueOnError;
@@ -128,6 +129,30 @@ public sealed partial class Workflow(string name)
         return this;
     }
 
+    /// <summary>
+    /// At the end of the run, passes these variables on to later steps of the CI pipeline: a step
+    /// output in GitHub Actions (<c>steps.&lt;id&gt;.outputs.&lt;name&gt;</c>), and a variable in Azure Pipelines
+    /// (<c>$(name)</c> in the same job, and an output variable for other jobs). A secret stays masked.
+    /// Outside CI, nothing happens. A variable that isn't set by then is skipped with a warning.
+    /// </summary>
+    public Workflow ExportToCi(params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (string.IsNullOrEmpty(name) || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
+            {
+                throw new LoomException($"'{name}' can't be exported to CI: use letters, digits, '_', '-' and '.' only.");
+            }
+
+            if (!_ciExports.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                _ciExports.Add(name);
+            }
+        }
+
+        return this;
+    }
+
     /// <summary>Which target to run when <c>--target</c> isn't passed on the command line. Defaults to the only target, if there's just one.</summary>
     public Workflow DefaultTarget(string targetName)
     {
@@ -179,51 +204,51 @@ public sealed partial class Workflow(string name)
     }
 
     /// <summary>Shorthand for a workflow with no named targets: adds directly to an implicit "default" target.</summary>
-    public Workflow Step(string displayName, ITask task, Action<StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public Workflow Step(string displayName, ITask task, Action<StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
-        GetOrAddDefaultTarget().Step(displayName, task, configure, retries, timeout, retryDelay);
+        GetOrAddDefaultTarget().Step(displayName, task, configure, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
     /// <summary>Adds an ad-hoc step backed by inline C# instead of a dedicated <see cref="ITask"/> class.</summary>
-    public Workflow Step(string displayName, Func<StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public Workflow Step(string displayName, Func<StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
-        GetOrAddDefaultTarget().Step(displayName, action, retries, timeout, retryDelay);
+        GetOrAddDefaultTarget().Step(displayName, action, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
     /// <summary>Adds an ad-hoc synchronous step, e.g. a one-line <c>File.Copy</c>.</summary>
-    public Workflow Step(string displayName, Action<StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public Workflow Step(string displayName, Action<StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
-        GetOrAddDefaultTarget().Step(displayName, action, retries, timeout, retryDelay);
+        GetOrAddDefaultTarget().Step(displayName, action, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
     /// <summary>Adds one step per item in <paramref name="items"/> to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, ITask, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?)"/>.</summary>
-    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, ITask task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, ITask task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
-        GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay);
+        GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
     /// <summary>Adds one step per item, each with its own task, to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, Func{T, ITask}, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?)"/>.</summary>
-    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, ITask> task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, ITask> task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
-        GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay);
+        GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
     /// <summary>Adds one ad-hoc inline step per item in <paramref name="items"/> to the implicit "default" target.</summary>
-    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
-        GetOrAddDefaultTarget().ForEach(items, displayName, action, retries, timeout, retryDelay);
+        GetOrAddDefaultTarget().ForEach(items, displayName, action, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
     /// <summary>Adds one ad-hoc synchronous inline step per item in <paramref name="items"/> to the implicit "default" target.</summary>
-    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Action<T, StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Action<T, StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
-        GetOrAddDefaultTarget().ForEach(items, displayName, action, retries, timeout, retryDelay);
+        GetOrAddDefaultTarget().ForEach(items, displayName, action, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
@@ -273,7 +298,7 @@ public sealed partial class Workflow(string name)
         try
         {
             RejectUnknownRequiredParameters();
-            waves = ResolveWaves(options.Target);
+            waves = ResolveWaves(options);
         }
         catch (LoomException ex)
         {
@@ -289,7 +314,9 @@ public sealed partial class Workflow(string name)
 
         var variables = MergeVariables(_variables, options.VariableOverrides);
 
-        var missing = ResolveParameters(options, variables, waves.SelectMany(wave => wave).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        // Values written in the workflow may use $(other); values from --set and the environment are used as given.
+        var templated = _variables.Keys.Where(key => !options.VariableOverrides.ContainsKey(key)).ToList();
+        var missing = ResolveParameters(options, variables, waves.SelectMany(wave => wave).ToHashSet(StringComparer.OrdinalIgnoreCase), templated);
         if (missing.Count > 0)
         {
             Console.Error.WriteLine("loom: Missing required parameters; set each with --set <name>=<value>:");
@@ -298,6 +325,16 @@ public sealed partial class Workflow(string name)
                 Console.Error.WriteLine($"  {parameter.Name}{DescribeMissing(parameter, neededBy)}");
             }
 
+            return 1;
+        }
+
+        try
+        {
+            VariableExpander.ResolveReferences(variables, templated);
+        }
+        catch (LoomException ex)
+        {
+            Console.Error.WriteLine($"loom: {ex.Message}");
             return 1;
         }
 
@@ -374,9 +411,10 @@ public sealed partial class Workflow(string name)
                 // Dependencies are always in an earlier wave, so their runs are already in the dictionary.
                 // Each target waits only for those, not for the rest of the wave. Task.Run keeps a
                 // target whose steps block synchronously from holding up its siblings.
+                // A dependency left out of the plan (--skip, --no-deps) counts as done.
                 foreach (var targetName in waves.SelectMany(wave => wave))
                 {
-                    var dependencies = _targets[targetName].Dependencies.Select(dependency => runs[dependency]).ToList();
+                    var dependencies = _targets[targetName].Dependencies.Where(runs.ContainsKey).Select(dependency => runs[dependency]).ToList();
                     runs[targetName] = Task.Run(() => RunAfterDependenciesAsync(targetName, dependencies), CancellationToken.None);
                 }
 
@@ -398,8 +436,40 @@ public sealed partial class Workflow(string name)
             Console.CancelKeyPress -= onCancelKeyPress;
         }
 
+        // Whatever is set by now, including after a failure, so a later CI step can still report it.
+        foreach (var name in _ciExports)
+        {
+            if (!variables.TryGetValue(name, out var value))
+            {
+                logger.LogWarning("Not exported to CI: '{Name}' isn't set.", name);
+            }
+            else if (ci.SetOutput(name, value, _secretKeys.Contains(name)))
+            {
+                logger.LogInformation("Exported '{Name}' to the CI pipeline.", name);
+            }
+            else
+            {
+                logger.LogDebug("Not exported: '{Name}' (no CI pipeline to export to).", name);
+            }
+        }
+
         var plan = waves.SelectMany(wave => wave).ToList();
+        if (options.Skip.Count > 0)
+        {
+            logger.LogInformation("Left out with --skip: {Targets}", string.Join(", ", options.Skip));
+        }
+
         LogSummary(logger, plan, outcomes, finallyOutcome);
+
+        var allowedFailures = stepRecords.Where(record => record.Status == "failed-allowed").ToList();
+        if (allowedFailures.Count > 0)
+        {
+            logger.LogWarning("{Count} step(s) failed but were allowed to:", allowedFailures.Count);
+            foreach (var record in allowedFailures)
+            {
+                logger.LogWarning(" - [{Target}] {Step}: {Message}", record.Target, record.Step, record.Error);
+            }
+        }
 
         int exitCode;
 
@@ -431,7 +501,7 @@ public sealed partial class Workflow(string name)
             try
             {
                 var report = new RunReport(
-                    Name, options.Target ?? _defaultTargetName ?? SoleTargetOrThrow(), exitCode, startedAt, runClock.Elapsed,
+                    Name, string.Join(", ", RequestedTargets(options)), exitCode, startedAt, runClock.Elapsed,
                     plan.Select(name => (name, outcomes.TryGetValue(name, out var outcome) ? outcome : new TargetOutcome(TargetStatus.Cancelled, null))).ToList(),
                     finallyOutcome, stepRecords, failures);
                 report.Write(reportPath, redactor);
@@ -630,6 +700,29 @@ public sealed partial class Workflow(string name)
                 return false;
             }
 
+            // Checked right before the step would start, so it sees what earlier steps set.
+            if (step.Condition is not null)
+            {
+                bool run;
+                try
+                {
+                    run = step.Condition(workflowContext);
+                }
+                catch (Exception ex)
+                {
+                    RecordFailure(targetName, displayName, ex);
+                    RecordStep(targetName, displayName, teardown, "failed", 0, TimeSpan.Zero, ex.Message);
+                    return false;
+                }
+
+                if (!run)
+                {
+                    logger.LogInformation("Skipping step '{DisplayName}': condition not met.", displayName);
+                    RecordStep(targetName, displayName, teardown, "skipped-condition", 0, TimeSpan.Zero, null);
+                    return true;
+                }
+            }
+
             // With --max-parallel, wait for a free slot; the wait doesn't count as the step running.
             SlotRelease? slot = null;
             if (slots is not null)
@@ -725,6 +818,13 @@ public sealed partial class Workflow(string name)
                     continue;
                 }
 
+                if (step.ContinueOnError)
+                {
+                    stepLogger.LogWarning("Step '{DisplayName}' failed, but is allowed to: {Message}", displayName, failure.Message);
+                    ci.Warning(redactor.Redact($"{displayName} failed, but is allowed to: {failure.Message}"));
+                    return Finish(true, "failed-allowed", failure.Message);
+                }
+
                 RecordFailure(targetName, displayName, failure);
                 return Finish(false, "failed", failure.Message);
             }
@@ -783,7 +883,8 @@ public sealed partial class Workflow(string name)
     /// empty one counts as unset) or its default, and returns the ones that have neither.
     /// </summary>
     /// <param name="plan">The targets this run would run. A parameter some target <see cref="TargetBuilder.Requires"/> is only required when one of those targets is in it.</param>
-    private List<(WorkflowParameter Parameter, List<string> NeededBy)> ResolveParameters(RunArguments options, ConcurrentDictionary<string, string> variables, IReadOnlySet<string> plan)
+    /// <param name="templated">Gets the name of each parameter that took its default, whose value may use <c>$(other)</c>.</param>
+    private List<(WorkflowParameter Parameter, List<string> NeededBy)> ResolveParameters(RunArguments options, ConcurrentDictionary<string, string> variables, IReadOnlySet<string> plan, List<string> templated)
     {
         var missing = new List<(WorkflowParameter, List<string>)>();
         foreach (var parameter in _parameters)
@@ -801,6 +902,7 @@ public sealed partial class Workflow(string name)
             else if (parameter.DefaultValue is not null)
             {
                 variables[parameter.Name] = parameter.DefaultValue;
+                templated.Add(parameter.Name);
             }
             else
             {
@@ -977,8 +1079,13 @@ public sealed partial class Workflow(string name)
 
     private void PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor)
     {
-        var resolvedTarget = options.Target ?? _defaultTargetName ?? SoleTargetOrThrow();
-        Console.WriteLine($"Dry run for target '{resolvedTarget}' - nothing will be executed:");
+        var requested = RequestedTargets(options);
+        Console.WriteLine($"Dry run for target{(requested.Count > 1 ? "s" : "")} {string.Join(", ", requested.Select(name => $"'{name}'"))} - nothing will be executed:");
+        if (options.Skip.Count > 0)
+        {
+            Console.WriteLine($"Skipped with --skip: {string.Join(", ", options.Skip)}");
+        }
+
         Console.WriteLine();
 
         var evaluationContext = new WorkflowContext
@@ -1080,7 +1187,11 @@ public sealed partial class Workflow(string name)
             var displayName = redactor.Redact(VariableExpander.ExpandOrDefault(step.DisplayName, variables));
             var retrySuffix = RetryBackoff.DescribePlan(step.Retries, step.RetryDelay);
             var timeoutSuffix = step.Timeout is { } timeout ? $" (timeout {timeout})" : "";
-            return $"{displayName}{retrySuffix}{timeoutSuffix}";
+
+            // A step's condition may use a value an earlier step sets, so it isn't evaluated here.
+            var conditionSuffix = step.Condition is not null ? " (if its condition holds)" : "";
+            var allowedSuffix = step.ContinueOnError ? " (allowed to fail)" : "";
+            return $"{displayName}{retrySuffix}{timeoutSuffix}{conditionSuffix}{allowedSuffix}";
         }
     }
 
@@ -1109,19 +1220,42 @@ public sealed partial class Workflow(string name)
     /// earlier wave). Waves give a valid start order and a readable dry-run plan; a real run
     /// doesn't wait for a whole wave, only for each target's own dependencies.
     /// </summary>
-    private List<List<string>> ResolveWaves(string? requestedTarget)
+    private IReadOnlyList<string> RequestedTargets(RunArguments options) =>
+        options.Targets.Count > 0 ? options.Targets : [_defaultTargetName ?? SoleTargetOrThrow()];
+
+    /// <summary>
+    /// The requested targets and what they depend on, in waves: each target is in a later wave than
+    /// everything it depends on. <c>--no-deps</c> keeps only the requested targets; <c>--skip</c> leaves
+    /// targets out. A target still waits for a dependency that is in the plan.
+    /// </summary>
+    private List<List<string>> ResolveWaves(RunArguments options)
     {
-        var targetName = requestedTarget ?? _defaultTargetName ?? SoleTargetOrThrow();
+        var requested = RequestedTargets(options);
 
         var order = new List<string>();
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        Visit(targetName, requiredBy: null);
+        foreach (var targetName in requested)
+        {
+            Visit(targetName, requiredBy: null);
+        }
+
+        foreach (var name in options.Skip)
+        {
+            if (!_targets.ContainsKey(name))
+            {
+                throw new LoomException($"Unknown target '{name}' given to --skip. Available targets: {string.Join(", ", _targets.Keys.Order())}");
+            }
+        }
+
+        var plan = new HashSet<string>(options.NoDependencies ? requested : order, StringComparer.OrdinalIgnoreCase);
+        plan.ExceptWith(options.Skip);
+        order = order.Where(plan.Contains).ToList();
 
         var levels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var current in order)
         {
-            var dependencies = _targets[current].Dependencies;
+            var dependencies = _targets[current].Dependencies.Where(plan.Contains).ToList();
             levels[current] = dependencies.Count == 0 ? 0 : dependencies.Max(d => levels[d]) + 1;
         }
 

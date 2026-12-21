@@ -79,6 +79,86 @@ Mistyped input names currently compile and are silently ignored. Done before add
 - [x] `wait-for-http`
 - [x] `exec`: standard input, accepted exit codes, capturing the exit code; `ProcessRunOptions.StandardInput` for task authors
 
+## 10. Ready for a first release
+
+Settle what is hard to change once packages are public.
+
+- [x] `LoomProjectLoader` works in a file-based app (source-generated JSON)
+- [x] `$$(name)` for a literal `$(name)`, e.g. an MSBuild property passed to a tool
+- [x] A variable's or parameter default's value can use `$(other)`, resolved when the run starts; loops and undefined names fail before anything runs. Values from `--set` and the environment are taken as they are.
+- [x] Step conditions and allowed failures: `when:` and `continueOnError:` on a step, JSON `"when"` and `"continueOnError"`
+- [x] `CHANGELOG.md`; the README describes the current version only
+
+## 11. Common defaults
+
+- [x] `dotnet-test`: `noRestore`, `framework`, loggers, results directory and coverage collection
+- [x] `dotnet-format` (with a verify-only gate) and `dotnet-tool-restore`
+- [x] `download-file`, with an optional SHA-256 check and no partial files
+- [x] `docker-compose-up` (detached, waits for healthy services) and `docker-compose-down`; docker progress on stderr is logged as information
+- [x] `--target` more than once, `--skip <target>`, `--no-deps`
+- [x] `ExportToCi(...)` / JSON `exportToCi`: variables to later CI steps via `GITHUB_OUTPUT` or `task.setvariable`, secrets masked
+- [x] The `dotnet` tasks set `DOTNET_NOLOGO=1` unless it is already set
+
+## 12. A VS Code extension on the Visual Studio Marketplace
+
+The Marketplace (marketplace.visualstudio.com) hosts extensions for VS Code, Visual Studio and
+Azure DevOps, not .NET tools, so `LoomRunner.Cli` stays on nuget.org. What users install from the
+Marketplace is a VS Code extension that edits Loom projects and runs targets through the `loom`
+tool, offering to install it when it's missing. A Visual Studio extension or an Azure Pipelines
+task could later be published under the same publisher; Pipelines already runs Loom as a plain
+script step.
+
+Check each step against the current docs when doing it: code.visualstudio.com/api/working-with-extensions/publishing-extension.
+
+### What Loom needs first
+
+- [ ] `loom schema`: writes a JSON schema for `*.loom.json`, generated from the registered tasks
+  and their inputs, so the schema can't drift from the code (`$schema` is already accepted)
+- [ ] `--list --json`: targets, descriptions, dependencies and parameters in a machine-readable
+  form, for both `workflow.loom.cs` and `loom run x.loom.json`
+- [ ] Publish the schema on the website (`site/schema/loom.schema.json`), optionally submitted to
+  SchemaStore so other editors pick it up too
+
+### The extension
+
+- [ ] `editors/vscode/`: a TypeScript extension bundled with esbuild, with `@vscode/test-cli` tests
+- [ ] Validation and completion for `*.loom.json` (`contributes.jsonValidation`, using the schema)
+- [ ] A task provider: a VS Code task per target, from `--list --json`, with a problem matcher
+  for failed steps
+- [ ] Commands: "Loom: Run target...", "Loom: Dry run", and a Targets view in the Explorer
+- [ ] Finds `loom` on `PATH`, or offers `dotnet tool install -g LoomRunner.Cli`; uses
+  `dotnet run workflow.loom.cs` for C# workflows, which needs only the SDK
+- [ ] `package.json` with everything the Marketplace listing needs: `publisher`, `name`,
+  `displayName`, `description`, `version`, `engines.vscode`, `categories`, `keywords`,
+  `repository`, `license`, and a PNG `icon` of at least 128x128 (SVG isn't accepted)
+- [ ] The extension's own `README.md` (the listing page; images must be https URLs) and
+  `CHANGELOG.md` (the listing's changelog tab)
+
+### Publishing
+
+1. [ ] Create a publisher at marketplace.visualstudio.com/manage, signed in with a Microsoft
+   account. Its ID is permanent and is part of the extension ID (`<publisher>.loom`).
+2. [ ] Set up credentials for `vsce`:
+   - Preferred: a Microsoft Entra ID identity (for CI, a GitHub OIDC federated credential), added as a
+     member of the publisher, used with `vsce publish --azure-credential`.
+   - Or: a personal access token from an Azure DevOps organization with the **Marketplace (Manage)**
+     scope, stored as a repository secret (`VSCE_PAT`). Microsoft is retiring PATs that cover all
+     organizations, so check which kind still works before relying on one.
+3. [ ] Package and try it locally: `npx @vscode/vsce package` makes `loom-<version>.vsix`;
+   `code --install-extension loom-<version>.vsix` installs it.
+4. [ ] First publish: `npx @vscode/vsce publish`, or upload the `.vsix` on the manage page. The
+   Marketplace scans it, and the listing appears a few minutes later.
+5. [ ] Release from CI: a `vscode-v*` tag (separate from the packages' `v*` tags, so versions move
+   independently) builds, tests, packages, and publishes, and attaches the `.vsix` to a GitHub
+   release.
+6. [ ] Pre-releases with `vsce publish --pre-release`. The Marketplace only takes
+   `major.minor.patch`, so use odd minor versions for pre-releases and even ones for releases.
+7. [ ] Optional: publish the same `.vsix` to Open VSX (`npx ovsx publish`, with an open-vsx.org token)
+   for VSCodium, Cursor and other editors that don't use the Microsoft Marketplace.
+8. [ ] Optional: verify the publisher's domain (a DNS TXT record, from the publisher's settings)
+   for the verified badge.
+9. [ ] Link the extension from the README and the website's "Get started" section.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.

@@ -14,6 +14,12 @@ public sealed record ProcessRunOptions
     /// <summary>False to keep stdout out of the log, for a command that prints a secret. Stderr is always logged.</summary>
     public bool LogStandardOutput { get; init; } = true;
 
+    /// <summary>
+    /// Log stderr lines as information instead of warnings, for a tool that writes its normal
+    /// progress there, such as <c>docker build</c> and <c>docker compose</c>.
+    /// </summary>
+    public bool StandardErrorIsProgress { get; init; }
+
     /// <summary>Set for the process, on top of the ones Loom itself runs with.</summary>
     public IReadOnlyDictionary<string, string>? EnvironmentVariables { get; init; }
 
@@ -106,11 +112,12 @@ public static class ProcessRunner
                 capturedOutput?.AppendLine(e.Data);
             }
         };
+        var errorLevel = options.StandardErrorIsProgress ? LogLevel.Information : LogLevel.Warning;
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is not null)
             {
-                logger.LogWarning("{Line}", e.Data);
+                logger.Log(errorLevel, "{Line}", e.Data);
             }
         };
 

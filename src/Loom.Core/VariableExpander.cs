@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 namespace Loom.Core;
@@ -5,17 +6,72 @@ namespace Loom.Core;
 /// <summary>
 /// Expands <c>$(name)</c> tokens against a variable set — the same token syntax MSBuild
 /// and Azure DevOps pipelines use, so project files read naturally alongside YAML pipelines.
+/// <c>$$(name)</c> is the text <c>$(name)</c> itself, e.g. for an MSBuild property passed to a tool.
 /// </summary>
 public static partial class VariableExpander
 {
     public static string Expand(string input, IReadOnlyDictionary<string, string> variables) =>
         TokenPattern().Replace(input, match =>
         {
-            var name = match.Groups[1].Value;
+            var name = match.Groups[2].Value;
+            if (match.Groups[1].Length > 0)
+            {
+                return $"$({name})";
+            }
+
             return variables.TryGetValue(name, out var value)
                 ? value
-                : throw new LoomException($"Variable '{name}' referenced in \"{input}\" is not defined.");
+                : throw new LoomException($"Variable '{name}' referenced in \"{input}\" is not defined. To pass the text itself, write $$({name}).");
         });
+
+    /// <summary>
+    /// Expands the <c>$(name)</c> tokens in the values of the variables named in <paramref name="templated"/>,
+    /// which may refer to each other in any order. Other values are used as they are, never expanded.
+    /// </summary>
+    /// <exception cref="LoomException">A value refers to a variable that isn't there, or variables refer to each other in a loop.</exception>
+    internal static void ResolveReferences(ConcurrentDictionary<string, string> variables, IEnumerable<string> templated)
+    {
+        var pending = new HashSet<string>(templated, StringComparer.OrdinalIgnoreCase);
+        var resolving = new List<string>();
+
+        foreach (var name in pending.ToList())
+        {
+            Resolve(name);
+        }
+
+        void Resolve(string name)
+        {
+            if (!pending.Contains(name))
+            {
+                return;
+            }
+
+            var loopStart = resolving.FindIndex(item => string.Equals(item, name, StringComparison.OrdinalIgnoreCase));
+            if (loopStart >= 0)
+            {
+                throw new LoomException($"Variables refer to each other in a loop: {string.Join(" -> ", resolving.Skip(loopStart).Append(name))}.");
+            }
+
+            resolving.Add(name);
+            variables[name] = TokenPattern().Replace(variables[name], match =>
+            {
+                var reference = match.Groups[2].Value;
+                if (match.Groups[1].Length > 0)
+                {
+                    return $"$({reference})";
+                }
+
+                Resolve(reference);
+                return variables.TryGetValue(reference, out var value)
+                    ? value
+                    : throw new LoomException(
+                        $"'{name}' refers to $({reference}), which isn't defined when the run starts. A variable can use other variables and parameters; " +
+                        $"for a value a step sets, use $({reference}) in the step itself. To keep the text, write $$({reference}).");
+            });
+            resolving.RemoveAt(resolving.Count - 1);
+            pending.Remove(name);
+        }
+    }
 
     public static Dictionary<string, string> ExpandAll(
         IReadOnlyDictionary<string, string> values,
@@ -62,6 +118,7 @@ public static partial class VariableExpander
         }
     }
 
-    [GeneratedRegex(@"\$\(([^)]+)\)")]
+    // Group 1 is the escaping second "$", if any; group 2 is the name.
+    [GeneratedRegex(@"\$(\$?)\(([^)]+)\)")]
     private static partial Regex TokenPattern();
 }

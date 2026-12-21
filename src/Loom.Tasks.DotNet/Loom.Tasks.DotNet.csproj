@@ -7,7 +7,7 @@
   <PropertyGroup>
     <RootNamespace>Loom.Tasks.DotNet</RootNamespace>
     <PackageId>LoomRunner.Tasks.DotNet</PackageId>
-    <Description>Loom tasks for the .NET SDK: dotnet-restore, dotnet-build, dotnet-test, dotnet-pack, dotnet-publish, nuget-push.</Description>
+    <Description>Loom tasks for the .NET SDK: dotnet-restore, dotnet-build, dotnet-test, dotnet-pack, dotnet-publish, nuget-push, dotnet-format, dotnet-tool-restore.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -19,13 +19,28 @@ public sealed class DotNetTestTask : ITask
     /// <summary>A <c>dotnet test --filter</c> expression.</summary>
     public InputString Filter { get; init; }
 
+    /// <summary>Skip restoring first. Defaults to false.</summary>
+    public bool? NoRestore { get; init; }
+
+    /// <summary>The target framework to test, e.g. <c>net10.0</c>, for a project with several.</summary>
+    public InputString Framework { get; init; }
+
+    /// <summary>Test loggers, one <c>--logger</c> each, e.g. <c>trx</c> or <c>trx;LogFileName=results.trx</c>. The input is named <c>logger</c>.</summary>
+    public IReadOnlyList<InputString>? Loggers { get; init; }
+
+    /// <summary>Where to write test results and coverage, relative to the working directory (<c>--results-directory</c>).</summary>
+    public InputString ResultsDirectory { get; init; }
+
+    /// <summary>Data collectors, one <c>--collect</c> each, e.g. <c>XPlat Code Coverage</c> for Coverlet coverage. The input is named <c>collect</c>.</summary>
+    public IReadOnlyList<InputString>? Collect { get; init; }
+
     /// <summary><c>KEY=VALUE</c> items to set for <c>dotnet</c>.</summary>
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
         var failures = new List<string>();
-        var runOptions = new ProcessRunOptions { EnvironmentVariables = Options(context).GetEnvironment("environmentVariables", EnvironmentVariables) };
+        var runOptions = new ProcessRunOptions { EnvironmentVariables = DotNetCli.WithDefaults(Options(context).GetEnvironment("environmentVariables", EnvironmentVariables)) };
 
         foreach (var (project, arguments) in BuildCommands(context))
         {
@@ -58,6 +73,11 @@ public sealed class DotNetTestTask : ITask
         var configuration = options.Get("configuration", Configuration, "Release");
         var noBuild = options.GetBool("noBuild", NoBuild);
         var filter = options.GetOptional("filter", Filter);
+        var noRestore = options.GetBool("noRestore", NoRestore);
+        var framework = options.GetOptional("framework", Framework);
+        var loggers = options.GetList("logger", Loggers);
+        var resultsDirectory = options.GetOptional("resultsDirectory", ResultsDirectory);
+        var collectors = options.GetList("collect", Collect);
 
         return projects.Select(project =>
         {
@@ -68,16 +88,21 @@ public sealed class DotNetTestTask : ITask
                 arguments.Add("--no-build");
             }
 
-            if (filter is not null)
+            if (noRestore)
             {
-                arguments.Add("--filter");
-                arguments.Add(filter);
+                arguments.Add("--no-restore");
             }
+
+            DotNetCli.AddOption(arguments, "--framework", framework);
+            DotNetCli.AddOption(arguments, "--filter", filter);
+            DotNetCli.AddEach(arguments, "--logger", loggers);
+            DotNetCli.AddOption(arguments, "--results-directory", resultsDirectory);
+            DotNetCli.AddEach(arguments, "--collect", collectors);
 
             return (project, arguments);
         }).ToList();
     }
 
     private static TaskOptions Options(StepContext context) =>
-        new(context, "project", "configuration", "noBuild", "filter", "environmentVariables");
+        new(context, "project", "configuration", "noBuild", "filter", "noRestore", "framework", "logger", "resultsDirectory", "collect", "environmentVariables");
 }

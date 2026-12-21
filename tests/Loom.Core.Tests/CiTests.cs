@@ -155,15 +155,15 @@ public class CiTests
     }
 
     [Fact]
-    public void ConsoleLineLogger_WritesTimeLevelAndMessage()
+    public async Task ConsoleLineLogger_WritesTimeLevelAndMessage()
     {
-        var output = ConsoleCapture.CaptureAsync(() =>
+        var output = await ConsoleCapture.CaptureAsync(() =>
         {
             var logger = new ConsoleLineLogger(Microsoft.Extensions.Logging.LogLevel.Information);
             Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(logger, "hidden");
             Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger, "careful {Name}", "x");
             return Task.CompletedTask;
-        }).GetAwaiter().GetResult();
+        });
 
         var line = Assert.Single(Lines(output));
         Assert.Matches(@"^\d\d:\d\d:\d\d warn: careful x$", line);
@@ -183,5 +183,11 @@ public class CiTests
         public override void BeginGroup(string name) => Calls.Add($"begin {name}");
 
         public override void EndGroup() => Calls.Add("end");
+
+        public override bool SetOutput(string name, string value, bool secret)
+        {
+            Calls.Add($"output {name}");
+            return true;
+        }
     }
 }

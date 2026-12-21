@@ -43,8 +43,10 @@ src/
                expansion, secrets redaction, CI logging (Azure Pipelines, GitHub Actions), the plugin loader, plus
                the JSON project-file model (LoomProject, run with Workflow.FromProject)
   Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-login, docker-push,
-                      exec, wait-for-http, copy-files, delete-files, clean-directory, zip, unzip, replace-in-file
-  Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-pack, dotnet-publish, nuget-push
+                      docker-compose-up, docker-compose-down, exec, wait-for-http, download-file,
+                      copy-files, delete-files, clean-directory, zip, unzip, replace-in-file
+  Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
+                      dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
 tests/
@@ -62,6 +64,7 @@ samples/plugin/   a real plugin task (LoomSamplePlugin.csproj, references only t
 local-packages/   packed .nupkg output for the samples (contents gitignored; recreated by `dotnet pack`)
 artifacts/packages/   what the "pack" target makes, and "publish" pushes (gitignored)
 workflow.loom.cs   example workflow (also used to build/test/package Loom itself)
+site/              the project website, published to GitHub Pages by .github/workflows/pages.yml
 ```
 
 ## Building and running
@@ -245,9 +248,7 @@ dotnet run workflow.loom.cs -- --target docker --set build_reason=PullRequest   
 
 A condition that throws (e.g. reading a variable that doesn't exist) fails its target.
 `--dry-run` reflects this too — a skipped target shows as `(skipped: condition not met)`
-without listing its steps. `.When(...)` is target-level only (there's no per-step
-equivalent); for a single step that needs to be conditional, put an early return at the
-top of an inline step instead: `.Step(name, ctx => { if (!condition) return; ... })`.
+without listing its steps. For a single step, see [Conditional steps and allowed failures](#conditional-steps-and-allowed-failures).
 `Workflow.When(...)` sets a condition on the implicit "default" target the same way, for
 workflows with no named targets. JSON targets have a simpler `"when"` (see
 [Targets](#targets)).
@@ -276,6 +277,25 @@ fails too, `test` is skipped (it depends on `build`) but the run still finishes 
 stopping at the first failure, and both `lint`'s and `build`'s errors are listed at the
 end. `--continue-on-error` / `--fail-fast` on the command line override whatever
 `.ContinueOnError()` set, per run.
+
+### Conditional steps and allowed failures
+
+`when:` on a step runs it only when the condition returns true. It is checked right before the
+step would start, so it sees variables that earlier steps set. A skipped step counts as a success.
+`continueOnError: true` lets a step fail, after any retries, without failing its target: the
+failure is logged as a warning, and listed again at the end of the run.
+
+```csharp
+.Target("ci", t => t
+    .Step("Test", new DotNetTestTask { Projects = ["tests/MyApp.Tests/MyApp.Tests.csproj"] })
+    .Step("Upload coverage", new ExecTask { Command = "codecov" }, continueOnError: true)
+    .Step("Push image", new DockerPushTask { Tags = ["myapp:$(git_short_commit)"] },
+        when: ctx => ctx.Variables["git_branch"] == "main"))
+```
+
+A condition that throws fails the step. `--dry-run` marks these steps `(if its condition holds)`
+and `(allowed to fail)`, without evaluating the condition. In JSON, a step takes the same
+`"when"` as a target, and `"continueOnError": true`.
 
 ### Retries
 
@@ -311,6 +331,26 @@ process-based task, including `exec`, is built on) kills the whole process tree,
 the top-level process, so a script that spawns its own children doesn't leak them either.
 A second Ctrl+C terminates Loom immediately, for a step that ignores cancellation.
 The JSON format has the same thing as a per-step `"timeoutSeconds"` number (see below).
+
+### Variables that use other variables, and `$(name)`
+
+A variable's value, or a parameter's default, can use other variables and parameters. They're
+resolved when the run starts, in whatever order they were declared:
+
+```csharp
+.WithVariable("registry", "myregistry.azurecr.io")
+.WithVariable("image", "$(registry)/myapp")
+.WithParameter("tag", defaultValue: "dev")
+.Step("Build image", new DockerBuildTask { Tags = ["$(image):$(tag)"] })
+```
+
+A reference to a name that isn't defined, or variables that refer to each other in a loop, fail
+the run before anything starts. A value given with `--set` or read from an environment variable
+is used as it is, never expanded. A value a step sets (`captureStdoutAs`, `git-info`) isn't known
+when the run starts, so use it in the step itself: `Tags = ["$(image):$(git_version)"]`.
+
+`$(name)` is the text `$(name)` itself, for a tool that uses the same syntax, such as an MSBuild
+property: `Arguments = ["build", "-p:OutDir=$(SolutionDir)out"]`.
 
 ### Secrets
 
@@ -406,9 +446,9 @@ is the usual case:
 ```csharp
 .Target("integration", t => t
     .DependsOn("build")
-    .Step("Start database", new ExecTask { Command = "docker", Arguments = ["compose", "up", "-d", "db"] })
+    .Step("Start database", new DockerComposeUpTask { Services = ["db"] })
     .Step("Integration tests", new DotNetTestTask { Projects = ["tests/Integration/Integration.csproj"] })
-    .Finally(f => f.Step("Stop database", new ExecTask { Command = "docker", Arguments = ["compose", "down"] })))
+    .Finally(f => f.Step("Stop database", new DockerComposeDownTask())))
 ```
 
 - A target's finally steps run only if one of its own steps started. If the target was
@@ -487,6 +527,21 @@ Parameters (set with --set <name>=<value>):
   build_reason  Why the build is running; PullRequest skips docker (default: Manual, or environment variable BUILD_REASON)
 ```
 
+### Choosing what runs: `--target`, `--skip` and `--no-deps`
+
+`--target` can be given more than once; the targets and everything they depend on run as one
+plan, each target once. `--skip <name>` leaves a target out (what depends on it still runs, on
+the assumption that its results are already there), and `--no-deps` runs only the targets you
+named:
+
+```text
+dotnet run workflow.loom.cs -- --target test --target package   # both, sharing "build"
+dotnet run workflow.loom.cs -- --target test --skip build       # rerun the tests only
+dotnet run workflow.loom.cs -- --target test --no-deps          # the same, for any number of dependencies
+```
+
+`--dry-run` shows the resulting plan. An unknown name given to `--skip` is an error, as for `--target`.
+
 `--help` (or `-h`) prints the options every workflow accepts, followed by the same list.
 `RunArguments.OptionsHelp` holds that options text, for a host that prints its own help.
 
@@ -537,8 +592,8 @@ or dashboard to read. Names and messages are redacted like the log.
 - `result` is `succeeded`, `failed` or `cancelled`.
 - A target's `status` is `succeeded`, `failed`, `skipped-condition`, `skipped-dependency-failed`,
   `up-to-date`, `cancelled` or `not-run`. The workflow's finally steps appear as `(finally)`.
-- A step's `status` is `succeeded`, `failed` or `cancelled`; steps that never started aren't
-  listed. `startSeconds` is from the start of the run.
+- A step's `status` is `succeeded`, `failed`, `failed-allowed` (`continueOnError`), `skipped-condition` or
+  `cancelled`; steps that never started aren't listed. `startSeconds` is from the start of the run.
 - The report is only written once the run starts: not for `--dry-run`, `--list`, an unknown
   target or a missing parameter. If it can't be written, that's an error, and a run that had
   succeeded exits with 1.
@@ -693,6 +748,34 @@ public Task ExecuteAsync(StepContext context, CancellationToken cancellationToke
 `Configuration` defaults to `Release` throughout. `nuget-push` requires `Source`, so a missing
 setting never pushes to nuget.org by accident; Loom expands the wildcards in `Packages` itself
 (absolute paths work too), and a pattern that matches nothing fails the step.
+
+Every `dotnet` task sets `DOTNET_NOLOGO=1`, so the first-run banner stays out of the log. A value
+already in the environment, or one in the step's `EnvironmentVariables`, takes precedence.
+
+**`dotnet-test`** can write results files and collect coverage for the CI system to pick up:
+
+```csharp
+.Step("Test", new DotNetTestTask
+{
+    Projects = ["tests/MyApp.Tests/MyApp.Tests.csproj"],
+    NoBuild = true,
+    Loggers = ["trx"],                    // one --logger each
+    ResultsDirectory = "artifacts/test-results",
+    Collect = ["XPlat Code Coverage"],    // one --collect each; needs coverlet.collector in the test project
+    Framework = "net10.0",                // optional
+})
+```
+
+**`dotnet-format`** with `VerifyNoChanges = true` is a formatting gate: it changes nothing, and
+fails with "some files aren't formatted" when `dotnet format` would. Without it, it formats the
+files. `Severity` (`error`, `warn` or `info`) sets which analyzer diagnostics to fix.
+
+```csharp
+.Step("Check formatting", new DotNetFormatTask { Project = "MyApp.slnx", VerifyNoChanges = true })
+```
+
+**`dotnet-tool-restore`** restores the local tools in `.config/dotnet-tools.json` (or the
+manifest given in `ToolManifest`), before a step that runs one with `exec`.
 
 ### Files: copy, delete, clean and zip
 
@@ -905,6 +988,52 @@ a deployment to come up:
 Until then, it retries refused connections, timeouts and other status codes, and fails with
 the last problem when the time is up.
 
+**`docker-compose-up`** and **`docker-compose-down`** start and stop services for integration
+tests. `up` runs detached and, by default, with `--wait`, so it returns once the services are
+running and healthy. Put `down` in a finally step so the services stop even when the tests fail:
+
+```csharp
+.Target("integration", t => t
+    .DependsOn("build")
+    .Step("Start services", new DockerComposeUpTask
+    {
+        Files = ["tests/compose.yaml"],   // optional; one --file each
+        ProjectName = "myapp-tests",     // optional
+        Services = ["db"],               // optional; default all
+        Build = true,                    // optional, default false
+    })
+    .Step("Integration tests", new DotNetTestTask { Projects = ["tests/MyApp.IntegrationTests"] })
+    .Finally(f => f.Step("Stop services", new DockerComposeDownTask
+    {
+        Files = ["tests/compose.yaml"],
+        ProjectName = "myapp-tests",
+        Volumes = true,                  // optional: also remove named volumes
+        RemoveOrphans = true,            // optional
+    })))
+```
+
+`Wait = false` returns as soon as the containers are started. `docker build` and `docker compose`
+write their progress to stderr; those tasks log it as information, not as warnings.
+
+**`download-file`** downloads a file, for example a tool that isn't on the build machine. With
+`Sha256`, the download fails unless the file has that hash, and nothing is written to `Output`:
+
+```csharp
+.Step("Download tool", new DownloadFileTask
+{
+    Url = "https://example.com/tool/1.4.0/tool-linux-x64.tar.gz",
+    Output = "tools/tool.tar.gz",                // folders are created
+    Sha256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",   // optional
+    Headers = ["Authorization: Bearer $(token)"],   // optional "Name: value" items
+    Overwrite = true,                            // default true; false fails if the file exists
+    TimeoutSeconds = 300,                        // default 300
+})
+```
+
+The file is written next to `Output` first and moved into place only when it is complete and
+its hash matches, so a failed download never leaves a partial file behind. Follow it with
+`unzip` for an archive.
+
 `workflow.loom.cs` has both wired up as standalone `docker` and `helm` targets (each
 `--target docker` / `--target helm` only, not part of `all`, since not every machine
 running this workflow has Docker or Helm installed) against `samples/Dockerfile` and the
@@ -982,6 +1111,7 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
   if every entry holds. Values compare ignoring case and aren't `$(name)`-expanded. As
   with `.When(...)`, a skipped target isn't a failure, and a condition naming a variable
   that isn't defined fails the target.
+- A step can have a `when` too, and `"continueOnError": true` to let it fail without failing its target (see [Conditional steps and allowed failures](#conditional-steps-and-allowed-failures)).
 - `description` is shown by `--list`, as `.Description(...)` is in C#.
 - `requires` lists parameters the target needs, as `.Requires(...)` does in C#, and a
   top-level `maxParallel` works like `.MaxParallel(n)`.
@@ -1007,11 +1137,11 @@ started); at the top level, after everything else. See the C# sections above for
     "integration": {
       "description": "Run the integration tests against a local database",
       "steps": [
-        { "task": "exec", "displayName": "Start database", "inputs": { "command": "docker", "arguments": ["compose", "up", "-d", "db"] } },
+        { "task": "docker-compose-up", "displayName": "Start database", "inputs": { "service": "db" } },
         { "task": "dotnet-test", "inputs": { "project": "tests/Integration/Integration.csproj", "configuration": "$(configuration)" } }
       ],
       "finally": [
-        { "task": "exec", "displayName": "Stop database", "inputs": { "command": "docker", "arguments": ["compose", "down"] } }
+        { "task": "docker-compose-down", "displayName": "Stop database" }
       ]
     }
   },
@@ -1071,6 +1201,9 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `docker-login` | `registry`, `username`, `password` |
 | `docker-push` | `tag` (*list*, `Tags`) |
 | `wait-for-http` | `url`, `expectedStatus` (*list* of numbers), `contains`, `timeoutSeconds`, `intervalSeconds` |
+| `docker-compose-up` | `file` (*list*, `Files`), `projectName`, `service` (*list*, `Services`), `wait`, `build` |
+| `docker-compose-down` | `file` (*list*, `Files`), `projectName`, `volumes`, `removeOrphans` |
+| `download-file` | `url`, `output`, `sha256`, `headers` (*list*), `overwrite`, `timeoutSeconds` |
 | `copy-files` | `from`, `files` (*list*), `to`, `flatten`, `overwrite` |
 | `delete-files` | `from`, `files` (*list*) |
 | `clean-directory` | `directory` (*list*, `Directories`) |
@@ -1079,7 +1212,9 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `unzip` | `archive`, `to`, `overwrite` |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
-| `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `filter` |
+| `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*) |
+| `dotnet-format` | `project`, `verifyNoChanges`, `severity` |
+| `dotnet-tool-restore` | `toolManifest` |
 | `dotnet-pack` | `project`, `configuration`, `output`, `version`, `includeSymbols`, `noBuild`, `noRestore` |
 | `dotnet-publish` | `project`, `configuration`, `output`, `runtime`, `framework`, `selfContained`, `noBuild`, `noRestore` |
 | `nuget-push` | `package` (*list*, `Packages`), `source`, `apiKey`, `skipDuplicate` |
@@ -1214,6 +1349,25 @@ Secrets are redacted from annotations and group names as from everything else.
 commands when trying things locally; `--ci auto` is the default. `--ado` and `--no-ado`
 still work, as `--ci azure` and `--ci none`.
 
+#### Passing variables to later pipeline steps
+
+`ExportToCi(...)` names variables to hand to the pipeline when the run ends, for steps after
+Loom's to use. In JSON it is `"exportToCi": ["version", "image_tag"]` at the top level.
+
+```csharp
+workflow
+    .Target("version", t => t.Step("Read version", new GitInfoTask()))
+    .ExportToCi("git_version", "git_short_commit");
+```
+
+Under GitHub Actions each one is written to `GITHUB_OUTPUT`, so give the step an `id` and read
+`steps.<id>.outputs.git_version`. Under Azure Pipelines it becomes a pipeline variable,
+`$(git_version)` in later steps of the job, and an output variable
+(`$[ dependencies.<job>.outputs['<step>.git_version'] ]`) for later jobs. A secret is masked on
+GitHub and marked `issecret` on Azure. A variable that isn't set when the run ends, for
+example because its step was skipped, is left out with a note in the log. Names may contain
+letters, digits, `_`, `-` and `.`. Outside CI, nothing is exported.
+
 This repo's own [CI](.github/workflows/ci.yml) works this way: each job runs a target of
 `workflow.loom.cs` (`test` on Windows and Linux, then `pack`, then `publish` for a `v*` tag).
 
@@ -1285,40 +1439,6 @@ needs a `NUGET_API_KEY` secret in the repository (or in its `nuget.org` environm
 also where to require an approval before publishing). Publishing skips a version that is
 already on nuget.org rather than failing.
 
-## Upgrading from 0.1.0
+## Changes
 
-- Every built-in task now rejects an input it doesn't have, instead of ignoring it.
-- List inputs are no longer split on commas. `"tag": "app:1, app:latest"` is now one tag
-  containing a comma; write `"tag": ["app:1", "app:latest"]`. The same goes for
-  `buildArgs` and `dotnet-test`'s `project`.
-- `exec`'s `arguments` string is split as before; an array is passed through unsplit.
-- In C#, prefer properties over `.Input(...)`. `ForEach` has an overload that creates a task
-  per item (`item => new DotNetTestTask { Projects = [item] }`) for options that vary by item.
-- A `*.loom.json` input can now be a number or `true`/`false` as well as a string.
-- `loom run` uses the same engine and options as a C# workflow. `--task <name>` is replaced
-  by `--step <name>`, which matches a step's display name or its task name. `--dry-run`
-  prints the plan in waves, and log lines are named after the project instead of `loom`.
-- An unknown task in a `*.loom.json` file fails before any step runs, not when it is reached.
-- `WorkflowRunner` is gone: run a project with
-  `Workflow.FromProject(project, taskRegistry).RunAsync(options, logger)`, which returns an exit
-  code instead of throwing.
-- Ctrl+C now gives exit code 130 even when a step fails because its child process was stopped
-  (before, a C# workflow could return 1).
-- A run now ends with a summary of each target's outcome and duration.
-- A C# workflow accepts `--list` and `--help`/`-h` (before, they were "Unexpected argument").
-- The package IDs are now `LoomRunner.Core`, `LoomRunner.Tasks`, `LoomRunner.Tasks.DotNet`,
-  `LoomRunner.Tasks.Git` and `LoomRunner.Cli`. Change `#:package Loom.Core@0.1.0` to
-  `#:package LoomRunner.Core@0.2.0`, and the same for `PackageReference`s. Namespaces are unchanged.
-- `RunArguments.AzureDevOps` is replaced by `RunArguments.Ci` (`CiSystem.AzurePipelines`,
-  `GitHubActions` or `None`; null detects it). `--ado`/`--no-ado` still work.
-- A workflow's console log lines are `HH:mm:ss info: message`, without the workflow name and
-  `[0]` event ID. Loom.Core no longer depends on `Microsoft.Extensions.Logging.Console`.
-- When targets can run at the same time, a step's log lines start with `[target]` (and the step,
-  in a `.Parallel()` target), including lines a custom logger receives. Anything that matches
-  log text exactly may need updating.
-- A program a task runs no longer reads the console's standard input: it gets `StandardInput`,
-  or end-of-input. A command that prompted and waited for an answer now gets end-of-input and
-  usually fails; give the answer with `exec`'s `standardInput`, or the program's own
-  non-interactive flag.
-- `ProcessRunner.RunCheckedAsync` returns the exit code (`Task<int>`), and a non-zero one is
-  success when it is in `ProcessRunOptions.SuccessExitCodes`.
+See [CHANGELOG.md](CHANGELOG.md), which also lists what changed for anyone who built against 0.1.0.

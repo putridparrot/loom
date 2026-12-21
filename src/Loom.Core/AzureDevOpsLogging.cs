@@ -13,6 +13,12 @@ public static class AzureDevOpsLogging
 
     public static void LogIssue(string type, string message) => ConsoleOutput.WriteLine($"##vso[task.logissue type={type}]{Escape(message)}");
 
+    /// <summary>Escapes a command's data (after the <c>]</c>): it stays on one line, and the agent restores it.</summary>
+    internal static string EscapeData(string value) => value
+        .Replace("%", "%AZP25", StringComparison.Ordinal)
+        .Replace("\r", "%0D", StringComparison.Ordinal)
+        .Replace("\n", "%0A", StringComparison.Ordinal);
+
     private static string Escape(string value) => value
         .Replace("%", "%AZP25", StringComparison.Ordinal)
         .Replace("\r", "%0D", StringComparison.Ordinal)

@@ -137,6 +137,31 @@ public class ProcessRunnerTests
             ProcessRunner.RunCheckedAsync(context, "shell exit", shell, arguments, options, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(false, Microsoft.Extensions.Logging.LogLevel.Warning)]
+    [InlineData(true, Microsoft.Extensions.Logging.LogLevel.Information)]
+    public async Task RunAsync_LogsStandardErrorAtTheChosenLevel(bool progress, Microsoft.Extensions.Logging.LogLevel expected)
+    {
+        var logger = new LevelLogger();
+        var (shell, arguments) = Shell("echo progress 1>&2", "echo progress 1>&2");
+
+        await ProcessRunner.RunAsync(shell, arguments, Directory.GetCurrentDirectory(), logger, new ProcessRunOptions { StandardErrorIsProgress = progress }, CancellationToken.None);
+
+        Assert.Contains((expected, "progress"), logger.Lines.Select(line => (line.Level, line.Text.Trim())));
+    }
+
+    private sealed class LevelLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(Microsoft.Extensions.Logging.LogLevel Level, string Text)> Lines { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Enqueue((logLevel, formatter(state, exception)));
+    }
+
     /// <summary>Runs a one-line script with cmd on Windows and sh elsewhere.</summary>
     private static (string FileName, string[] Arguments) Shell(string windowsScript, string unixScript) =>
         OperatingSystem.IsWindows() ? ("cmd", ["/c", windowsScript]) : ("sh", ["-c", unixScript]);

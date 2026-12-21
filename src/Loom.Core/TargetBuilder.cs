@@ -128,7 +128,9 @@ public sealed class TargetBuilder(string name)
     /// <param name="retries">Extra attempts on top of the first if the step throws.</param>
     /// <param name="timeout">Max duration per attempt; a timed-out attempt is treated like a thrown exception (retried if attempts remain, its child process killed).</param>
     /// <param name="retryDelay">How long to wait before the first retry, doubling before each later one up to five minutes. Omit to retry immediately.</param>
-    public TargetBuilder Step(string displayName, ITask task, Action<StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    /// <param name="when">Run the step only when this returns true, checked right before it would start, so it sees variables earlier steps set. A skipped step counts as a success.</param>
+    /// <param name="continueOnError">A failure, after any retries, is logged as a warning and the target carries on, for optional work such as uploading coverage.</param>
+    public TargetBuilder Step(string displayName, ITask task, Action<StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         if (retryDelay is { } delay && !RetryBackoff.IsValid(delay))
         {
@@ -137,32 +139,32 @@ public sealed class TargetBuilder(string name)
 
         var inputs = new StepInputs();
         configure?.Invoke(inputs);
-        Steps.Add(new StepDefinition(displayName, task, inputs.Values, retries, timeout, retryDelay, inputs.Lists));
+        Steps.Add(new StepDefinition(displayName, task, inputs.Values, retries, timeout, retryDelay, inputs.Lists, when, continueOnError));
         return this;
     }
 
     /// <summary>Adds an ad-hoc step backed by inline C# instead of a dedicated <see cref="ITask"/> class.</summary>
-    public TargetBuilder Step(string displayName, Func<StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null) =>
-        Step(displayName, new DelegateTask(displayName, action), retries: retries, timeout: timeout, retryDelay: retryDelay);
+    public TargetBuilder Step(string displayName, Func<StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false) =>
+        Step(displayName, new DelegateTask(displayName, action), retries: retries, timeout: timeout, retryDelay: retryDelay, when: when, continueOnError: continueOnError);
 
     /// <summary>Adds an ad-hoc synchronous step, e.g. a one-line <c>File.Copy</c>.</summary>
-    public TargetBuilder Step(string displayName, Action<StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null) =>
+    public TargetBuilder Step(string displayName, Action<StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false) =>
         Step(displayName, (ctx, _) =>
         {
             action(ctx);
             return Task.CompletedTask;
-        }, retries: retries, timeout: timeout, retryDelay: retryDelay);
+        }, retries: retries, timeout: timeout, retryDelay: retryDelay, when: when, continueOnError: continueOnError);
 
     /// <summary>
     /// Adds one step per item in <paramref name="items"/>, each a real, independently named,
     /// independently filterable/retryable step - not one step hiding a loop. Combine with
     /// <see cref="Parallel"/> to run every item concurrently.
     /// </summary>
-    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, ITask task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, ITask task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         foreach (var item in items)
         {
-            Step(displayName(item), task, configure is null ? null : inputs => configure(item, inputs), retries, timeout, retryDelay);
+            Step(displayName(item), task, configure is null ? null : inputs => configure(item, inputs), retries, timeout, retryDelay, when, continueOnError);
         }
 
         return this;
@@ -172,33 +174,33 @@ public sealed class TargetBuilder(string name)
     /// Like the overload taking one <see cref="ITask"/>, but creates a task per item, so each can
     /// set its own options: <c>project =&gt; new DotNetTestTask { Projects = [project] }</c>.
     /// </summary>
-    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, ITask> task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, ITask> task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         foreach (var item in items)
         {
-            Step(displayName(item), task(item), configure is null ? null : inputs => configure(item, inputs), retries, timeout, retryDelay);
+            Step(displayName(item), task(item), configure is null ? null : inputs => configure(item, inputs), retries, timeout, retryDelay, when, continueOnError);
         }
 
         return this;
     }
 
     /// <summary>Adds one ad-hoc inline step per item in <paramref name="items"/>.</summary>
-    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, StepContext, CancellationToken, Task> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         foreach (var item in items)
         {
-            Step(displayName(item), (ctx, ct) => action(item, ctx, ct), retries, timeout, retryDelay);
+            Step(displayName(item), (ctx, ct) => action(item, ctx, ct), retries, timeout, retryDelay, when, continueOnError);
         }
 
         return this;
     }
 
     /// <summary>Adds one ad-hoc synchronous inline step per item in <paramref name="items"/>.</summary>
-    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Action<T, StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null)
+    public TargetBuilder ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Action<T, StepContext> action, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         foreach (var item in items)
         {
-            Step(displayName(item), ctx => action(item, ctx), retries, timeout, retryDelay);
+            Step(displayName(item), ctx => action(item, ctx), retries, timeout, retryDelay, when, continueOnError);
         }
 
         return this;

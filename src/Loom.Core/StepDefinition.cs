@@ -5,7 +5,8 @@ namespace Loom.Core;
 /// to retry it on failure, and an optional max duration per attempt (a timed-out attempt
 /// counts against <see cref="Retries"/> the same as a thrown exception would). The wait before
 /// each retry starts at <see cref="RetryDelay"/> and doubles; null retries immediately.
-/// <see cref="ListInputs"/> holds the inputs given as lists.
+/// <see cref="ListInputs"/> holds the inputs given as lists. A step with a <see cref="Condition"/>
+/// runs only when it returns true; one with <see cref="ContinueOnError"/> may fail without failing its target.
 /// </summary>
 public sealed record StepDefinition(
     string DisplayName,
@@ -14,4 +15,6 @@ public sealed record StepDefinition(
     int Retries = 0,
     TimeSpan? Timeout = null,
     TimeSpan? RetryDelay = null,
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? ListInputs = null);
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? ListInputs = null,
+    Func<WorkflowContext, bool>? Condition = null,
+    bool ContinueOnError = false);

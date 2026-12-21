@@ -53,11 +53,19 @@ internal abstract class CiReporter
 
     public abstract void EndGroup();
 
+    /// <summary>
+    /// Makes a variable available to later steps of the CI pipeline, masked when <paramref name="secret"/>.
+    /// Returns false when this CI system can't take it.
+    /// </summary>
+    public abstract bool SetOutput(string name, string value, bool secret);
+
     /// <summary>A group name must stay on one line.</summary>
     protected static string OneLine(string value) => value.ReplaceLineEndings(" ");
 
     private sealed class NoCiReporter : CiReporter
     {
+        public override bool SetOutput(string name, string value, bool secret) => false;
+
         public override void Error(string message)
         {
         }
@@ -84,6 +92,17 @@ internal abstract class CiReporter
         public override void BeginGroup(string name) => ConsoleOutput.WriteLine($"##[group]{OneLine(name)}");
 
         public override void EndGroup() => ConsoleOutput.WriteLine("##[endgroup]");
+
+        // Once for later steps of the same job, as $(name), and once as an output variable for other
+        // jobs, as $(step.name) or dependencies.job.outputs['step.name'].
+        public override bool SetOutput(string name, string value, bool secret)
+        {
+            var flags = secret ? ";issecret=true" : "";
+            var data = AzureDevOpsLogging.EscapeData(value);
+            ConsoleOutput.WriteLine($"##vso[task.setvariable variable={name}{flags}]{data}");
+            ConsoleOutput.WriteLine($"##vso[task.setvariable variable={name};isoutput=true{flags}]{data}");
+            return true;
+        }
     }
 
     private sealed class GitHubActionsReporter : CiReporter
@@ -95,6 +114,29 @@ internal abstract class CiReporter
         public override void BeginGroup(string name) => ConsoleOutput.WriteLine($"::group::{Escape(OneLine(name))}");
 
         public override void EndGroup() => ConsoleOutput.WriteLine("::endgroup::");
+
+        // A step output: steps.<id>.outputs.<name>. A secret is masked first, line by line, since
+        // GitHub masks each line of a multi-line value separately.
+        public override bool SetOutput(string name, string value, bool secret)
+        {
+            var path = Environment.GetEnvironmentVariable("GITHUB_OUTPUT");
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            if (secret)
+            {
+                foreach (var line in value.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0))
+                {
+                    ConsoleOutput.WriteLine($"::add-mask::{Escape(line)}");
+                }
+            }
+
+            var delimiter = "loom_" + Guid.NewGuid().ToString("N");
+            File.AppendAllText(path, $"{name}<<{delimiter}\n{value}\n{delimiter}\n");
+            return true;
+        }
 
         // https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts (escapeData)
         private static string Escape(string value) => value

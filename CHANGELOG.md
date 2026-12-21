@@ -1,0 +1,82 @@
+# Changelog
+
+## 0.2.0
+
+The first release on nuget.org, as `LoomRunner.Core`, `LoomRunner.Tasks`, `LoomRunner.Tasks.DotNet`,
+`LoomRunner.Tasks.Git` and `LoomRunner.Cli`.
+
+### Workflows
+
+- One engine for C# workflows (`*.loom.cs`) and JSON projects (`*.loom.json`, run with `loom run`).
+- Targets with dependencies, run in parallel where they can be; `--max-parallel` limits how many steps run at once.
+- Retries with an optional growing delay, timeouts, and Ctrl+C handling (exit code 130).
+- Conditions on targets and on single steps; steps that are allowed to fail.
+- Finally steps that always run, on a target or the whole workflow.
+- Parameters, required or with a default, optionally read from environment variables, and
+  required only by the targets that need them (`.Requires(...)`).
+- Variables whose values use other variables; `$$(name)` for the literal text `$(name)`.
+- Secrets redacted from every log line, including output of the programs that tasks run.
+- Incremental targets, skipped when their inputs, outputs and steps haven't changed.
+- `--dry-run`, `--list`, `--help`, an end-of-run summary and a JSON run report (`--report`).
+- `--target` more than once, `--skip <target>` and `--no-deps`, to choose exactly what runs.
+- Azure Pipelines and GitHub Actions annotations and log groups, detected automatically.
+- `ExportToCi(...)` (JSON `exportToCi`) hands variables to later pipeline steps, through
+  `GITHUB_OUTPUT` or `task.setvariable`, with secrets masked.
+
+### Tasks
+
+- .NET: `dotnet-restore`, `dotnet-build`, `dotnet-test` (with loggers, a results directory and
+  coverage collection), `dotnet-format`, `dotnet-tool-restore`, `dotnet-pack`, `dotnet-publish`,
+  `nuget-push`. Each sets `DOTNET_NOLOGO=1` unless it is already set.
+- Files: `copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`.
+- Config: `transform-config`, `render-template`.
+- Docker: `docker-build`, `docker-login`, `docker-push`, `docker-compose-up` (waits for healthy
+  services), `docker-compose-down`.
+- Git: `git-clone`, `git-checkout`, `git-info`, `git-tag`, `git-push`.
+- Other: `exec` (with standard input and accepted exit codes), `wait-for-http`, and
+  `download-file` (with an optional SHA-256 check).
+- Typed options in C#; JSON inputs are checked, and an unknown one is an error.
+- Plugins: load your own tasks into `loom` from a folder.
+
+### If you used 0.1.0 from source
+
+0.1.0 was never published to nuget.org, but if you built against it:
+
+- Every built-in task now rejects an input it doesn't have, instead of ignoring it.
+- List inputs are no longer split on commas. `"tag": "app:1, app:latest"` is now one tag
+  containing a comma; write `"tag": ["app:1", "app:latest"]`. The same goes for
+  `buildArgs` and `dotnet-test`'s `project`.
+- `exec`'s `arguments` string is split as before; an array is passed through unsplit.
+- In C#, prefer properties over `.Input(...)`. `ForEach` has an overload that creates a task
+  per item (`item => new DotNetTestTask { Projects = [item] }`) for options that vary by item.
+- A `*.loom.json` input can now be a number or `true`/`false` as well as a string.
+- `loom run` uses the same engine and options as a C# workflow. `--task <name>` is replaced
+  by `--step <name>`, which matches a step's display name or its task name. `--dry-run`
+  prints the plan in waves, and log lines are named after the project instead of `loom`.
+- An unknown task in a `*.loom.json` file fails before any step runs, not when it is reached.
+- `WorkflowRunner` is gone: run a project with
+  `Workflow.FromProject(project, taskRegistry).RunAsync(options, logger)`, which returns an exit
+  code instead of throwing.
+- Ctrl+C now gives exit code 130 even when a step fails because its child process was stopped
+  (before, a C# workflow could return 1).
+- A run now ends with a summary of each target's outcome and duration.
+- A C# workflow accepts `--list` and `--help`/`-h` (before, they were "Unexpected argument").
+- The package IDs are now `LoomRunner.*`. Change `#:package Loom.Core@0.1.0` to
+  `#:package LoomRunner.Core@0.2.0`, and the same for `PackageReference`s. Namespaces are unchanged.
+- `RunArguments.AzureDevOps` is replaced by `RunArguments.Ci` (`CiSystem.AzurePipelines`,
+  `GitHubActions` or `None`; null detects it). `--ado`/`--no-ado` still work.
+- A workflow's console log lines are `HH:mm:ss info: message`, without the workflow name and
+  `[0]` event ID. Loom.Core no longer depends on `Microsoft.Extensions.Logging.Console`.
+- When targets can run at the same time, a step's log lines start with `[target]` (and the step,
+  in a `.Parallel()` target), including lines a custom logger receives. Anything that matches
+  log text exactly may need updating.
+- A program a task runs no longer reads the console's standard input: it gets `StandardInput`,
+  or end-of-input. A command that prompted and waited for an answer now gets end-of-input and
+  usually fails; give the answer with `exec`'s `standardInput`, or the program's own
+  non-interactive flag.
+- `ProcessRunner.RunCheckedAsync` returns the exit code (`Task<int>`), and a non-zero one is
+  success when it is in `ProcessRunOptions.SuccessExitCodes`.
+- A variable's value (`.WithVariable`, `.WithSecret`, a parameter's default, JSON `"variables"`)
+  now has its `$(name)` tokens expanded. A value that was meant to keep `$(name)` as text needs
+  `$$(name)`. Values from `--set` and environment variables are still used as they are.
+- The `LoomProject` model's properties have `set` accessors instead of `init`.

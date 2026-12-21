@@ -1,15 +1,10 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Loom.Core;
 
 public static class LoomProjectLoader
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
     public static LoomProject Load(string path)
     {
         if (!File.Exists(path))
@@ -22,7 +17,8 @@ public static class LoomProjectLoader
         LoomProject? project;
         try
         {
-            project = JsonSerializer.Deserialize<LoomProject>(stream, SerializerOptions);
+            // Source-generated, so it also works where reflection-based JSON is off, such as a *.loom.cs file-based app.
+            project = JsonSerializer.Deserialize(stream, LoomProjectJson.Default.LoomProject);
         }
         catch (JsonException ex)
         {
@@ -40,7 +36,7 @@ public static class LoomProjectLoader
         RejectUnknown(
             project.UnknownProperties?.Keys.Where(name => name != "$schema"),
             owner,
-            "name, variables, secrets, parameters, steps, targets, finally, defaultTarget, continueOnError, maxParallel");
+            "name, variables, secrets, parameters, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi");
 
         if (project.MaxParallel is < 1)
         {
@@ -76,17 +72,22 @@ public static class LoomProjectLoader
             ReadSteps(target.Steps, targetOwner);
             ReadSteps(target.Finally, $"{targetOwner}: finally");
 
-            foreach (var (variable, condition) in target.When ?? [])
-            {
-                RejectUnknown(condition.UnknownProperties?.Keys, $"{targetOwner}: condition on '{variable}'", "equals, notEquals");
-                if ((condition.EqualTo is null) == (condition.NotEqualTo is null))
-                {
-                    throw new LoomException($"{targetOwner}: the condition on '{variable}' needs exactly one of 'equals' and 'notEquals'.");
-                }
-            }
+            ReadConditions(target.When, targetOwner);
         }
 
         return project;
+    }
+
+    private static void ReadConditions(Dictionary<string, LoomCondition>? conditions, string owner)
+    {
+        foreach (var (variable, condition) in conditions ?? [])
+        {
+            RejectUnknown(condition.UnknownProperties?.Keys, $"{owner}: condition on '{variable}'", "equals, notEquals");
+            if ((condition.EqualTo is null) == (condition.NotEqualTo is null))
+            {
+                throw new LoomException($"{owner}: the condition on '{variable}' needs exactly one of 'equals' and 'notEquals'.");
+            }
+        }
     }
 
     private static void ReadSteps(List<TaskStep> steps, string owner)
@@ -95,8 +96,9 @@ public static class LoomProjectLoader
         {
             var stepOwner = $"{owner}: step '{step.DisplayName ?? step.Task}'";
 
-            RejectUnknown(step.UnknownProperties?.Keys, stepOwner, "task, displayName, inputs, retries, retryDelaySeconds, timeoutSeconds");
+            RejectUnknown(step.UnknownProperties?.Keys, stepOwner, "task, displayName, inputs, retries, retryDelaySeconds, timeoutSeconds, when, continueOnError");
             ReadInputs(step, stepOwner);
+            ReadConditions(step.When, stepOwner);
 
             if (step.RetryDelaySeconds is { } seconds && !RetryBackoff.IsValid(TimeSpan.FromSeconds(seconds)))
             {
@@ -154,3 +156,7 @@ public static class LoomProjectLoader
         }
     }
 }
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
+[JsonSerializable(typeof(LoomProject))]
+internal sealed partial class LoomProjectJson : JsonSerializerContext;
