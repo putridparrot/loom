@@ -34,14 +34,36 @@ public sealed class TransformConfigTaskTests : IDisposable
     }
 
     [Fact]
-    public async Task ExecuteAsync_OverwritesTheSourceWhenNoOutputIsGiven()
+    public async Task ExecuteAsync_RequiresAnOutputAndLeavesTheSourceAlone()
     {
         Write("base.json", """{ "a": 1 }""");
         Write("overlay.json", """{ "a": 2 }""");
 
-        await RunAsync(output: null);
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => RunAsync(output: null));
 
-        Assert.Equal(2, (int)JsonNode.Parse(Read("base.json"))!["a"]!);
+        Assert.Contains("output", ex.Message);
+        Assert.Equal("""{ "a": 1 }""", Read("base.json"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MatchesKeysIgnoringCaseAndKeepsTheBaseSpelling()
+    {
+        Write("base.json", """{ "Logging": { "Level": "Info", "Keep": 1 } }""");
+        Write("overlay.json", """{ "logging": { "LEVEL": "Debug", "New": 2 } }""");
+
+        await RunAsync("result.json");
+
+        var expected = JsonNode.Parse("""{ "Logging": { "Level": "Debug", "Keep": 1, "New": 2 } }""");
+        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(Read("result.json"))));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThrowsWhenAnOverlayKeyMatchesSeveralBaseKeys()
+    {
+        Write("base.json", """{ "a": 1, "A": 2 }""");
+        Write("overlay.json", """{ "a": 3 }""");
+
+        await Assert.ThrowsAsync<LoomTaskException>(() => RunAsync("result.json"));
     }
 
     [Fact]

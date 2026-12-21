@@ -7,9 +7,10 @@ namespace Loom.Tasks;
 
 /// <summary>
 /// Merges an environment-specific overlay file (e.g. <c>appsettings.staging.json</c>) on top of a
-/// base config file (e.g. <c>appsettings.json</c>) and writes the merged result, the same shape as
-/// ASP.NET Core's own <c>appsettings.{Environment}.json</c> layering but applied ahead of time so the
-/// output on disk is what actually ships for that environment.
+/// base config file (e.g. <c>appsettings.json</c>) and writes the merged result to <c>output</c>, so
+/// the file on disk is what actually ships for that environment. Nested objects merge and keys match
+/// ignoring case, as in ASP.NET Core's configuration. Unlike ASP.NET Core, an overlay array replaces
+/// the base array as a whole rather than index by index, and <c>"A:B"</c> keys aren't treated as paths.
 /// </summary>
 public sealed class TransformConfigTask : ITask
 {
@@ -20,7 +21,7 @@ public sealed class TransformConfigTask : ITask
         var workingDirectory = context.Workflow.WorkingDirectory;
         var sourcePath = Path.Combine(workingDirectory, context.GetRequiredInput("source"));
         var overlayPath = Path.Combine(workingDirectory, context.GetRequiredInput("overlay"));
-        var outputPath = Path.Combine(workingDirectory, context.GetInput("output", context.GetRequiredInput("source")));
+        var outputPath = Path.Combine(workingDirectory, context.GetRequiredInput("output"));
 
         if (!File.Exists(sourcePath))
         {
@@ -62,11 +63,23 @@ public sealed class TransformConfigTask : ITask
             ?? throw new LoomTaskException($"'{path}' does not contain a JSON object at its root.");
     }
 
-    /// <summary>Recursively merges <paramref name="overlay"/> onto <paramref name="target"/> in place; overlay values win, nested objects merge, everything else is replaced.</summary>
+    /// <summary>Recursively merges <paramref name="overlay"/> onto <paramref name="target"/> in place; keys match ignoring case, overlay values win, nested objects merge, everything else is replaced.</summary>
     private static void Merge(JsonObject target, JsonObject overlay)
     {
-        foreach (var (key, overlayValue) in overlay)
+        foreach (var (overlayKey, overlayValue) in overlay)
         {
+            var matches = target
+                .Select(property => property.Key)
+                .Where(name => string.Equals(name, overlayKey, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (matches.Count > 1)
+            {
+                throw new LoomTaskException($"Cannot merge '{overlayKey}': the keys {string.Join(", ", matches)} differ only by case.");
+            }
+
+            // The base file's spelling is kept.
+            var key = matches.Count == 1 ? matches[0] : overlayKey;
+
             if (overlayValue is JsonObject overlayObject &&
                 target[key] is JsonObject targetObject)
             {

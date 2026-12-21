@@ -87,7 +87,7 @@ return await new Workflow("MyApp")
     .Target("transform", t => t.Step("Switch appsettings to $(environment)", new TransformConfigTask(), s => s
         .Input("source", "src/MyApp/appsettings.json")
         .Input("overlay", "src/MyApp/appsettings.$(environment).json")
-        .Input("output", "src/MyApp/appsettings.json")))
+        .Input("output", "dist/appsettings.json")))
     .Target("build", t => t.Step("Build", new DotNetBuildTask(), s => s.Input("project", "src/MyApp/MyApp.csproj")))
     .Target("test", t => t
         .DependsOn("build")
@@ -384,7 +384,9 @@ Promote it to `Loom.Tasks` only once it's actually reused across projects.
 ### Two ways to transform config: `transform-config` vs. `render-template`
 
 - **`transform-config`** does a structural JSON overlay-merge (`source` + `overlay` ->
-  `output`, nested objects merge, everything else is replaced by the overlay). Best when
+  `output`, nested objects merge, everything else - arrays included - is replaced by the
+  overlay). Keys match ignoring case. `output` is required: writing over `source` would
+  leave one environment's values behind when you switch to another. Best when
   the file is JSON and the per-environment change is "only override these few keys" —
   `appsettings.json` / `local.settings.json`.
 - **`render-template`** renders a [Scriban](https://github.com/scriban/scriban) template
@@ -502,7 +504,7 @@ available through the `loom` CLI and a JSON file:
       "inputs": {
         "source": "src/MyApp/appsettings.json",
         "overlay": "src/MyApp/appsettings.$(environment).json",
-        "output": "src/MyApp/appsettings.json"
+        "output": "dist/appsettings.json"
       }
     },
     { "task": "dotnet-build", "inputs": { "project": "src/MyApp/MyApp.csproj" }, "retries": 2, "retryDelaySeconds": 5, "timeoutSeconds": 300 },
@@ -618,7 +620,7 @@ Loom needs no special pipeline task — call it like any other CLI step:
 steps:
   - task: UseDotNet@2
     inputs:
-      version: '11.x'   # match the SDK in your global.json
+      version: '10.x'   # match the SDK in your global.json
   - script: dotnet run workflow.loom.cs -- --environment $(environment)
     displayName: 'Run Loom workflow'
 ```

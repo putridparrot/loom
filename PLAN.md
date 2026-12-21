@@ -4,9 +4,9 @@ Written 2026-11-23, after the correctness fixes from the first review.
 
 ## Before starting
 
-- [ ] Review and commit the correctness fixes (uncommitted on `main`). Include `local-packages/.gitkeep`: without it, restore fails on a fresh clone with an empty NuGet cache.
-- [ ] Decide on `global.json`: it pins SDK 11.0.100 while projects target `net10.0`. The README pipeline example now says 11.x to match.
-- [ ] Baseline: `dotnet test Loom.slnx` (211 tests) and `dotnet run workflow.loom.cs` should both pass.
+- [x] Commit the correctness fixes (on branch `correctness-fixes`). Include `local-packages/.gitkeep`: without it, restore fails on a fresh clone with an empty NuGet cache.
+- [x] `global.json` pins SDK 10.0.100 with `rollForward: major`, so a machine with only SDK 11 still builds. The README pipeline example says 10.x to match.
+- [x] Baseline: `dotnet test Loom.slnx` (221 tests) and `dotnet run workflow.loom.cs` should both pass.
 
 ## 1. Quick fixes
 
@@ -14,16 +14,16 @@ Small and independent.
 
 - [x] Cancelling a JSON run exits 130 without a stack trace (currently 2), and a second Ctrl+C terminates. `src/Loom.Cli/Program.cs`
 - [x] Optional delay/backoff between retries, in both runners (moves to one place after phase 3).
-- [ ] `transform-config`: stop overwriting the source by default, since switching environments twice leaves stale values. **Decision:** require `output`, or keep the default and warn?
-- [ ] `transform-config`: the doc comment claims ASP.NET Core layering, but the merge is case-sensitive and replaces arrays. **Decision:** match ASP.NET Core, or correct the comment?
+- [x] `transform-config`: stop overwriting the source by default, since switching environments twice leaves stale values. **Decided:** `output` is required.
+- [x] `transform-config`: the doc comment claims ASP.NET Core layering, but the merge is case-sensitive and replaces arrays. **Decided:** keys match ignoring case; arrays are still replaced and the comment says so.
 
 ## 2. Typed task options
 
 Mistyped input names currently compile and are silently ignored. Done before adding tasks, so new ones start on the right API.
 
-- [ ] **Decision:** API shape. Suggested: each task has an options class, e.g. `new DotNetBuildTask { Project = "..." }`, with string inputs retained for JSON and bound to the same options.
-- [ ] **Decision:** how `$(name)` works with typed values, which must expand at run time rather than when the workflow is built.
-- [ ] Unknown inputs are an error, in C# and JSON.
+- [x] **Decided:** options are properties on the task, e.g. `new DotNetBuildTask { Project = "..." }`; string inputs remain for JSON. `TaskOptions` resolves both, and setting one option both ways is an error. Prototyped on `dotnet-build`.
+- [x] **Decided:** text options are `InputString`, expanded when the step runs. Flags are `bool?`; a variable-driven flag uses a string input.
+- [ ] Unknown inputs are an error, in C# and JSON (done for `dotnet-build`, when its step runs).
 - [ ] Real lists for values now comma-separated (docker tags and build args, test projects), and a real argument list for `exec`.
 - [ ] Migrate built-in tasks, samples and README; add a migration note.
 

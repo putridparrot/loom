@@ -48,9 +48,7 @@ return await new Workflow("Loom self-build")
             .Input("command", "dotnet")
             .Input("arguments", "--version")
             .Input("captureStdoutAs", "dotnet_sdk_version"))
-        .Step("Build Loom.slnx (SDK $(dotnet_sdk_version))", new DotNetBuildTask(), s => s
-            .Input("project", "Loom.slnx")
-            .Input("configuration", "Release")))
+        .Step("Build Loom.slnx (SDK $(dotnet_sdk_version))", new DotNetBuildTask { Project = "Loom.slnx", Configuration = "Release" }))
     .Target("test", t => t
         .DependsOn("build")
         // ForEach generates one real step per project - each shows up on its own in
