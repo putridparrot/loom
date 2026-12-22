@@ -208,6 +208,22 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
 9. [x] Link the extension from the README (intro and the JSON schema section) and the website
    ("Get started" and the footer).
 
+## 13. Easier to discover and start with
+
+Written 2026-12-22, once the packages and the extension were published.
+
+- [ ] Release `v0.2.1`: the package icon and the `git-info` release-tag fix.
+- [ ] Task descriptions: each task describes itself and its inputs, from the code. `loom tasks`
+  shows them, `loom tasks <name>` shows one task's usage, and the JSON schema carries them as
+  `description`, so editors (the extension included) show them in hover and completion. Plugin
+  tasks can do the same. Builds on `[TaskInput]` (phase 12). Decide where the text lives
+  (attributes, or the XML doc comments the tasks already have) before starting.
+- [ ] A `dotnet new` template: `dotnet new loom` creates a working `workflow.loom.cs` that uses the
+  published packages (`#:package`), with a target or two and a parameter.
+- [ ] Validate the plan in `--dry-run`: report unknown tasks, missing required inputs and undefined
+  variables, not only the step names. Values set at runtime need to be declared, or reported as
+  "unknown until run".
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.

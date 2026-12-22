@@ -1443,8 +1443,8 @@ Reference only what a workflow uses; one that only runs git tasks needs `LoomRun
 looks like:
 
 ```csharp
-#:package LoomRunner.Core@0.2.0
-#:package LoomRunner.Tasks@0.2.0
+#:package LoomRunner.Core@0.2.1
+#:package LoomRunner.Tasks@0.2.1
 
 using Loom.Core;
 using Loom.Tasks;
