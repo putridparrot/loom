@@ -266,6 +266,8 @@ Written 2026-12-22, after the 0.3.0 release. Three small, independent changes; t
   with the description after a `<br/>` (the one tag every renderer keeps). `--target` uses the same
   resolution as a run, so `--skip` and `--no-deps` apply. It can't be combined with `--list` or
   `--dry-run`.
+- [x] Release `v0.4.0` (the three items above, and the debug log of each command) and the
+  extension as `vscode-v0.1.4`, whose bundled schema has `exec`'s new inputs.
 
 ## Suggested first session
 

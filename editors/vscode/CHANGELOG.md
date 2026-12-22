@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Completion for `exec`'s new `captureStderrAs` and `logOutput` inputs, from Loom 0.4.0's schema.
+
 ## 0.1.3
 
 - Hover and completion for `*.loom.json` describe each task and its inputs, from Loom 0.3.0's schema.
