@@ -438,10 +438,37 @@ Wave 2 (these targets run concurrently):
 
 Wave 3:
   [all] (no steps)
+
+No problems found.
 ```
 
 Finally steps (below) appear as `[target] (finally) ...` lines, and the workflow's own under
 a closing `Finally (always runs):` heading.
+
+It then checks the steps it would run, in order, for what would make a real run fail:
+
+- a required input that isn't given, an input the task doesn't have, or an option set both as a
+  property and as an input (for tasks that describe their inputs, as the built-in ones do);
+- a `$(name)` in a display name, an input or a task's option that nothing defines: no variable,
+  parameter or `--set`, and no earlier step that sets it (`exec`'s `captureStdoutAs` and
+  `captureExitCodeAs`, `git-info`'s `git_*` variables).
+
+Any of those makes the dry run exit with 1, so `--dry-run` works as a check in CI:
+
+```text
+Problems (a real run would fail):
+  [build] Build: missing required input 'project'.
+  [deploy] Push: $(image_tag) isn't defined: no variable, parameter or earlier step sets it. Set it with --set image_tag=<value>, or write $$(image_tag) for the text itself.
+
+Found 2 problems.
+```
+
+An inline C# step may set any variable, so a `$(name)` that only it could have set is listed
+under `Unknown until run:` rather than as a problem. A task that sets variables says which ones
+by implementing `ISetsVariables` (see [Plugins](#plugins-adding-a-task-without-looms-source));
+any other task is taken to set none. Conditions aren't evaluated for steps, so a step that
+wouldn't run is checked anyway, and a target skipped because its condition isn't met or it's
+up to date isn't checked.
 
 ### Finally steps: cleanup that always runs
 
@@ -1365,8 +1392,27 @@ Inputs:
   loud  true/false  Shout it. Defaults to false.
 ```
 
-`[TaskDescription]` and `Description` arrived after 0.2.1; with an older `LoomRunner.Core`, leave
-them out.
+A task that sets workflow variables for later steps says which, so `--dry-run` doesn't report
+a later `$(name)` as undefined. Implement `ISetsVariables`; its `inputs` are the step's string
+inputs as written, for a variable name given as an input:
+
+```csharp
+public sealed class StampTask : ITask, ISetsVariables
+{
+    public string Name => "stamp";
+
+    public IEnumerable<string> VariablesSet(IReadOnlyDictionary<string, string> inputs) => ["build_stamp"];
+
+    public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
+    {
+        context.Workflow.Variables["build_stamp"] = DateTime.UtcNow.ToString("yyyyMMddHHmm");
+        return Task.CompletedTask;
+    }
+}
+```
+
+`[TaskDescription]`, `Description` and `ISetsVariables` arrived after 0.2.1; with an older
+`LoomRunner.Core`, leave them out.
 
 **Give each plugin its own subfolder** (`loom-plugins/PluginA/`, `loom-plugins/PluginB/` -
 exactly what `dotnet publish -o loom-plugins/PluginA` produces), rather than dropping every

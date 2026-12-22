@@ -64,9 +64,13 @@ public static class TaskInputs
     /// in the README), in declaration order. Empty for a task that has none, such as one that only
     /// reads string inputs: what it accepts can't be known without running it.
     /// </summary>
-    public static IReadOnlyList<TaskInputDescriptor> Describe(ITask task)
+    public static IReadOnlyList<TaskInputDescriptor> Describe(ITask task) =>
+        DescribeWithProperties(task).Select(input => input.Descriptor).ToList();
+
+    /// <summary>Like <see cref="Describe"/>, with the property each input comes from.</summary>
+    internal static IReadOnlyList<(TaskInputDescriptor Descriptor, PropertyInfo Property)> DescribeWithProperties(ITask task)
     {
-        var inputs = new List<TaskInputDescriptor>();
+        var inputs = new List<(TaskInputDescriptor, PropertyInfo)>();
 
         foreach (var property in task.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
@@ -77,7 +81,7 @@ public static class TaskInputs
 
             var attribute = property.GetCustomAttribute<TaskInputAttribute>();
             var name = attribute?.Name ?? char.ToLowerInvariant(property.Name[0]) + property.Name[1..];
-            inputs.Add(new TaskInputDescriptor(name, kind, attribute?.Required ?? false, attribute?.Description));
+            inputs.Add((new TaskInputDescriptor(name, kind, attribute?.Required ?? false, attribute?.Description), property));
         }
 
         return inputs;

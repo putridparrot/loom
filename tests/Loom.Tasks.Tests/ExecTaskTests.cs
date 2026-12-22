@@ -7,6 +7,14 @@ namespace Loom.Tasks.Tests;
 public class ExecTaskTests
 {
     [Fact]
+    public void VariablesSet_AreTheCaptureVariables_FromPropertiesOrInputs()
+    {
+        Assert.Empty(new ExecTask().VariablesSet(new Dictionary<string, string>()));
+        Assert.Equal(["out", "code"], new ExecTask { CaptureStdoutAs = "out", CaptureExitCodeAs = "code" }.VariablesSet(new Dictionary<string, string>()));
+        Assert.Equal(["out", "code"], new ExecTask().VariablesSet(new Dictionary<string, string> { ["captureStdoutAs"] = "out", ["captureExitCodeAs"] = "code" }));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_RunsTheGivenCommandSuccessfully()
     {
         var task = new ExecTask();

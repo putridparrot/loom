@@ -16,8 +16,10 @@ namespace Loom.Tasks.Git;
 /// <para>A variable given with <c>--set</c> isn't overwritten, so <c>--set git_version=1.2.3-dev</c> still wins.</para>
 /// </remarks>
 [TaskDescription("Sets variables describing the current commit, for versions, image tags and labels: git_commit, git_short_commit, git_branch, git_tag, git_version and git_dirty.")]
-public sealed class GitInfoTask : ITask
+public sealed class GitInfoTask : ITask, ISetsVariables
 {
+    private static readonly string[] VariableNames = ["commit", "short_commit", "branch", "tag", "version", "dirty"];
+
     public string Name => "git-info";
 
     /// <summary>The repository, relative to the workflow's working directory. Defaults to <c>.</c>.</summary>
@@ -83,6 +85,13 @@ public sealed class GitInfoTask : ITask
             branch.Length > 0 ? $" on {branch}" : " (detached)",
             tag.Length > 0 ? $", tag {tag}" + (version.Length > 0 ? $" (version {version})" : "") : ", no tag",
             dirty == "true" ? ", with uncommitted changes" : "");
+    }
+
+    /// <summary>The six variables, each starting with <c>variablePrefix</c>.</summary>
+    public IEnumerable<string> VariablesSet(IReadOnlyDictionary<string, string> inputs)
+    {
+        var prefix = VariablePrefix.IsSet ? VariablePrefix.Template! : inputs.GetValueOrDefault("variablePrefix") is { } input && !string.IsNullOrWhiteSpace(input) ? input : "git_";
+        return VariableNames.Select(name => prefix + name);
     }
 
     private static void Set(StepContext context, string name, string value)

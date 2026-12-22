@@ -231,9 +231,16 @@ Written 2026-12-22, once the packages and the extension were published.
   `Directory.Build.props` (a test keeps them in step). Another test builds the generated
   workflow against this repo's source, so an API change can't break it unnoticed. Usable once
   the next version is released.
-- [ ] Validate the plan in `--dry-run`: report unknown tasks, missing required inputs and undefined
+- [x] Validate the plan in `--dry-run`: report unknown tasks, missing required inputs and undefined
   variables, not only the step names. Values set at runtime need to be declared, or reported as
   "unknown until run".
+  **Decided:** unknown tasks already fail when a project loads, and a C# workflow can't name one.
+  The check walks the planned steps in run order (only what the plan runs: `--step`, and targets
+  skipped by a condition or as up to date, are honoured) and reports missing required inputs,
+  unknown inputs and an option set both ways, by the rules `TaskOptions` applies, plus `$(name)`
+  references in display names, inputs and text options that nothing defines. Tasks declare what
+  they set with `ISetsVariables` (`exec`, `git-info`); any other task sets nothing, and an inline
+  step makes later unknowns "unknown until run", not errors. A problem makes the dry run exit 1.
 
 ## Suggested first session
 
