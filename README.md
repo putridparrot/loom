@@ -1491,9 +1491,10 @@ CI publishes with nuget.org **trusted publishing**, so no API key is stored in G
    environment `nuget.org`. Set its scope to allow publishing new packages as well as new
    versions (the first release creates the packages), and its glob pattern to `LoomRunner.*`,
    so the policy covers only Loom's packages and not everything the account owns.
-2. In GitHub: a `nuget.org` environment (Settings → Environments; add yourself as a required
-   reviewer to approve each release), and a `NUGET_USER` secret holding your nuget.org profile
-   name, not your email address.
+2. In GitHub: a `nuget.org` environment (Settings → Environments) that only `v*` tags may
+   deploy to, and a `NUGET_USER` secret on it holding your nuget.org profile name, not your
+   email address. Adding a required reviewer, so each release waits for approval, needs a public
+   repository or a paid GitHub plan.
 
 A new policy may start as temporarily active for 7 days and lapse if nothing is published in
 that time (nuget.org lets you restart the window). The first successful publish makes it

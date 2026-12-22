@@ -47,7 +47,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    # Only for a v* tag. The "nuget.org" environment is where to add required reviewers.
+    # Only for a v* tag; the "nuget.org" environment also accepts only v* tags.
     # Uses nuget.org trusted publishing: no stored API key. GitHub's OIDC token is exchanged for a
     # key that lasts an hour, which needs a trusted publishing policy on nuget.org for this repo,
     # workflow file (ci.yml) and environment (nuget.org), and a NUGET_USER secret holding the
