@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - The NuGet packages have an icon (`assets/icon.png`, drawn by `assets/make-icon.ps1`).
 - `git-info`: a release tag needs a digit after its prefix, so with the default `v` prefix a tag
