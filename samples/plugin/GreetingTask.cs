@@ -8,13 +8,17 @@ namespace LoomSamplePlugin;
 /// a workflow variable. Everything it needs (<see cref="ITask"/>, <see cref="TaskOptions"/>)
 /// comes from the <c>LoomRunner.Core</c> package - nothing here references Loom's own source.
 /// </summary>
-public sealed class GreetingTask : ITask
+[TaskDescription("Logs a greeting and stores it in the greeting variable.")]
+public sealed class GreetingTask : ITask, ISetsVariables
 {
     public string Name => "greet";
 
     /// <summary>Who to greet; the input is named <c>name</c>. Defaults to "world".</summary>
-    [TaskInput(Name = "name")]
+    [TaskInput(Name = "name", Description = "Who to greet. Defaults to world.")]
     public InputString Person { get; init; }
+
+    /// <summary>Tells <c>--dry-run</c> that a later step can use <c>$(greeting)</c>.</summary>
+    public IEnumerable<string> VariablesSet(IReadOnlyDictionary<string, string> inputs) => ["greeting"];
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
