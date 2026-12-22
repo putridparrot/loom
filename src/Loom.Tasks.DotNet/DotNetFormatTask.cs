@@ -37,10 +37,9 @@ public sealed class DotNetFormatTask : ITask
         var verify = options.GetBool("verifyNoChanges", VerifyNoChanges);
 
         var exitCode = await ProcessRunner.RunAsync(
+            context,
             "dotnet",
             arguments,
-            context.Workflow.WorkingDirectory,
-            context.Workflow.Logger,
             new ProcessRunOptions { EnvironmentVariables = DotNetCli.WithDefaults(options.GetEnvironment("environmentVariables", EnvironmentVariables)) },
             cancellationToken).ConfigureAwait(false);
 

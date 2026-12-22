@@ -41,7 +41,11 @@ public sealed record ProcessRunOptions
     public IReadOnlyCollection<int>? SuccessExitCodes { get; init; }
 }
 
-/// <summary>Runs an external process, streaming its output through the workflow logger, for tasks that shell out (dotnet build/test, git, etc.).</summary>
+/// <summary>
+/// Runs an external process, streaming its output through the workflow logger, for tasks that shell
+/// out (dotnet build/test, git, etc.). The overloads that take a <see cref="StepContext"/> go through
+/// <see cref="WorkflowContext.Processes"/>, so a test can replace them; the others always start a real process.
+/// </summary>
 public static class ProcessRunner
 {
     /// <summary>
@@ -60,13 +64,7 @@ public static class ProcessRunner
         string? workingDirectory = null)
     {
         options ??= new ProcessRunOptions();
-        var exitCode = await RunAsync(
-            fileName,
-            arguments,
-            workingDirectory ?? context.Workflow.WorkingDirectory,
-            context.Workflow.Logger,
-            options,
-            cancellationToken).ConfigureAwait(false);
+        var exitCode = await RunAsync(context, fileName, arguments, options, cancellationToken, workingDirectory).ConfigureAwait(false);
 
         var success = options.SuccessExitCodes is { Count: > 0 } codes ? codes.Contains(exitCode) : exitCode == 0;
         if (!success)
@@ -76,6 +74,23 @@ public static class ProcessRunner
 
         return exitCode;
     }
+
+    /// <summary>
+    /// Runs a command for a step in the workflow's working directory (unless given another one)
+    /// through <see cref="WorkflowContext.Processes"/>, and returns its exit code without checking
+    /// it, for a task that decides itself what an exit code means.
+    /// </summary>
+    public static Task<int> RunAsync(
+        StepContext context,
+        string fileName,
+        IEnumerable<string> arguments,
+        ProcessRunOptions? options,
+        CancellationToken cancellationToken,
+        string? workingDirectory = null) =>
+        context.Workflow.Processes.RunAsync(
+            new ProcessRequest(fileName, arguments.ToList(), workingDirectory ?? context.Workflow.WorkingDirectory, options ?? new ProcessRunOptions()),
+            context.Workflow.Logger,
+            cancellationToken);
 
     /// <param name="capturedOutput">When given, every stdout line is also appended to it (in addition to being logged) - e.g. so a caller can turn command output into a workflow variable.</param>
     public static Task<int> RunAsync(

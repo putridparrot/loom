@@ -1,4 +1,5 @@
 using Loom.Core;
+using Loom.Tests.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Loom.Tasks.DotNet.Tests;
@@ -6,23 +7,41 @@ namespace Loom.Tasks.DotNet.Tests;
 public class DotNetTestTaskTests
 {
     [Fact]
-    public async Task ExecuteAsync_ThrowsWhenProjectDoesNotExist()
+    public async Task ExecuteAsync_ThrowsWhenDotnetTestFails()
     {
-        var context = NewStepContext(new() { ["project"] = "does-not-exist.csproj" });
+        var processes = new FakeProcessRunner().RespondToAll(exitCode: 1);
+        var context = NewStepContext(new() { ["project"] = "App.Tests.csproj" }, processes: processes);
 
         await Assert.ThrowsAsync<LoomTaskException>(() => new DotNetTestTask().ExecuteAsync(context, CancellationToken.None));
+        Assert.Equal("test", processes.Single.Arguments[0]);
     }
 
     [Fact]
-    public async Task ExecuteAsync_CollatesFailuresAcrossAListOfProjects()
+    public async Task ExecuteAsync_RunsEveryProjectAndCollatesTheFailures()
     {
-        var task = new DotNetTestTask { Projects = ["does-not-exist-a.csproj", "does-not-exist-b.csproj"] };
+        var processes = new FakeProcessRunner()
+            .RespondWhenArgument("a.csproj", exitCode: 1)
+            .RespondWhenArgument("c.csproj", exitCode: 3);
+        var task = new DotNetTestTask { Projects = ["a.csproj", "b.csproj", "c.csproj"] };
 
-        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(NewStepContext(), CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => task.ExecuteAsync(NewStepContext(processes: processes), CancellationToken.None));
 
-        Assert.Contains("does-not-exist-a.csproj", ex.Message);
-        Assert.Contains("does-not-exist-b.csproj", ex.Message);
-        Assert.Contains("2 project(s)", ex.Message);
+        Assert.Equal(["a.csproj", "b.csproj", "c.csproj"], processes.Requests.Select(request => request.Arguments[1]));
+        Assert.Contains("'a.csproj' exited with code 1", ex.Message);
+        Assert.Contains("'c.csproj' exited with code 3", ex.Message);
+        Assert.DoesNotContain("b.csproj", ex.Message);
+        Assert.Contains("failed for 2 project(s)", ex.Message);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SucceedsWhenEveryProjectPasses()
+    {
+        var processes = new FakeProcessRunner();
+        var task = new DotNetTestTask { Projects = ["a.csproj", "b.csproj"] };
+
+        await task.ExecuteAsync(NewStepContext(processes: processes), CancellationToken.None);
+
+        Assert.Equal(2, processes.Requests.Count);
     }
 
     [Fact]
@@ -62,9 +81,9 @@ public class DotNetTestTaskTests
         Assert.Contains("projects", Assert.Throws<LoomTaskException>(() =>
             new DotNetTestTask().BuildCommands(NewStepContext(new() { ["projects"] = "a.csproj" }))).Message);
 
-    private static StepContext NewStepContext(Dictionary<string, string>? inputs = null, Dictionary<string, IReadOnlyList<string>>? lists = null) => new()
+    private static StepContext NewStepContext(Dictionary<string, string>? inputs = null, Dictionary<string, IReadOnlyList<string>>? lists = null, FakeProcessRunner? processes = null) => new()
     {
-        Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance },
+        Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance, Processes = processes ?? new FakeProcessRunner() },
         DisplayName = "dotnet-test",
         Inputs = inputs ?? [],
         ListInputs = lists ?? [],

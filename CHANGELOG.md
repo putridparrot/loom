@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Tasks start programs through `IProcessRunner`, held by `WorkflowContext.Processes`, so a test
+  can swap in a fake that records each command and returns scripted exit codes and output.
+  Real processes remain the default (`SystemProcessRunner`), so existing tasks and plugins work
+  unchanged. `ProcessRunner.RunCheckedAsync` goes through it, as does the new
+  `ProcessRunner.RunAsync(context, ...)` overload, which returns the exit code unchecked.
+  `Workflow.WithProcessRunner` sets the fake for a whole C# workflow.
+- Loom's own tests of `dotnet test`, `dotnet build`, `dotnet format` and the Docker tasks now use
+  a fake, so the Docker tasks' run paths are tested without Docker installed.
+
 ## 0.4.0
 
 - `exec`: `captureStderrAs` stores the trimmed standard error in a variable (kept out of the log

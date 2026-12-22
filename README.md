@@ -1509,6 +1509,44 @@ public sealed class StampTask : ITask, ISetsVariables
 `[TaskDescription]`, `Description` and `ISetsVariables` arrived in 0.3.0; with an older
 `LoomRunner.Core`, leave them out.
 
+**Testing a task that runs a program.** Start the program with `ProcessRunner.RunCheckedAsync`,
+or `ProcessRunner.RunAsync(context, ...)` when your task decides itself what an exit code means.
+Both pass through `context.Workflow.Processes`, an `IProcessRunner` that starts real processes
+unless a test swaps in a fake. A test can then check the command the task builds, and how the
+task reacts to an exit code, without the program being installed:
+
+```csharp
+sealed class FakeProcesses : IProcessRunner
+{
+    public List<ProcessRequest> Requests { get; } = [];
+
+    public int ExitCode { get; init; }
+
+    public Task<int> RunAsync(ProcessRequest request, ILogger logger, CancellationToken cancellationToken)
+    {
+        Requests.Add(request);
+        return Task.FromResult(ExitCode);
+    }
+}
+
+var processes = new FakeProcesses { ExitCode = 1 };
+var context = new StepContext
+{
+    Workflow = new WorkflowContext { WorkingDirectory = ".", Logger = NullLogger.Instance, Processes = processes },
+    DisplayName = "deploy",
+    Inputs = new Dictionary<string, string> { ["site"] = "staging" },
+};
+
+await Assert.ThrowsAsync<LoomTaskException>(() => new DeployTask().ExecuteAsync(context, CancellationToken.None));
+Assert.Equal(["deploy", "--site", "staging"], processes.Requests.Single().Arguments);
+```
+
+A `ProcessRequest` carries the program, its arguments, the working directory and the
+`ProcessRunOptions` (captured output, standard input, environment variables and so on). To check
+a whole C# workflow the same way, set the fake on it with `.WithProcessRunner(processes)`. The
+static `ProcessRunner.RunAsync` overloads that take no context always start a real process.
+`IProcessRunner` arrived in 0.5.0.
+
 **Give each plugin its own subfolder** (`loom-plugins/PluginA/`, `loom-plugins/PluginB/` -
 exactly what `dotnet publish -o loom-plugins/PluginA` produces), rather than dropping every
 plugin's full publish output flat into `loom-plugins/` itself. A plugin's dependencies

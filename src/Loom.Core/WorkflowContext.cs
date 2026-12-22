@@ -30,6 +30,14 @@ public sealed class WorkflowContext
     public ConcurrentDictionary<string, string> Variables { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Starts the processes tasks run (<see cref="ProcessRunner.RunCheckedAsync"/> and the
+    /// <see cref="ProcessRunner"/> overloads that take a <see cref="StepContext"/> go through it).
+    /// Real processes unless a test sets a fake here, or on the workflow with
+    /// <see cref="Workflow.WithProcessRunner"/>.
+    /// </summary>
+    public IProcessRunner Processes { get; init; } = SystemProcessRunner.Instance;
+
     internal SecretRedactor Redactor { get; init; } = new([]);
 
     /// <summary>
@@ -47,5 +55,6 @@ public sealed class WorkflowContext
         VariableOverrides = VariableOverrides,
         Variables = Variables,
         Redactor = Redactor,
+        Processes = Processes,
     };
 }
