@@ -13,6 +13,8 @@ right there in the same file. A declarative `*.loom.json` format is also support
 teams that prefer a plain-data pipeline description; both share the same `ITask`
 abstraction and built-in tasks underneath.
 
+Website: [loomrunner.com](https://loomrunner.com)
+
 Built-in tasks cover the workflow this was built for: switching `appsettings`/
 `local.settings.json` between environments (a JSON overlay-merge), rendering arbitrary
 text config from a template (Scriban) when the change is more than a few key overrides,
@@ -1262,7 +1264,7 @@ which covers every built-in task's inputs (the
 extension does this for every `*.loom.json` without it):
 
 ```json
-{ "$schema": "https://putridparrot.github.io/loom/schema/loom.schema.json", "steps": [] }
+{ "$schema": "https://loomrunner.com/schema/loom.schema.json", "steps": [] }
 ```
 
 `loom schema --output loom.schema.json` writes the same schema for the version of Loom you

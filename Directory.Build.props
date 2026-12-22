@@ -12,7 +12,7 @@
     <Version>0.5.0</Version>
     <Authors>Loom contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/putridparrot/loom</PackageProjectUrl>
+    <PackageProjectUrl>https://loomrunner.com</PackageProjectUrl>
     <RepositoryUrl>https://github.com/putridparrot/loom</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>build;task-runner;pipeline;workflow;ci;devops</PackageTags>

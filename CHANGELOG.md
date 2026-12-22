@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The website, and the JSON schema with it, moved to https://loomrunner.com: point `$schema` at
+  `https://loomrunner.com/schema/loom.schema.json`. The old `putridparrot.github.io/loom` address
+  redirects there. The packages' project URL is the website now.
+
 ## 0.5.0
 
 - Tasks start programs through `IProcessRunner`, held by `WorkflowContext.Processes`, so a test

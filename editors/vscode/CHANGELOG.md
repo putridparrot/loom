@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The extension's homepage is now https://loomrunner.com.
+
 ## 0.1.5
 
 - Completion and hover for `docker-build`'s new `secrets` input, from Loom 0.5.0's schema.
