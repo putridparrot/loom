@@ -118,6 +118,10 @@ public static partial class VariableExpander
         }
     }
 
+    /// <summary>The names of the variables <paramref name="input"/> refers to, leaving out escaped <c>$$(name)</c> text.</summary>
+    internal static IEnumerable<string> References(string input) =>
+        TokenPattern().Matches(input).Where(match => match.Groups[1].Length == 0).Select(match => match.Groups[2].Value);
+
     // Group 1 is the escaping second "$", if any; group 2 is the name.
     [GeneratedRegex(@"\$(\$?)\(([^)]+)\)")]
     private static partial Regex TokenPattern();

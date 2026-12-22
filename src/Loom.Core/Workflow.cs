@@ -350,8 +350,7 @@ public sealed partial class Workflow(string name)
 
         if (options.DryRun)
         {
-            PrintDryRun(options, waves, variables, redactor);
-            return 0;
+            return PrintDryRun(options, waves, variables, redactor) ? 0 : 1;
         }
 
         logger = new RedactingLogger(logger ?? new ConsoleLineLogger(options.Verbose ? LogLevel.Debug : LogLevel.Information), redactor);
@@ -1085,8 +1084,10 @@ public sealed partial class Workflow(string name)
         }
     }
 
-    private void PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor)
+    /// <summary>Prints the plan, then what it found wrong with it; false when it found a problem a real run would fail on.</summary>
+    private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor)
     {
+        var planned = new List<(string Location, StepDefinition Step)>();
         var requested = RequestedTargets(options);
         Console.WriteLine($"Dry run for target{(requested.Count > 1 ? "s" : "")} {string.Join(", ", requested.Select(name => $"'{name}'"))} - nothing will be executed:");
         if (options.Skip.Count > 0)
@@ -1147,11 +1148,13 @@ public sealed partial class Workflow(string name)
                 foreach (var step in steps)
                 {
                     Console.WriteLine($"  [{targetName}]{parallelNote} {DescribeStep(step)}");
+                    planned.Add(($"[{targetName}]", step));
                 }
 
                 foreach (var step in target.FinallySteps)
                 {
                     Console.WriteLine($"  [{targetName}] (finally) {DescribeStep(step)}");
+                    planned.Add(($"[{targetName}] (finally)", step));
                 }
             }
 
@@ -1164,6 +1167,40 @@ public sealed partial class Workflow(string name)
             foreach (var step in _finallySteps)
             {
                 Console.WriteLine($"  {DescribeStep(step)}");
+                planned.Add(("(finally)", step));
+            }
+
+            Console.WriteLine();
+        }
+
+        var findings = PlanCheck.Check(planned, variables);
+        var problems = findings.Where(finding => finding.IsError).ToList();
+        var unknowns = findings.Where(finding => !finding.IsError).ToList();
+        if (problems.Count > 0)
+        {
+            Console.WriteLine("Problems (a real run would fail):");
+            PrintFindings(problems);
+        }
+
+        if (unknowns.Count > 0)
+        {
+            Console.WriteLine("Unknown until run:");
+            PrintFindings(unknowns);
+        }
+
+        Console.WriteLine(problems.Count switch
+        {
+            0 => "No problems found.",
+            1 => "Found 1 problem.",
+            _ => $"Found {problems.Count} problems.",
+        });
+        return problems.Count == 0;
+
+        void PrintFindings(List<PlanFinding> list)
+        {
+            foreach (var finding in list)
+            {
+                Console.WriteLine($"  {redactor.Redact(finding.Location)}: {redactor.Redact(finding.Message)}");
             }
 
             Console.WriteLine();

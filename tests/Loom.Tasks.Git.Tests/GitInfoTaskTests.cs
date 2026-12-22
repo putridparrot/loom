@@ -7,6 +7,16 @@ public class GitInfoTaskTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("loom-git-info-tests-").FullName;
 
+    [Fact]
+    public void VariablesSet_AreTheSixVariables_WithThePrefix()
+    {
+        string[] names = ["commit", "short_commit", "branch", "tag", "version", "dirty"];
+
+        Assert.Equal(names.Select(name => "git_" + name), new GitInfoTask().VariablesSet(new Dictionary<string, string>()));
+        Assert.Equal(names.Select(name => "repo_" + name), new GitInfoTask { VariablePrefix = "repo_" }.VariablesSet(new Dictionary<string, string>()));
+        Assert.Equal(names.Select(name => "src_" + name), new GitInfoTask().VariablesSet(new Dictionary<string, string> { ["variablePrefix"] = "src_" }));
+    }
+
     public void Dispose()
     {
         try

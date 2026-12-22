@@ -11,7 +11,7 @@ namespace Loom.Tasks;
 /// and error handling; until then, <c>exec</c> covers it.
 /// </summary>
 [TaskDescription("Runs any external program: the escape hatch for tools without a task of their own, such as helm, kubectl, az or a deploy script.")]
-public sealed class ExecTask : ITask
+public sealed class ExecTask : ITask, ISetsVariables
 {
     public string Name => "exec";
 
@@ -100,6 +100,19 @@ public sealed class ExecTask : ITask
         if (captureExitCodeAs is not null)
         {
             context.Workflow.Variables[captureExitCodeAs] = exitCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>The variables named by <c>captureStdoutAs</c> and <c>captureExitCodeAs</c>.</summary>
+    public IEnumerable<string> VariablesSet(IReadOnlyDictionary<string, string> inputs)
+    {
+        foreach (var (property, name) in new[] { (CaptureStdoutAs, "captureStdoutAs"), (CaptureExitCodeAs, "captureExitCodeAs") })
+        {
+            var variable = property.IsSet ? property.Template : inputs.GetValueOrDefault(name);
+            if (!string.IsNullOrWhiteSpace(variable))
+            {
+                yield return variable;
+            }
         }
     }
 

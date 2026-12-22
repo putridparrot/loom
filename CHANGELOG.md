@@ -7,6 +7,10 @@
   what they do.
 - The JSON schema carries the descriptions, so editors show them on hover and in completion.
 - Plugin tasks can do the same with `[TaskDescription]` and `[TaskInput(Description = ...)]`.
+- `--dry-run` checks the steps it would run: missing required inputs, unknown inputs, and
+  `$(name)` references nothing defines. It lists what it finds and exits with 1 when a real run
+  would fail. A task that sets variables declares them with `ISetsVariables`, as `exec` and
+  `git-info` now do; what an inline step might set is listed as unknown until run.
 - A new package, `LoomRunner.Templates`: `dotnet new loom` writes a `workflow.loom.cs` with `build`,
   `test` and `pack` targets for the solution in the current directory (or `--solution`).
 
