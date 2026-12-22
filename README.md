@@ -1302,7 +1302,7 @@ loom tasks --plugins samples/plugin/loom-plugins
 ```
 
 `samples/plugin/` is a complete, real example: `LoomSamplePlugin.csproj` is an ordinary
-class library with a single `PackageReference` to `Loom.Core` (resolved from the "local"
+class library with a single `PackageReference` to `LoomRunner.Core` (resolved from the "local"
 feed the same way `samples/consumer/` resolves the whole package - see
 [Packaging](#packaging-and-using-loom-from-another-repo) below) and one task,
 `GreetingTask`. It builds straight into `samples/plugin/loom-plugins/LoomSamplePlugin/`
