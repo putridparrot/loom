@@ -11,9 +11,11 @@ public sealed class NuGetPushTask : ITask
     /// Package files, absolute or relative to the working directory; each may use wildcards
     /// (e.g. <c>artifacts/*.nupkg</c>), and one matching nothing is an error. Required. The input is named <c>package</c>.
     /// </summary>
+    [TaskInput(Name = "package", Required = true)]
     public IReadOnlyList<InputString>? Packages { get; init; }
 
     /// <summary>The feed URL or a source name from <c>nuget.config</c>. Required, so nothing goes to nuget.org by accident.</summary>
+    [TaskInput(Required = true)]
     public InputString Source { get; init; }
 
     /// <summary>Use a secret variable, e.g. <c>$(nuget_api_key)</c>, so it's redacted from logs.</summary>

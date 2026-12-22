@@ -17,12 +17,15 @@ public sealed class TransformConfigTask : ITask
     public string Name => "transform-config";
 
     /// <summary>The base JSON file. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Source { get; init; }
 
     /// <summary>The JSON file merged on top. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Overlay { get; init; }
 
     /// <summary>The file to write; not the source, so switching environment never builds on stale values. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Output { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

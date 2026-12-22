@@ -1069,6 +1069,18 @@ available through the `loom` CLI and a JSON file:
 A property Loom doesn't recognize, such as a misspelled `"retries"`, is an error (`"$schema"`
 is allowed at the top level, for editors). So is an input the task doesn't have.
 
+For completion and validation while you edit, point `"$schema"` at the published JSON schema,
+which covers every built-in task's inputs:
+
+```json
+{ "$schema": "https://putridparrot.github.io/loom/schema/loom.schema.json", "steps": [] }
+```
+
+`loom schema --output loom.schema.json` writes the same schema for the version of Loom you
+have, including tasks from your plugins (`--plugins <dir>`; `loom-plugins/` in the current
+directory is always scanned). The schema matches names exactly, so use camelCase there even
+though Loom itself ignores case.
+
 A project runs on the same engine as a C# workflow (`Workflow.FromProject` builds one from
 it), so everything in the C# sections above applies: retries, timeouts, secrets, variables
 produced by a step, Azure Pipelines annotations, `--dry-run`, and exit codes.
@@ -1158,6 +1170,9 @@ dotnet run --project src/Loom.Cli -- run myapp.loom.json --target docker --set b
 ```text
 loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
 loom tasks [--plugins <dir>]        List registered task names (built-in and plugin)
+loom schema [--output <file>] [--plugins <dir>]
+                                    Write a JSON schema for *.loom.json files, covering the
+                                    registered tasks' inputs (to standard output by default)
 loom --help                         Show usage
 loom --version                      Show Loom's version
 
@@ -1280,6 +1295,13 @@ error as two identically-named built-in tasks — a `TaskRegistry` will refuse t
 rather than silently pick one. An assembly that fails to load, or a type that fails to
 instantiate, is logged as a warning and skipped rather than failing the whole run - one
 broken plugin doesn't take every other task down with it.
+
+`loom schema --plugins <dir>` includes a plugin's tasks. A task's inputs are read from its
+option properties (`InputString`, `bool?`, `int?`, `IReadOnlyList<InputString>?`,
+`IReadOnlyList<int>?`), named like the property in camelCase. Mark a required input, or one
+named differently from its property, with `[TaskInput(Name = "tag", Required = true)]`. A task
+with no option properties, such as one that only reads `context.Inputs`, accepts any inputs in
+the schema.
 
 **Give each plugin its own subfolder** (`loom-plugins/PluginA/`, `loom-plugins/PluginB/` -
 exactly what `dotnet publish -o loom-plugins/PluginA` produces), rather than dropping every

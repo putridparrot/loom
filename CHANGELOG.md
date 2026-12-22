@@ -18,6 +18,10 @@ The first release on nuget.org, as `LoomRunner.Core`, `LoomRunner.Tasks`, `LoomR
 - Secrets redacted from every log line, including output of the programs that tasks run.
 - Incremental targets, skipped when their inputs, outputs and steps haven't changed.
 - `--dry-run`, `--list`, `--help`, an end-of-run summary and a JSON run report (`--report`).
+- `loom schema` writes a JSON schema for `*.loom.json`, generated from the registered tasks
+  (plugins included), for completion and validation in editors. The built-in tasks' schema is
+  published at `https://putridparrot.github.io/loom/schema/loom.schema.json`. Task authors mark
+  required or renamed inputs with `[TaskInput]`.
 - `--target` more than once, `--skip <target>` and `--no-deps`, to choose exactly what runs.
 - Azure Pipelines and GitHub Actions annotations and log groups, detected automatically.
 - `ExportToCi(...)` (JSON `exportToCi`) hands variables to later pipeline steps, through

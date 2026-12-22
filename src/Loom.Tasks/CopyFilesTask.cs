@@ -15,6 +15,7 @@ public sealed class CopyFilesTask : ITask
     public IReadOnlyList<InputString>? Files { get; init; }
 
     /// <summary>The destination directory, created if needed. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString To { get; init; }
 
     /// <summary>Put every file directly in <see cref="To"/> instead of keeping its folders. Two files with the same name are then an error. Defaults to false.</summary>

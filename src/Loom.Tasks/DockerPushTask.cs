@@ -8,6 +8,7 @@ public sealed class DockerPushTask : ITask
     public string Name => "docker-push";
 
     /// <summary>The images to push, each with its registry, e.g. <c>myregistry.azurecr.io/app:1.2</c>. Required. The input is named <c>tag</c>.</summary>
+    [TaskInput(Name = "tag", Required = true)]
     public IReadOnlyList<InputString>? Tags { get; init; }
 
     /// <summary><c>KEY=VALUE</c> items to set for <c>docker</c>, e.g. <c>DOCKER_CONFIG=...</c>.</summary>

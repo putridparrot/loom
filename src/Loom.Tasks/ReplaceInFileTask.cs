@@ -20,9 +20,11 @@ public sealed class ReplaceInFileTask : ITask
     public InputString From { get; init; }
 
     /// <summary>Glob patterns for the files to change; <c>!</c> excludes. Required.</summary>
+    [TaskInput(Required = true)]
     public IReadOnlyList<InputString>? Files { get; init; }
 
     /// <summary>The text to find, or a regular expression with <see cref="Regex"/>. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Find { get; init; }
 
     /// <summary>The replacement; empty removes what was found. With <see cref="Regex"/>, <c>$1</c> and <c>${name}</c> refer to groups.</summary>

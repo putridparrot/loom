@@ -14,9 +14,11 @@ public sealed class UnzipTask : ITask
     public string Name => "unzip";
 
     /// <summary>The archive. Its extension decides the format. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Archive { get; init; }
 
     /// <summary>The directory to extract into. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString To { get; init; }
 
     /// <summary>Replace files that already exist. Defaults to true; false makes an existing file an error.</summary>

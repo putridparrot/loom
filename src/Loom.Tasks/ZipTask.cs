@@ -10,12 +10,14 @@ public sealed class ZipTask : ITask
     public string Name => "zip";
 
     /// <summary>The directory to zip; entries are named relative to it. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString From { get; init; }
 
     /// <summary>Glob patterns; <c>!</c> excludes. Defaults to everything (<c>**/*</c>).</summary>
     public IReadOnlyList<InputString>? Files { get; init; }
 
     /// <summary>The zip file to write. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Output { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

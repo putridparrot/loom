@@ -12,6 +12,7 @@ public sealed class CleanDirectoryTask : ITask
     public string Name => "clean-directory";
 
     /// <summary>The directories to empty, relative to the working directory. Required. The input is named <c>directory</c>.</summary>
+    [TaskInput(Name = "directory", Required = true)]
     public IReadOnlyList<InputString>? Directories { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

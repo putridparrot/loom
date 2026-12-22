@@ -15,9 +15,11 @@ public sealed class DockerLoginTask : ITask
     public InputString Registry { get; init; }
 
     /// <summary>Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Username { get; init; }
 
     /// <summary>The password or access token. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Password { get; init; }
 
     /// <summary><c>KEY=VALUE</c> items to set for <c>docker</c>, e.g. <c>DOCKER_CONFIG=...</c>.</summary>

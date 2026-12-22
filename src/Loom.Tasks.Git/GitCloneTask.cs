@@ -8,6 +8,7 @@ public sealed class GitCloneTask : ITask
     public string Name => "git-clone";
 
     /// <summary>The URL or path to clone. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Repository { get; init; }
 
     /// <summary>Where to clone to. git names it after the repository when not set.</summary>

@@ -14,8 +14,45 @@ internal sealed class RunOptions
     public List<string> PluginDirectories { get; init; } = new();
 }
 
+internal sealed class SchemaOptions
+{
+    /// <summary>The file to write the schema to; null for standard output.</summary>
+    public string? OutputFile { get; init; }
+
+    /// <summary>Extra directories to scan for plugin task assemblies, in addition to "loom-plugins" in the current directory.</summary>
+    public List<string> PluginDirectories { get; init; } = new();
+}
+
 internal static class CommandLineParser
 {
+    public static SchemaOptions ParseSchema(string[] args)
+    {
+        string? outputFile = null;
+        var pluginDirectories = new List<string>();
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--output":
+                    outputFile = ReadValue(args, ref i);
+                    break;
+
+                case "--plugins":
+                    pluginDirectories.Add(ReadValue(args, ref i));
+                    break;
+
+                default:
+                    throw new LoomException($"Unknown option '{args[i]}' for 'loom schema'. Usage: loom schema [--output <file>] [--plugins <dir>].");
+            }
+        }
+
+        return new SchemaOptions { OutputFile = outputFile, PluginDirectories = pluginDirectories };
+    }
+
+    private static string ReadValue(string[] args, ref int i) =>
+        i + 1 < args.Length ? args[++i] : throw new LoomException($"Option '{args[i]}' requires a value.");
+
     public static RunOptions ParseRun(string[] args)
     {
         string? projectFile = null;
