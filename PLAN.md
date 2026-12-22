@@ -191,8 +191,15 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
 6. [x] Pre-releases: an odd minor version is packaged with `--pre-release` (the flag travels in
    the `.vsix`) and its GitHub release is marked as a pre-release. Even minor versions are
    releases.
-7. [ ] Optional: publish the same `.vsix` to Open VSX (`npx ovsx publish`, with an open-vsx.org token)
-   for VSCodium, Cursor and other editors that don't use the Microsoft Marketplace.
+7. [ ] Publish the same `.vsix` to Open VSX, for VSCodium, Cursor and other editors that don't
+   use the Microsoft Marketplace. CI is ready: the release job runs
+   `ovsx publish --packagePath loom.vsix --skip-duplicate`, with the `OVSX_PAT` environment
+   secret when it's set, else `--trusted-publishing`. Open VSX reads the pre-release flag from
+   the `.vsix`. **Decided:** trusted publishing, as for nuget.org and the Marketplace, but Open VSX
+   only allows it once the extension has a version there and the namespace has an owner, so the
+   first version needs a token. Waiting on: the open-vsx.org account, Publisher Agreement, token
+   and namespace; the first publish; then the namespace claim and the trusted publisher (README,
+   "Releasing the VS Code extension").
 8. [ ] Optional: verify the publisher's domain (a DNS TXT record, from the publisher's settings)
    for the verified badge.
 9. [x] Link the extension from the README (intro and the JSON schema section) and the website
