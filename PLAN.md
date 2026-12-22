@@ -244,6 +244,22 @@ Written 2026-12-22, once the packages and the extension were published.
 - [x] Release `v0.3.0` (task descriptions, `LoomRunner.Templates`, the dry-run check) and the
   extension as `vscode-v0.1.3`, so its bundled schema has the descriptions.
 
+## 14. Everyday polish
+
+Written 2026-12-22, after the 0.3.0 release. Three small, independent changes; the secrets work
+(optional secrets, safer ways to supply them) is still being thought through and isn't here.
+
+- [ ] More from `exec`: capture standard error into a variable (`captureStderrAs`), and keep the
+  command's output out of the log without capturing it (`logOutput: false`), for a tool that
+  prints something noisy or sensitive. A captured secret's output is already kept out of the log;
+  the new inputs follow the same rule. `exec` declares the new variable with `ISetsVariables`.
+- [ ] Log to a file: `--log-file <path>` writes the full debug-level log to a file while the console
+  stays at its usual level, with secrets masked in both. Decide whether the file is overwritten or
+  appended, and whether it also carries the CI log commands (probably not).
+- [ ] `--graph`: print the targets and their dependencies as a Mermaid flowchart, for pasting into
+  a README or a pull request. Mark the default target, and with `--target`, only what that target
+  pulls in. Works for C# workflows and `loom run` projects alike.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.
