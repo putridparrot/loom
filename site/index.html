@@ -543,10 +543,10 @@
       return;
     }
 
-    let shown = [];
+    // Plays once, then stays on the finished run.
+    const shown = [];
     const play = (index) => {
       if (index >= lines.length) {
-        setTimeout(() => { shown = []; play(0); }, 6000);
         return;
       }
       setTimeout(() => {
