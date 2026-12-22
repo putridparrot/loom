@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="128" height="128">
+  <!-- The Loom mark: three warp threads, two weft threads woven over and under them.
+       The NuGet package icon (assets/icon.png) is drawn from the same geometry by assets/make-icon.ps1. -->
+  <rect width="32" height="32" rx="8" fill="#0b0b0d"/>
+  <path d="M9 5v22M16 5v22M23 5v22" stroke="#5d5d68" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M5 12h22M5 20h22" stroke="#6ee7b7" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Where a warp thread crosses over a weft thread. -->
+  <path d="M16 9.5v5M9 17.5v5M23 17.5v5" stroke="#0b0b0d" stroke-width="4.5"/>
+  <path d="M16 9.5v5M9 17.5v5M23 17.5v5" stroke="#5d5d68" stroke-width="2.5"/>
+</svg>
