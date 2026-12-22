@@ -123,6 +123,9 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   out of date)
 - [ ] Optional: submit it to SchemaStore so other editors pick it up too
 
+- [ ] Release `v0.2.0` to nuget.org, so the extension can install `LoomRunner.Cli`, and request
+  the `LoomRunner.` ID prefix reservation (README, "Releasing")
+
 ### The extension
 
 - [ ] `editors/vscode/`: a TypeScript extension bundled with esbuild, with `@vscode/test-cli` tests
@@ -134,7 +137,11 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   `dotnet run workflow.loom.cs` for C# workflows, which needs only the SDK
 - [ ] `package.json` with everything the Marketplace listing needs: `publisher`, `name`,
   `displayName`, `description`, `version`, `engines.vscode`, `categories`, `keywords`,
-  `repository`, `license`, and a PNG `icon` of at least 128x128 (SVG isn't accepted)
+  `repository`, `license`, and a PNG `icon` of at least 128x128 (SVG isn't accepted).
+  **Decided:** `displayName` is "Loom Runner", matching the `LoomRunner.*` packages. "Loom" is a
+  well-known product, and the Marketplace refuses a display name that's already in use (check
+  when publishing). `name` stays `loom` (extension ID `<publisher>.loom`), and commands keep the
+  "Loom:" prefix.
 - [ ] The extension's own `README.md` (the listing page; images must be https URLs) and
   `CHANGELOG.md` (the listing's changelog tab)
 

@@ -1484,6 +1484,18 @@ needs a `NUGET_API_KEY` secret in the repository (or in its `nuget.org` environm
 also where to require an approval before publishing). Publishing skips a version that is
 already on nuget.org rather than failing.
 
+The packages are named `LoomRunner.*` because `Loom.*` is taken on nuget.org. Namespaces,
+assemblies and the installed command are still `Loom`/`loom`. The package ID is set by
+`PackageId`, the command by `ToolCommandName` in `src/Loom.Cli/Loom.Cli.csproj`.
+
+Before the first release, and once for the account that publishes:
+
+- **Reserve the `LoomRunner.` ID prefix** on nuget.org, so no one else can publish a
+  `LoomRunner.*` package and ours show the verified checkmark. Request it by email to
+  account@nuget.org from the publishing account. See the nuget.org docs on "ID prefix
+  reservation" for the current process. Approval may need the first packages to be published,
+  or about to be.
+
 ## Changes
 
 See [CHANGELOG.md](CHANGELOG.md), which also lists what changed for anyone who built against 0.1.0.
