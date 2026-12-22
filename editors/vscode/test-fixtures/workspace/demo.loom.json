@@ -1,5 +1,5 @@
 {
-  "$schema": "https://putridparrot.github.io/loom/schema/loom.schema.json",
+  "$schema": "https://loomrunner.com/schema/loom.schema.json",
   "defaultTarget": "build",
   "targets": {
     "build": {

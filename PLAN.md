@@ -121,7 +121,9 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   is an error; a secret parameter's default is left out; plugin-loading logs go to stderr.
 - [x] Publish the schema on the website (`site/schema/loom.schema.json`; a test fails when it's
   out of date)
-- [ ] Optional: submit it to SchemaStore so other editors pick it up too
+- [ ] Optional: submit it to SchemaStore so other editors pick it up too. Now possible: the
+  site moved to https://loomrunner.com (2026-12-22), so the schema has a stable address,
+  `https://loomrunner.com/schema/loom.schema.json`, for `*.loom.json`.
 
 - [x] Release `v0.2.0` to nuget.org, so the extension can install `LoomRunner.Cli`. Published
   2026-12-22 from the `v0.2.0` tag. **Decided:** CI publishes with nuget.org trusted publishing
@@ -204,7 +206,7 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
    and namespace; the first publish; then the namespace claim and the trusted publisher (README,
    "Releasing the VS Code extension").
 8. [ ] Optional: verify the publisher's domain (a DNS TXT record, from the publisher's settings)
-   for the verified badge.
+   for the verified badge. The domain is loomrunner.com, in Cloudflare DNS.
 9. [x] Link the extension from the README (intro and the JSON schema section) and the website
    ("Get started" and the footer).
 
