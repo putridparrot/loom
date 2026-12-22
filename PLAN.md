@@ -123,11 +123,12 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   out of date)
 - [ ] Optional: submit it to SchemaStore so other editors pick it up too
 
-- [ ] Release `v0.2.0` to nuget.org, so the extension can install `LoomRunner.Cli`, and request
-  the `LoomRunner.` ID prefix reservation (README, "Releasing"). **Decided:** CI publishes with
-  nuget.org trusted publishing (`NuGet/login`), not a stored API key. Unconfirmed: whether a
-  policy can publish package IDs that don't exist yet. If the first push is refused for that,
-  push 0.2.0 once with a short-lived, `LoomRunner.*`-scoped API key, then rely on the policy.
+- [x] Release `v0.2.0` to nuget.org, so the extension can install `LoomRunner.Cli`. Published
+  2026-12-22 from the `v0.2.0` tag. **Decided:** CI publishes with nuget.org trusted publishing
+  (`NuGet/login`), not a stored API key. This worked for the first release too, when the
+  package IDs didn't exist yet. Lesson from that release: `NUGET_USER` must be exactly the
+  profile name. A trailing newline from pasting it gave "No matching trust policy" (HTTP 401).
+- [ ] Request the `LoomRunner.` ID prefix reservation from nuget.org (README, "Releasing")
 
 ### The extension
 
