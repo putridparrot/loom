@@ -2,7 +2,7 @@
   "name": "loomrunner",
   "displayName": "Loom Runner",
   "description": "Edit, validate and run Loom workflows (workflow.loom.cs and *.loom.json) from VS Code.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "putridparrot",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -148,7 +148,8 @@
     "pretest": "npm run build && tsc -p .",
     "test": "vscode-test",
     "vscode:prepublish": "npm run assets && node esbuild.mjs --production",
-    "package": "vsce package"
+    "package": "vsce package",
+    "screenshots": "npm run build && tsc -p . && node screenshots/take.mjs"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

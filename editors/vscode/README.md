@@ -5,12 +5,35 @@ Edit, validate and run [Loom](https://github.com/putridparrot/loom) workflows: C
 
 ## Features
 
-- **Validation and completion for `*.loom.json`**: task names, each task's inputs (which ones are
-  required, and what type they take), targets, parameters and conditions, from Loom's JSON schema.
-  Plugin tasks are allowed too, without input checks.
-- **Loom Targets view** in the Explorer: every workflow in the workspace with its targets, the
-  default one starred. Hover over a target to see its description, dependencies and the parameters
-  it needs. Run or dry-run a target with the buttons next to it.
+### Loom Targets view
+
+Every workflow in the workspace, with its targets, in the Explorer. The default target is
+starred. Hover over a target to see its description, dependencies and the parameters it needs,
+and run or dry-run it with the buttons next to it.
+
+![The Loom Targets view in the Explorer, listing the targets of a JSON project and a C# workflow](https://raw.githubusercontent.com/putridparrot/loom/main/editors/vscode/media/targets.png)
+
+### Completion and validation for `*.loom.json`
+
+Task names, each task's inputs (which ones are required, and what type they take), targets,
+parameters and conditions, from Loom's JSON schema. Plugin tasks are allowed too, without input
+checks.
+
+![Completion of task names in a Loom JSON project](https://raw.githubusercontent.com/putridparrot/loom/main/editors/vscode/media/completion.png)
+
+![A misspelled task input underlined, with the schema's message in the hover](https://raw.githubusercontent.com/putridparrot/loom/main/editors/vscode/media/validation.png)
+
+### Failed steps in the Problems panel
+
+When a run fails, each failed step is listed as an error on the line of the workflow file that
+defines it (or its target, for a step named at runtime, such as one from `ForEach`). A C#
+workflow's compile errors link to their line too. The run itself is an ordinary terminal, so its
+output and Ctrl+C work as usual.
+
+![A failed step shown in the Problems panel and underlined in the project file](https://raw.githubusercontent.com/putridparrot/loom/main/editors/vscode/media/problems.png)
+
+### Tasks and commands
+
 - **Tasks**: each target is a VS Code task (Terminal > Run Task > loom). The default target is in
   the Build group. You can also write a Loom task in `tasks.json`:
 
@@ -19,10 +42,6 @@ Edit, validate and run [Loom](https://github.com/putridparrot/loom) workflows: C
   ```
 
   Add `"dryRun": true` to see what would run without running it.
-- **Failed steps in the Problems panel**: when a run fails, each failed step is listed as an
-  error on the line of the workflow file that defines it (or its target, for a step named at
-  runtime, such as one from `ForEach`). A C# workflow's compile errors link to their line too.
-  The run itself is an ordinary terminal, so its output and Ctrl+C work as usual.
 - **Commands**: `Loom: Run Target...`, `Loom: Dry Run...`, `Loom: Refresh Targets` and
   `Loom: Install the loom Tool`.
 
