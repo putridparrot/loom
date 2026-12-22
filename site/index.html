@@ -100,6 +100,7 @@
   .eyebrow { font: 13px var(--mono); color: var(--accent); margin-bottom: 14px; }
   h2 { margin: 0; font-size: clamp(30px, 4vw, 44px); line-height: 1.1; letter-spacing: -0.035em; font-weight: 700; max-width: 22ch; }
   .intro { margin: 16px 0 44px; max-width: 42em; color: var(--muted); font-size: 17.5px; }
+  .intro a { color: var(--accent); text-underline-offset: 3px; }
 
   /* ---- Annotated file ---- */
   .annotated { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); }
@@ -458,7 +459,7 @@
   <div class="wrap">
     <div class="eyebrow">// get started</div>
     <h2>Start with one file.</h2>
-    <p class="intro">All you need is the .NET 10 SDK.</p>
+    <p class="intro">All you need is the .NET 10 SDK. In VS Code, add the <a href="https://marketplace.visualstudio.com/items?itemName=putridparrot.loomrunner">Loom Runner extension</a> for completion, validation and a Targets view.</p>
     <div class="start">
       <div class="card">
         <div class="head"><span class="num">01</span><h3>Cast on</h3><p>Write the workflow, and save it as <code>workflow.loom.cs</code>.</p></div>
@@ -505,6 +506,7 @@
       <a href="https://github.com/putridparrot/loom#readme">Docs</a>
       <a href="https://github.com/putridparrot/loom/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://www.nuget.org/packages?q=LoomRunner">NuGet</a>
+      <a href="https://marketplace.visualstudio.com/items?itemName=putridparrot.loomrunner">VS Code</a>
     </nav>
   </div>
 </footer>

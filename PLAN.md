@@ -169,8 +169,9 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
    vsce 4+), with a policy on the publisher for this repo, `ci.yml` and the `vscode-marketplace`
    environment. No stored token. Global Azure DevOps PATs are retired on 2027-01-27.
 3. [x] Package it: CI packages the `.vsix` on every build and keeps it as an artifact.
-4. [ ] First publish: `vscode-v0.1.0`, a pre-release. The Marketplace scans it, and the listing
-   appears a few minutes later.
+4. [x] First publish: `vscode-v0.1.0`, a pre-release, published 2026-12-22 as
+   `putridparrot.loomrunner`, with a GitHub release carrying the `.vsix`. The first attempt was
+   refused because the name `loom` is taken; trusted publishing itself worked first time.
 5. [x] Release from CI: a `vscode-v*` tag (separate from the packages' `v*` tags, so versions move
    independently) builds, tests, packages, and publishes, and attaches the `.vsix` to a GitHub
    release. The tag must match `package.json`. `git-info` now needs a digit after the `v`, so
@@ -182,7 +183,8 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
    for VSCodium, Cursor and other editors that don't use the Microsoft Marketplace.
 8. [ ] Optional: verify the publisher's domain (a DNS TXT record, from the publisher's settings)
    for the verified badge.
-9. [ ] Link the extension from the README and the website's "Get started" section.
+9. [x] Link the extension from the README (intro and the JSON schema section) and the website
+   ("Get started" and the footer).
 
 ## Suggested first session
 
