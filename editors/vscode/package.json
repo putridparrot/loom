@@ -1,0 +1,163 @@
+{
+  "name": "loom",
+  "displayName": "Loom Runner",
+  "description": "Edit, validate and run Loom workflows (workflow.loom.cs and *.loom.json) from VS Code.",
+  "version": "0.1.0",
+  "publisher": "putridparrot",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/putridparrot/loom",
+    "directory": "editors/vscode"
+  },
+  "homepage": "https://putridparrot.github.io/loom/",
+  "bugs": {
+    "url": "https://github.com/putridparrot/loom/issues"
+  },
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Other",
+    "Linters"
+  ],
+  "keywords": [
+    "loom",
+    "build",
+    "task runner",
+    "pipeline",
+    "dotnet"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.loom.json",
+    "workspaceContains:**/*.loom.cs"
+  ],
+  "contributes": {
+    "jsonValidation": [
+      {
+        "fileMatch": "*.loom.json",
+        "url": "./schema/loom.schema.json"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "loom",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The workflow file (workflow.loom.cs or a *.loom.json project), relative to the workspace folder."
+          },
+          "target": {
+            "type": "string",
+            "description": "The target to run. Leave it out to run the workflow's default target."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Show what would run, without running anything (--dry-run)."
+          }
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "loom.runTarget",
+        "title": "Run Target...",
+        "category": "Loom",
+        "icon": "$(play)"
+      },
+      {
+        "command": "loom.dryRun",
+        "title": "Dry Run...",
+        "category": "Loom",
+        "icon": "$(debug-step-over)"
+      },
+      {
+        "command": "loom.refresh",
+        "title": "Refresh Targets",
+        "category": "Loom",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "loom.installTool",
+        "title": "Install the loom Tool",
+        "category": "Loom"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "loomTargets",
+          "name": "Loom Targets",
+          "icon": "$(play-circle)",
+          "when": "loom.hasWorkflows"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "loom.refresh",
+          "when": "view == loomTargets",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "loom.runTarget",
+          "when": "view == loomTargets && viewItem == loomTarget",
+          "group": "inline@1"
+        },
+        {
+          "command": "loom.dryRun",
+          "when": "view == loomTargets && viewItem == loomTarget",
+          "group": "inline@2"
+        },
+        {
+          "command": "loom.runTarget",
+          "when": "view == loomTargets && viewItem == loomTarget",
+          "group": "1_run@1"
+        },
+        {
+          "command": "loom.dryRun",
+          "when": "view == loomTargets && viewItem == loomTarget",
+          "group": "1_run@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Loom",
+      "properties": {
+        "loom.path": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The `loom` tool used for `*.loom.json` projects. Leave it empty to use `loom` from `PATH`, then `~/.dotnet/tools`. C# workflows run with `dotnet run` and don't need it."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "assets": "node scripts/copy-assets.mjs",
+    "build": "npm run assets && node esbuild.mjs",
+    "watch": "npm run assets && node esbuild.mjs --watch",
+    "typecheck": "tsc -p . --noEmit",
+    "pretest": "npm run build && tsc -p .",
+    "test": "vscode-test",
+    "vscode:prepublish": "npm run assets && node esbuild.mjs --production",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.96.0",
+    "@vscode/test-cli": "^0.0.16",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

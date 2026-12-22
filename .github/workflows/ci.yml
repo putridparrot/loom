@@ -29,6 +29,39 @@ jobs:
         env:
           BUILD_REASON: ${{ github.event_name == 'pull_request' && 'PullRequest' || 'IndividualCI' }}
 
+  vscode:
+    # The VS Code extension in editors/vscode: its tests run inside VS Code (under xvfb on Linux),
+    # against a loom built from this commit. The .vsix is kept as an artifact.
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - name: Build loom
+        run: dotnet build ../../src/Loom.Cli -c Release -o ${{ runner.temp }}/loom
+      - run: npm ci
+      - name: Test
+        run: xvfb-run -a npm test
+        env:
+          LOOM_TEST_PATH: ${{ runner.temp }}/loom/loom
+      - name: Package
+        run: npx vsce package --out loom.vsix
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vscode-extension
+          path: editors/vscode/loom.vsix
+          if-no-files-found: error
+
   pack:
     needs: test
     runs-on: ubuntu-latest

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://putridparrot.github.io/loom/schema/loom.schema.json",
+  "defaultTarget": "build",
+  "targets": {
+    "build": {
+      "description": "Say hello",
+      "steps": [{ "task": "exec", "inputs": { "command": "dotnet", "arguments": "--version" } }]
+    }
+  }
+}

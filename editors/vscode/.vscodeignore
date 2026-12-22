@@ -1,0 +1,11 @@
+src/**
+out/**
+scripts/**
+test-fixtures/**
+node_modules/**
+.vscode-test/**
+.vscode-test.mjs
+esbuild.mjs
+tsconfig.json
+**/*.map
+.gitignore
