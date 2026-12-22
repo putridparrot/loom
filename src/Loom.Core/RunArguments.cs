@@ -49,6 +49,9 @@ public sealed record RunArguments
     /// <summary>Print the targets (with descriptions and dependencies) and parameters, then exit without running anything.</summary>
     public bool List { get; init; }
 
+    /// <summary>Print the targets and their dependencies as a Mermaid flowchart, then exit without running anything (<c>--graph</c>).</summary>
+    public bool Graph { get; init; }
+
     /// <summary>With <see cref="List"/>: print the list as JSON, for editors and other tools (<c>--json</c>).</summary>
     public bool Json { get; init; }
 
@@ -73,6 +76,8 @@ public sealed record RunArguments
           --log-file <file>            Also write the full log, debug included, to this file (replacing it)
           --list                       List the targets and parameters
           --json                       With --list: print the list as JSON, for editors and other tools
+          --graph                      Print the targets and their dependencies as a Mermaid flowchart
+                                       (with --target, only what it pulls in)
           --ci <auto|none|azure|github>
                                        Which CI system's annotations and log groups to emit (default: auto, which
                                        detects Azure Pipelines and GitHub Actions)
@@ -111,6 +116,7 @@ public sealed record RunArguments
         string? logFile = null;
         var list = false;
         var json = false;
+        var graph = false;
         var help = false;
         CiSystem? ci = null;
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -195,6 +201,10 @@ public sealed record RunArguments
                     json = true;
                     break;
 
+                case "--graph":
+                    graph = true;
+                    break;
+
                 case "--help":
                 case "-h":
                     help = true;
@@ -236,6 +246,11 @@ public sealed record RunArguments
             throw new LoomException("--json only works with --list.");
         }
 
+        if (graph && (list || dryRun))
+        {
+            throw new LoomException("--graph can't be combined with --list or --dry-run.");
+        }
+
         return new RunArguments
         {
             WorkingDirectory = workingDirectory is null ? null : Path.GetFullPath(workingDirectory),
@@ -252,6 +267,7 @@ public sealed record RunArguments
             LogFile = logFile is null ? null : Path.GetFullPath(logFile),
             List = list,
             Json = json,
+            Graph = graph,
             Help = help,
             Ci = ci,
             VariableOverrides = overrides,

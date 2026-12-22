@@ -9,6 +9,8 @@
   console stays at its usual level. Secrets are redacted in both; an existing file is replaced.
 - The debug log (`--verbose`, and the log file) records each command a task runs, its working
   directory, exit code and duration, and the names of environment variables set for it.
+- `--graph` prints the targets and their dependencies as a Mermaid flowchart, marking the default
+  target; with `--target`, only what that run would include.
 
 ## 0.3.0
 
