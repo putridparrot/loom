@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The NuGet packages have an icon (`assets/icon.png`, drawn by `assets/make-icon.ps1`).
+
 ## 0.2.0
 
 The first release on nuget.org, as `LoomRunner.Core`, `LoomRunner.Tasks`, `LoomRunner.Tasks.DotNet`,
