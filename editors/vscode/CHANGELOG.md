@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Hover and completion for `*.loom.json` describe each task and its inputs, from Loom 0.3.0's schema.
+
 ## 0.1.2
 
 - A failed step whose name uses variables (`Deploy to $(environment)`) is placed on its own line

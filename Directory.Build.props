@@ -9,7 +9,7 @@
 
   <PropertyGroup>
     <!-- CI passes -p:Version=... for a release; see the "pack" target in workflow.loom.cs. -->
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <Authors>Loom contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/putridparrot/loom</PackageProjectUrl>

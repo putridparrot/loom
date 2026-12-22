@@ -241,6 +241,8 @@ Written 2026-12-22, once the packages and the extension were published.
   references in display names, inputs and text options that nothing defines. Tasks declare what
   they set with `ISetsVariables` (`exec`, `git-info`); any other task sets nothing, and an inline
   step makes later unknowns "unknown until run", not errors. A problem makes the dry run exit 1.
+- [x] Release `v0.3.0` (task descriptions, `LoomRunner.Templates`, the dry-run check) and the
+  extension as `vscode-v0.1.3`, so its bundled schema has the descriptions.
 
 ## Suggested first session
 

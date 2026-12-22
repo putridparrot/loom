@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Every built-in task describes itself and its inputs. `loom tasks` lists the tasks with what each
   does, and `loom tasks <task>` shows one task's inputs: their kind, whether they're required, and
