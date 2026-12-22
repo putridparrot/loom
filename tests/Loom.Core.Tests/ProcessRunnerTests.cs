@@ -16,17 +16,26 @@ public class ProcessRunnerTests
             var runTask = ProcessRunner.RunAsync(
                 OperatingSystem.IsWindows() ? "powershell" : "sh",
                 OperatingSystem.IsWindows()
-                    ? ["-NoProfile", "-Command", $"$PID | Out-File -FilePath '{pidFile}'; Start-Sleep -Seconds 30"]
-                    : ["-c", $"echo $$ > '{pidFile}'; sleep 30"],
+                    ? ["-NoProfile", "-Command", $"$PID | Out-File -FilePath '{pidFile}'; Start-Sleep -Seconds 120"]
+                    : ["-c", $"echo $$ > '{pidFile}'; sleep 120"],
                 Directory.GetCurrentDirectory(),
                 NullLogger.Instance,
                 cts.Token);
 
-            var startDeadline = DateTime.UtcNow.AddSeconds(10);
+            // Windows PowerShell can take well over 10 seconds to start on a busy CI agent. The wait
+            // ends as soon as the PID is there, so a generous limit costs nothing when it's quick;
+            // the child sleeps far longer than this, so it's still running when it's cancelled.
+            var startDeadline = DateTime.UtcNow.AddSeconds(60);
             int pid;
-            while (!TryReadPid(pidFile, out pid) && DateTime.UtcNow < startDeadline)
+            while (!TryReadPid(pidFile, out pid) && DateTime.UtcNow < startDeadline && !runTask.IsCompleted)
             {
                 await Task.Delay(50);
+            }
+
+            // A child that exited early (e.g. failed to start) shows its own error rather than a timeout.
+            if (runTask.IsCompleted && pid <= 0)
+            {
+                await runTask;
             }
 
             Assert.True(pid > 0, "child process did not report its PID in time");
