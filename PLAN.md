@@ -163,7 +163,15 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   Marketplace requires a name that's unique across all publishers, and the first publish was
   refused because `loom` is taken (`JRC-Knows.loom`). Commands keep the "Loom:" prefix.
 - [x] The extension's own `README.md` (the listing page; images must be https URLs) and
-  `CHANGELOG.md` (the listing's changelog tab). No screenshots yet.
+  `CHANGELOG.md` (the listing's changelog tab).
+- [x] Screenshots for the listing (extension 0.1.2), in `editors/vscode/media/`. **Decided:** they
+  are real captures, regenerated with `npm run screenshots` (Windows): it opens VS Code with
+  `screenshots/workspace`, sets up each scene with commands (`src/screenshots/drive.ts`), and
+  captures the window (`screenshots/capture-window.ps1`; one click collapses the Explorer's folder
+  section, which no command does). The README links them by absolute `raw.githubusercontent.com`
+  URLs, because vsce rewrites relative links without the `editors/vscode/` folder. The demo
+  workspace has its own `nuget.config` (nuget.org only): the repository's `local-packages` feed
+  can hold an older local build of the same version.
 
 ### Publishing
 

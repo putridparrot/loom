@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- A failed step whose name uses variables (`Deploy to $(environment)`) is placed on its own line
+  in the Problems panel, not on its target's.
+- The Targets view no longer shows the full path next to a workflow at the top of the workspace.
+- Screenshots on the Marketplace listing.
+
 ## 0.1.1
 
 - Failed steps show in the Problems panel, on the line of the workflow file that defines them.

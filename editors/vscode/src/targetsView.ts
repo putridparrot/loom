@@ -69,7 +69,10 @@ export class TargetsView implements vscode.TreeDataProvider<Node> {
       case 'workflow': {
         const item = new vscode.TreeItem(path.basename(node.file.fsPath), vscode.TreeItemCollapsibleState.Expanded);
         item.resourceUri = node.file;
-        item.description = vscode.workspace.asRelativePath(path.dirname(node.file.fsPath), true);
+        // The folder it's in, relative to the workspace: nothing for a workflow at the top.
+        const multiRoot = (vscode.workspace.workspaceFolders?.length ?? 0) > 1;
+        const folder = path.posix.dirname(vscode.workspace.asRelativePath(node.file, multiRoot));
+        item.description = folder === '.' ? '' : folder;
         item.tooltip = node.file.fsPath;
         item.contextValue = 'loomWorkflow';
         item.command = { command: 'vscode.open', title: 'Open', arguments: [node.file] };

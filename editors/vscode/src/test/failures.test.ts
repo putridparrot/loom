@@ -59,6 +59,19 @@ suite('failures', () => {
     assert.deepStrictEqual(at, { line: 2, start: 8, end: 73 });
   });
 
+  test('a step whose name uses variables is found from its expanded name', () => {
+    const text = [
+      '{ "targets": {',
+      '  "deploy": { "steps": [',
+      '    { "task": "exec", "displayName": "Prepare $(region)" },',
+      '    { "task": "exec", "displayName": "Deploy to $(environment) in $(region)" }',
+      '  ] }',
+      '} }',
+    ].join('\n');
+    const at = locateFailure('json', text, { target: 'deploy', step: 'Deploy to staging in eu-west', message: '' });
+    assert.strictEqual(at.line, 3);
+  });
+
   test('a C# step named at runtime falls back to its target', () => {
     const at = locateFailure('csharp', csharp, { target: 'test', step: 'Test tests/A.csproj', message: '' });
     assert.strictEqual(at.line, 3);

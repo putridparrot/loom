@@ -1,0 +1,39 @@
+{
+  "parameters": {
+    "environment": { "description": "Where to deploy", "default": "staging" },
+    "registry_token": { "description": "Container registry token", "fromEnvironment": "REGISTRY_TOKEN", "secret": true }
+  },
+  "targets": {
+    "config": {
+      "description": "Generate appsettings.json for $(environment)",
+      "steps": [
+        {
+          "task": "transform-config",
+          "displayName": "Switch appsettings to $(environment)",
+          "inputs": {
+            "source": "src/MyApp/appsettings.json",
+            "overlay": "src/MyApp/appsettings.$(environment).json",
+            "output": "dist/appsettings.json"
+          }
+        }
+      ]
+    },
+    "smoke-test": {
+      "description": "Run the smoke tests against the build",
+      "dependsOn": ["config"],
+      "steps": [
+        { "task": "dotnet-test", "displayName": "Smoke tests", "inputs": { "project": "tests/MyApp.SmokeTests" } }
+      ]
+    },
+    "image": {
+      "description": "Build and push the container image",
+      "dependsOn": ["smoke-test"],
+      "requires": ["registry_token"],
+      "steps": [
+        { "task": "docker-build", "inputs": { "tag": "myapp:$(environment)" } },
+        { "task": "docker-push", "inputs": { "tag": "myapp:$(environment)" } }
+      ]
+    }
+  },
+  "defaultTarget": "smoke-test"
+}

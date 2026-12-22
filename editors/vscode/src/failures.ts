@@ -34,7 +34,11 @@ export function locateFailure(kind: WorkflowKind, text: string, failure: Failure
     kind === 'json'
       ? indexOfJsonKey(text, failure.target, Math.max(0, indexOfJsonKey(text, 'targets', 0)))
       : indexOfLiteral(text, failure.target, 0);
-  const stepAt = indexOfLiteral(text, failure.step, kind === 'json' && targetAt >= 0 ? targetAt : 0);
+  const from = kind === 'json' && targetAt >= 0 ? targetAt : 0;
+  let stepAt = indexOfLiteral(text, failure.step, from);
+  if (stepAt < 0) {
+    stepAt = indexOfLiteralWithVariables(text, failure.step, from);
+  }
   const found = stepAt >= 0 ? stepAt : targetAt;
   return found >= 0 ? lineAround(text, found) : lineAround(text, 0);
 }
@@ -46,6 +50,33 @@ function literal(value: string): string {
 
 function indexOfLiteral(text: string, value: string, from: number): number {
   return text.indexOf(literal(value), from);
+}
+
+/**
+ * The report has a step's name with its variables expanded ("Deploy to staging"), while the file
+ * has "Deploy to $(environment)". Finds the first string literal with $(...) in it that matches.
+ */
+function indexOfLiteralWithVariables(text: string, name: string, from: number): number {
+  const literals = /"((?:[^"\\\r\n]|\\.)*\$\((?:[^"\\\r\n]|\\.)*)"/g;
+  literals.lastIndex = from;
+  for (let match = literals.exec(text); match !== null; match = literals.exec(text)) {
+    const pattern = match[1]
+      .split(/\$\([^)]*\)/)
+      .map((part) => escapeRegExp(unescapeLiteral(part)))
+      .join('.*?');
+    if (new RegExp(`^${pattern}$`, 's').test(name)) {
+      return match.index;
+    }
+  }
+  return -1;
+}
+
+function unescapeLiteral(value: string): string {
+  try {
+    return JSON.parse(`"${value}"`) as string;
+  } catch {
+    return value;
+  }
 }
 
 function indexOfJsonKey(text: string, key: string, from: number): number {
