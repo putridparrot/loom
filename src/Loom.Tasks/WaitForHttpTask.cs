@@ -19,6 +19,7 @@ public sealed class WaitForHttpTask : ITask
     public string Name => "wait-for-http";
 
     /// <summary>The URL to request with GET. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Url { get; init; }
 
     /// <summary>Status codes that count as healthy. Defaults to any 2xx.</summary>

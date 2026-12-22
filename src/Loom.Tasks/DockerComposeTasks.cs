@@ -12,12 +12,14 @@ public sealed class DockerComposeUpTask : ITask
     public string Name => "docker-compose-up";
 
     /// <summary>Compose files, one <c>--file</c> each. Defaults to the one <c>docker compose</c> finds (<c>compose.yaml</c>). The input is named <c>file</c>.</summary>
+    [TaskInput(Name = "file")]
     public IReadOnlyList<InputString>? Files { get; init; }
 
     /// <summary>The project name (<c>--project-name</c>), so several runs on one machine don't share containers.</summary>
     public InputString ProjectName { get; init; }
 
     /// <summary>Only these services (and what they depend on). Defaults to all of them. The input is named <c>service</c>.</summary>
+    [TaskInput(Name = "service")]
     public IReadOnlyList<InputString>? Services { get; init; }
 
     /// <summary>Wait for the services to be running and healthy. Defaults to true.</summary>
@@ -71,6 +73,7 @@ public sealed class DockerComposeDownTask : ITask
     public string Name => "docker-compose-down";
 
     /// <summary>The same compose files as <c>docker-compose-up</c>. The input is named <c>file</c>.</summary>
+    [TaskInput(Name = "file")]
     public IReadOnlyList<InputString>? Files { get; init; }
 
     /// <summary>The same project name as <c>docker-compose-up</c>, if it had one.</summary>

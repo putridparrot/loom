@@ -11,6 +11,7 @@ public sealed class GitCheckoutTask : ITask
     public InputString Directory { get; init; }
 
     /// <summary>A branch, tag or commit. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Ref { get; init; }
 
     /// <summary>Create <see cref="Ref"/> as a new branch (<c>git checkout -b</c>). Defaults to false.</summary>

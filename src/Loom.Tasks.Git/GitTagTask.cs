@@ -14,6 +14,7 @@ public sealed class GitTagTask : ITask
     public InputString Directory { get; init; }
 
     /// <summary>The tag's name, e.g. <c>v$(version)</c>. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Tag { get; init; }
 
     /// <summary>Makes an annotated tag with this message. Without it, the tag is lightweight.</summary>

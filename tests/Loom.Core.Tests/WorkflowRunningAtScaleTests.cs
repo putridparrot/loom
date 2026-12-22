@@ -80,7 +80,7 @@ public class WorkflowRunningAtScaleTests
     [InlineData(2)]
     public async Task MaxParallel_LimitsHowManyStepsRunAtOnce(int limit)
     {
-        var tracker = new ConcurrencyTracker();
+        var tracker = new ConcurrencyTracker(expectedOverlap: limit);
         var workflow = new Workflow("test")
             .Target("a", t => t.Parallel().Step("a1", tracker.Step).Step("a2", tracker.Step).Step("a3", tracker.Step))
             .Target("b", t => t.Parallel().Step("b1", tracker.Step).Step("b2", tracker.Step))
@@ -104,7 +104,7 @@ public class WorkflowRunningAtScaleTests
         await Build().RunAsync(RunArguments.Parse([]), new CapturingLogger());
         Assert.Equal(1, tracker.Max);
 
-        tracker = new ConcurrencyTracker();
+        tracker = new ConcurrencyTracker(expectedOverlap: 2);
         await Build().RunAsync(RunArguments.Parse(["--max-parallel", "3"]), new CapturingLogger());
         Assert.True(tracker.Max > 1, $"expected steps to overlap, max was {tracker.Max}");
     }
@@ -296,7 +296,11 @@ public class WorkflowRunningAtScaleTests
             Assert.Equal(1, await workflow.RunAsync(RunArguments.Parse(["--target", "publish"]), new CapturingLogger())));
     }
 
-    private sealed class ConcurrencyTracker
+    /// <param name="expectedOverlap">
+    /// Until this many steps have run at once, each step waits (up to 5 s) for the others, so a
+    /// slow or busy machine can't make steps that should overlap run one after another.
+    /// </param>
+    private sealed class ConcurrencyTracker(int expectedOverlap = 1)
     {
         private int _running;
         private int _max;
@@ -314,6 +318,7 @@ public class WorkflowRunningAtScaleTests
             {
             }
 
+            SpinWait.SpinUntil(() => Volatile.Read(ref _max) >= expectedOverlap, TimeSpan.FromSeconds(5));
             Thread.Sleep(60);
             Interlocked.Decrement(ref _running);
             Interlocked.Increment(ref _completed);

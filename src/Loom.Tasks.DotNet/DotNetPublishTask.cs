@@ -8,6 +8,7 @@ public sealed class DotNetPublishTask : ITask
     public string Name => "dotnet-publish";
 
     /// <summary>The project to publish. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Project { get; init; }
 
     /// <summary>Defaults to <c>Release</c>.</summary>

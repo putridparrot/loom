@@ -1,8 +1,5 @@
 using Loom.Cli;
 using Loom.Core;
-using Loom.Tasks;
-using Loom.Tasks.DotNet;
-using Loom.Tasks.Git;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -21,6 +18,7 @@ try
     {
         "run" => await RunAsync(rest),
         "tasks" => ListTasks(rest),
+        "schema" => WriteSchema(rest),
         "--help" or "-h" => Help(),
         "--version" => PrintVersion(),
         _ => throw new LoomException($"Unknown command '{command}'. Run 'loom --help' for usage."),
@@ -52,17 +50,19 @@ static async Task<int> RunAsync(string[] args)
     var workingDirectory = options.Run.WorkingDirectory ?? Path.GetDirectoryName(projectFilePath)!;
 
     // Only for loading plugins: the run logs through its own logger, named after the project.
+    // On stderr, so a plugin warning doesn't end up in the output of --list --json.
     using var loggerFactory = LoggerFactory.Create(builder => builder
         .AddSimpleConsole(o =>
         {
             o.SingleLine = true;
             o.TimestampFormat = "HH:mm:ss ";
         })
+        .AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace)
         .SetMinimumLevel(options.Run.Verbose ? LogLevel.Debug : LogLevel.Information));
 
     var logger = loggerFactory.CreateLogger("loom");
 
-    var services = NewBuiltInServiceCollection();
+    var services = BuiltInTasks.NewServiceCollection();
     foreach (var pluginTask in LoadPluginTasks(workingDirectory, options.PluginDirectories, logger))
     {
         services.AddSingleton<ITask>(pluginTask);
@@ -83,11 +83,9 @@ static int ListTasks(string[] args)
     using var loggerFactory = LoggerFactory.Create(builder => builder.AddSimpleConsole(o => o.SingleLine = true));
     var logger = loggerFactory.CreateLogger("loom");
 
-    var builtInNames = new HashSet<string>(
-        NewBuiltInServiceCollection().BuildServiceProvider().GetServices<ITask>().Select(t => t.Name),
-        StringComparer.OrdinalIgnoreCase);
+    var builtInNames = new HashSet<string>(BuiltInTasks.All().Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
 
-    var services = NewBuiltInServiceCollection();
+    var services = BuiltInTasks.NewServiceCollection();
     foreach (var pluginTask in LoadPluginTasks(Directory.GetCurrentDirectory(), pluginDirectories, logger))
     {
         services.AddSingleton<ITask>(pluginTask);
@@ -107,10 +105,35 @@ static int ListTasks(string[] args)
     return 0;
 }
 
-static IServiceCollection NewBuiltInServiceCollection() => new ServiceCollection()
-    .AddLoomBuiltInTasks()
-    .AddDotNetTasks()
-    .AddGitTasks();
+static int WriteSchema(string[] args)
+{
+    var options = CommandLineParser.ParseSchema(args);
+
+    // Logs go to stderr, so a schema written to stdout stays valid JSON.
+    using var loggerFactory = LoggerFactory.Create(builder => builder
+        .AddSimpleConsole(o => o.SingleLine = true)
+        .AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace));
+    var logger = loggerFactory.CreateLogger("loom");
+
+    // Building the registry rejects two tasks with the same name, as 'loom run' would.
+    var tasks = BuiltInTasks.All().Concat(LoadPluginTasks(Directory.GetCurrentDirectory(), options.PluginDirectories, logger)).ToList();
+    _ = new TaskRegistry(tasks);
+
+    var schema = LoomSchema.GenerateText(tasks);
+    if (options.OutputFile is null)
+    {
+        Console.Out.Write(schema);
+    }
+    else
+    {
+        var path = Path.GetFullPath(options.OutputFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, schema);
+        Console.Error.WriteLine($"Wrote {path}");
+    }
+
+    return 0;
+}
 
 static List<string> ParsePluginDirectories(string[] args)
 {
@@ -183,6 +206,9 @@ static void PrintUsage()
         Usage:
           loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
           loom tasks [--plugins <dir>]        List registered task names (built-in and plugin)
+          loom schema [--output <file>] [--plugins <dir>]
+                                              Write a JSON schema for *.loom.json files, covering the
+                                              registered tasks' inputs (to standard output by default)
           loom --help                         Show this help
           loom --version                      Show Loom's version
 

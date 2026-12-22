@@ -14,6 +14,7 @@ public sealed class DockerBuildTask : ITask
     public InputString Context { get; init; }
 
     /// <summary>One <c>--tag</c> each. Required. The input is named <c>tag</c>.</summary>
+    [TaskInput(Name = "tag", Required = true)]
     public IReadOnlyList<InputString>? Tags { get; init; }
 
     /// <summary>A multi-stage build target.</summary>

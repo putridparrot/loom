@@ -8,6 +8,7 @@ public sealed class DotNetTestTask : ITask
     public string Name => "dotnet-test";
 
     /// <summary>The projects or solutions to test. Required. The input is named <c>project</c>.</summary>
+    [TaskInput(Name = "project", Required = true)]
     public IReadOnlyList<InputString>? Projects { get; init; }
 
     /// <summary>Defaults to <c>Release</c>.</summary>
@@ -26,6 +27,7 @@ public sealed class DotNetTestTask : ITask
     public InputString Framework { get; init; }
 
     /// <summary>Test loggers, one <c>--logger</c> each, e.g. <c>trx</c> or <c>trx;LogFileName=results.trx</c>. The input is named <c>logger</c>.</summary>
+    [TaskInput(Name = "logger")]
     public IReadOnlyList<InputString>? Loggers { get; init; }
 
     /// <summary>Where to write test results and coverage, relative to the working directory (<c>--results-directory</c>).</summary>

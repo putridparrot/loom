@@ -8,6 +8,7 @@ public sealed class DotNetPackTask : ITask
     public string Name => "dotnet-pack";
 
     /// <summary>The project or solution to pack. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Project { get; init; }
 
     /// <summary>Defaults to <c>Release</c>.</summary>

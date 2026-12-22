@@ -46,6 +46,9 @@ public sealed record RunArguments
     /// <summary>Print the targets (with descriptions and dependencies) and parameters, then exit without running anything.</summary>
     public bool List { get; init; }
 
+    /// <summary>With <see cref="List"/>: print the list as JSON, for editors and other tools (<c>--json</c>).</summary>
+    public bool Json { get; init; }
+
     /// <summary>Print usage, the options below, and the targets and parameters, then exit without running anything.</summary>
     public bool Help { get; init; }
 
@@ -65,6 +68,7 @@ public sealed record RunArguments
           --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
           --report <file>              Write a JSON report of the run: each target's and step's result
           --list                       List the targets and parameters
+          --json                       With --list: print the list as JSON, for editors and other tools
           --ci <auto|none|azure|github>
                                        Which CI system's annotations and log groups to emit (default: auto, which
                                        detects Azure Pipelines and GitHub Actions)
@@ -101,6 +105,7 @@ public sealed record RunArguments
         int? maxParallel = null;
         string? reportPath = null;
         var list = false;
+        var json = false;
         var help = false;
         CiSystem? ci = null;
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -177,6 +182,10 @@ public sealed record RunArguments
                     list = true;
                     break;
 
+                case "--json":
+                    json = true;
+                    break;
+
                 case "--help":
                 case "-h":
                     help = true;
@@ -213,6 +222,11 @@ public sealed record RunArguments
             }
         }
 
+        if (json && !list)
+        {
+            throw new LoomException("--json only works with --list.");
+        }
+
         return new RunArguments
         {
             WorkingDirectory = workingDirectory is null ? null : Path.GetFullPath(workingDirectory),
@@ -227,6 +241,7 @@ public sealed record RunArguments
             MaxParallel = maxParallel,
             ReportPath = reportPath is null ? null : Path.GetFullPath(reportPath),
             List = list,
+            Json = json,
             Help = help,
             Ci = ci,
             VariableOverrides = overrides,

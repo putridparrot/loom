@@ -112,12 +112,22 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
 
 ### What Loom needs first
 
-- [ ] `loom schema`: writes a JSON schema for `*.loom.json`, generated from the registered tasks
-  and their inputs, so the schema can't drift from the code (`$schema` is already accepted)
-- [ ] `--list --json`: targets, descriptions, dependencies and parameters in a machine-readable
-  form, for both `workflow.loom.cs` and `loom run x.loom.json`
-- [ ] Publish the schema on the website (`site/schema/loom.schema.json`), optionally submitted to
-  SchemaStore so other editors pick it up too
+- [x] `loom schema`: writes a JSON schema for `*.loom.json`, generated from the registered tasks
+  and their inputs, so the schema can't drift from the code (`$schema` is already accepted).
+  **Decided:** inputs come from the tasks' option properties; `[TaskInput(Name, Required)]` covers
+  renamed and required ones. A test checks them against the names each task accepts.
+- [x] `--list --json`: targets, descriptions, dependencies and parameters in a machine-readable
+  form, for both `workflow.loom.cs` and `loom run x.loom.json`. **Decided:** `--json` on its own
+  is an error; a secret parameter's default is left out; plugin-loading logs go to stderr.
+- [x] Publish the schema on the website (`site/schema/loom.schema.json`; a test fails when it's
+  out of date)
+- [ ] Optional: submit it to SchemaStore so other editors pick it up too
+
+- [ ] Release `v0.2.0` to nuget.org, so the extension can install `LoomRunner.Cli`, and request
+  the `LoomRunner.` ID prefix reservation (README, "Releasing"). **Decided:** CI publishes with
+  nuget.org trusted publishing (`NuGet/login`), not a stored API key. Unconfirmed: whether a
+  policy can publish package IDs that don't exist yet. If the first push is refused for that,
+  push 0.2.0 once with a short-lived, `LoomRunner.*`-scoped API key, then rely on the policy.
 
 ### The extension
 
@@ -130,7 +140,11 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   `dotnet run workflow.loom.cs` for C# workflows, which needs only the SDK
 - [ ] `package.json` with everything the Marketplace listing needs: `publisher`, `name`,
   `displayName`, `description`, `version`, `engines.vscode`, `categories`, `keywords`,
-  `repository`, `license`, and a PNG `icon` of at least 128x128 (SVG isn't accepted)
+  `repository`, `license`, and a PNG `icon` of at least 128x128 (SVG isn't accepted).
+  **Decided:** `displayName` is "Loom Runner", matching the `LoomRunner.*` packages. "Loom" is a
+  well-known product, and the Marketplace refuses a display name that's already in use (check
+  when publishing). `name` stays `loom` (extension ID `<publisher>.loom`), and commands keep the
+  "Loom:" prefix.
 - [ ] The extension's own `README.md` (the listing page; images must be https URLs) and
   `CHANGELOG.md` (the listing's changelog tab)
 

@@ -18,6 +18,7 @@ public sealed class GitPushTask : ITask
     public InputString Remote { get; init; }
 
     /// <summary>What to push: branches, tags or refspecs, e.g. <c>v1.2.3</c> or <c>main</c>. Defaults to git's own default (the current branch). The input is named <c>ref</c>.</summary>
+    [TaskInput(Name = "ref")]
     public IReadOnlyList<InputString>? Refs { get; init; }
 
     /// <summary>Also push every tag (<c>--tags</c>). Defaults to false.</summary>

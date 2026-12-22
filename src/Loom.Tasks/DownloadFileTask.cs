@@ -18,9 +18,11 @@ public sealed class DownloadFileTask : ITask
     public string Name => "download-file";
 
     /// <summary>An http or https URL. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Url { get; init; }
 
     /// <summary>The file to write, relative to the working directory. Required. Its folder is created if needed.</summary>
+    [TaskInput(Required = true)]
     public InputString Output { get; init; }
 
     /// <summary>The file's expected SHA-256 hash, in hex. When given, a download that doesn't match fails.</summary>

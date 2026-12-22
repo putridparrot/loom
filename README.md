@@ -527,6 +527,28 @@ Parameters (set with --set <name>=<value>):
   build_reason  Why the build is running; PullRequest skips docker (default: Manual, or environment variable BUILD_REASON)
 ```
 
+`--list --json` prints the same as JSON, for editors and other tools. It works the same for
+`loom run x.loom.json --list --json`. A secret parameter's default is left out:
+
+```json
+{
+  "version": 1,
+  "workflow": "Loom self-build",
+  "defaultTarget": "all",
+  "targets": [
+    { "name": "test", "description": "Run every test project, in parallel", "default": false, "dependsOn": ["build"], "requires": [] },
+    { "name": "publish", "description": "Push artifacts/packages to nuget.org (needs NUGET_API_KEY)", "default": false, "dependsOn": [], "requires": ["nuget_api_key"] }
+  ],
+  "parameters": [
+    { "name": "nuget_api_key", "description": "nuget.org API key for publish", "required": true, "requiredBy": ["publish"], "secret": true, "default": null, "fromEnvironment": "NUGET_API_KEY" }
+  ]
+}
+```
+
+`defaultTarget` is null when there's no default. A required parameter with an empty
+`requiredBy` is needed by every run; otherwise, only by runs that include one of those targets.
+`version` goes up if the shape changes in a way that would break a reader.
+
 ### Choosing what runs: `--target`, `--skip` and `--no-deps`
 
 `--target` can be given more than once; the targets and everything they depend on run as one
@@ -1069,6 +1091,18 @@ available through the `loom` CLI and a JSON file:
 A property Loom doesn't recognize, such as a misspelled `"retries"`, is an error (`"$schema"`
 is allowed at the top level, for editors). So is an input the task doesn't have.
 
+For completion and validation while you edit, point `"$schema"` at the published JSON schema,
+which covers every built-in task's inputs:
+
+```json
+{ "$schema": "https://putridparrot.github.io/loom/schema/loom.schema.json", "steps": [] }
+```
+
+`loom schema --output loom.schema.json` writes the same schema for the version of Loom you
+have, including tasks from your plugins (`--plugins <dir>`; `loom-plugins/` in the current
+directory is always scanned). The schema matches names exactly, so use camelCase there even
+though Loom itself ignores case.
+
 A project runs on the same engine as a C# workflow (`Workflow.FromProject` builds one from
 it), so everything in the C# sections above applies: retries, timeouts, secrets, variables
 produced by a step, Azure Pipelines annotations, `--dry-run`, and exit codes.
@@ -1158,6 +1192,9 @@ dotnet run --project src/Loom.Cli -- run myapp.loom.json --target docker --set b
 ```text
 loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
 loom tasks [--plugins <dir>]        List registered task names (built-in and plugin)
+loom schema [--output <file>] [--plugins <dir>]
+                                    Write a JSON schema for *.loom.json files, covering the
+                                    registered tasks' inputs (to standard output by default)
 loom --help                         Show usage
 loom --version                      Show Loom's version
 
@@ -1174,6 +1211,7 @@ Options for 'run':
   --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
   --report <file>              Write a JSON report of the run: each target's and step's result
   --list                       List the targets and parameters
+  --json                       With --list: print the list as JSON, for editors and other tools
   --ci <auto|none|azure|github>
                                Which CI system's annotations and log groups to emit (default: auto, which
                                detects Azure Pipelines and GitHub Actions)
@@ -1280,6 +1318,13 @@ error as two identically-named built-in tasks — a `TaskRegistry` will refuse t
 rather than silently pick one. An assembly that fails to load, or a type that fails to
 instantiate, is logged as a warning and skipped rather than failing the whole run - one
 broken plugin doesn't take every other task down with it.
+
+`loom schema --plugins <dir>` includes a plugin's tasks. A task's inputs are read from its
+option properties (`InputString`, `bool?`, `int?`, `IReadOnlyList<InputString>?`,
+`IReadOnlyList<int>?`), named like the property in camelCase. Mark a required input, or one
+named differently from its property, with `[TaskInput(Name = "tag", Required = true)]`. A task
+with no option properties, such as one that only reads `context.Inputs`, accepts any inputs in
+the schema.
 
 **Give each plugin its own subfolder** (`loom-plugins/PluginA/`, `loom-plugins/PluginB/` -
 exactly what `dotnet publish -o loom-plugins/PluginA` produces), rather than dropping every
@@ -1434,10 +1479,38 @@ NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 
 `pack` takes the version from a `v*` tag on the commit (with `git-info`), or from `--set git_version=...`;
 otherwise it uses `<Version>` in `Directory.Build.props`. CI does both for a
-tag: pushing `v0.2.1` tests on Windows and Linux, packs version `0.2.1` and publishes it. That
-needs a `NUGET_API_KEY` secret in the repository (or in its `nuget.org` environment, which is
-also where to require an approval before publishing). Publishing skips a version that is
-already on nuget.org rather than failing.
+tag: pushing `v0.2.1` tests on Windows and Linux, packs version `0.2.1` and publishes it.
+Publishing skips a version that is already on nuget.org rather than failing.
+
+CI publishes with nuget.org **trusted publishing**, so no API key is stored in GitHub. The
+`publish` job exchanges GitHub's OIDC token for a nuget.org key that lasts an hour
+(`NuGet/login`). That needs, once:
+
+1. On nuget.org: your profile name → **Trusted Publishing** → add a policy with repository owner
+   `putridparrot`, repository `loom`, workflow file `ci.yml` (the file name only) and
+   environment `nuget.org`. Set its scope to allow publishing new packages as well as new
+   versions (the first release creates the packages), and its glob pattern to `LoomRunner.*`,
+   so the policy covers only Loom's packages and not everything the account owns.
+2. In GitHub: a `nuget.org` environment (Settings → Environments) that only `v*` tags may
+   deploy to, and a `NUGET_USER` secret on it holding your nuget.org profile name, not your
+   email address. Adding a required reviewer, so each release waits for approval, needs a public
+   repository or a paid GitHub plan.
+
+A new policy may start as temporarily active for 7 days and lapse if nothing is published in
+that time (nuget.org lets you restart the window). The first successful publish makes it
+permanent. Publishing locally still takes an API key: `NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish`.
+
+The packages are named `LoomRunner.*` because `Loom.*` is taken on nuget.org. Namespaces,
+assemblies and the installed command are still `Loom`/`loom`. The package ID is set by
+`PackageId`, the command by `ToolCommandName` in `src/Loom.Cli/Loom.Cli.csproj`.
+
+Before the first release, and once for the account that publishes:
+
+- **Reserve the `LoomRunner.` ID prefix** on nuget.org, so no one else can publish a
+  `LoomRunner.*` package and ours show the verified checkmark. Request it by email to
+  account@nuget.org from the publishing account. See the nuget.org docs on "ID prefix
+  reservation" for the current process. Approval may need the first packages to be published,
+  or about to be.
 
 ## Changes
 

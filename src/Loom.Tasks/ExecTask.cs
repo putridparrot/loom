@@ -15,6 +15,7 @@ public sealed class ExecTask : ITask
     public string Name => "exec";
 
     /// <summary>The program to run. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Command { get; init; }
 
     /// <summary>

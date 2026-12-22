@@ -11,6 +11,7 @@ public sealed class DotNetBuildTask : ITask
     public string Name => "dotnet-build";
 
     /// <summary>The project or solution to build. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Project { get; init; }
 
     /// <summary>Defaults to <c>Release</c>.</summary>

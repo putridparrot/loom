@@ -1,0 +1,1680 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Loom project file (*.loom.json)",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "description": "The project's name.",
+      "type": "string"
+    },
+    "variables": {
+      "description": "Default variable values; --set and --environment override them.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "secrets": {
+      "description": "Variables whose values are redacted wherever Loom logs.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/stringList"
+        }
+      ]
+    },
+    "parameters": {
+      "description": "Values the run needs, keyed by name. A name can't also be a variable.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/parameter"
+      }
+    },
+    "steps": {
+      "description": "Steps outside any target, which form a target named \"default\".",
+      "allOf": [
+        {
+          "$ref": "#/definitions/steps"
+        }
+      ]
+    },
+    "targets": {
+      "description": "Named groups of steps.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/target"
+      }
+    },
+    "finally": {
+      "description": "Steps that run after everything else, whatever happened.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/steps"
+        }
+      ]
+    },
+    "defaultTarget": {
+      "description": "What runs without --target. Not needed when there's only one target.",
+      "type": "string"
+    },
+    "continueOnError": {
+      "description": "Keep running what doesn't depend on a failure, and report every failure at the end. --fail-fast overrides it.",
+      "type": "boolean"
+    },
+    "maxParallel": {
+      "description": "At most this many steps at once. --max-parallel overrides it.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "exportToCi": {
+      "description": "Variables to pass on to later steps of the CI pipeline at the end of the run.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/stringList"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "required": [
+        "steps"
+      ]
+    },
+    {
+      "required": [
+        "targets"
+      ]
+    }
+  ],
+  "definitions": {
+    "stringList": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "text": {
+      "description": "$(name) is expanded when the step runs.",
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ]
+    },
+    "flag": {
+      "description": "true or false.",
+      "type": [
+        "boolean",
+        "string"
+      ]
+    },
+    "number": {
+      "description": "A whole number.",
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "list": {
+      "description": "A list; a single string is a one-item list.",
+      "type": [
+        "array",
+        "string",
+        "number",
+        "boolean"
+      ],
+      "items": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "numberList": {
+      "description": "A list of whole numbers.",
+      "type": [
+        "array",
+        "integer",
+        "string"
+      ],
+      "items": {
+        "type": [
+          "integer",
+          "string"
+        ]
+      }
+    },
+    "conditions": {
+      "description": "Keyed by variable name; every entry must hold. Values are compared ignoring case.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "equals": {
+            "description": "The variable must have this value.",
+            "type": "string"
+          },
+          "notEquals": {
+            "description": "The variable must not have this value.",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "equals"
+            ]
+          },
+          {
+            "required": [
+              "notEquals"
+            ]
+          }
+        ]
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "Shown by --list, and when the parameter is missing.",
+          "type": "string"
+        },
+        "fromEnvironment": {
+          "description": "An environment variable to read the value from when --set doesn't give one.",
+          "type": "string"
+        },
+        "secret": {
+          "description": "Redact the value wherever Loom logs.",
+          "type": "boolean"
+        },
+        "default": {
+          "description": "The value when it isn't set any other way. Omit to make the parameter required.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "incremental": {
+      "description": "Skip the target when its inputs, outputs, variables and steps are unchanged since its last successful run.",
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "description": "File patterns relative to the working directory; a leading ! excludes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/stringList"
+            }
+          ]
+        },
+        "outputs": {
+          "description": "File patterns for what the target produces.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/stringList"
+            }
+          ]
+        },
+        "variables": {
+          "description": "Variables whose values matter.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/stringList"
+            }
+          ]
+        }
+      },
+      "required": [
+        "inputs",
+        "outputs"
+      ],
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "A one-line summary shown by --list.",
+          "type": "string"
+        },
+        "dependsOn": {
+          "description": "Targets that run first, each at most once per run.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/stringList"
+            }
+          ]
+        },
+        "parallel": {
+          "description": "Run this target's steps concurrently instead of in order.",
+          "type": "boolean"
+        },
+        "when": {
+          "description": "Only run the target when every condition holds.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/conditions"
+            }
+          ]
+        },
+        "requires": {
+          "description": "Parameters this target needs, so they're required only when it runs.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/stringList"
+            }
+          ]
+        },
+        "incremental": {
+          "$ref": "#/definitions/incremental"
+        },
+        "steps": {
+          "$ref": "#/definitions/steps"
+        },
+        "finally": {
+          "description": "Steps that run after the target's steps whatever happened, once one of them has started.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/steps"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/step"
+      }
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "description": "The name of a registered task: built in, or from a plugin.",
+          "anyOf": [
+            {
+              "enum": [
+                "clean-directory",
+                "copy-files",
+                "delete-files",
+                "docker-build",
+                "docker-compose-down",
+                "docker-compose-up",
+                "docker-login",
+                "docker-push",
+                "dotnet-build",
+                "dotnet-format",
+                "dotnet-pack",
+                "dotnet-publish",
+                "dotnet-restore",
+                "dotnet-test",
+                "dotnet-tool-restore",
+                "download-file",
+                "exec",
+                "git-checkout",
+                "git-clone",
+                "git-info",
+                "git-push",
+                "git-tag",
+                "nuget-push",
+                "render-template",
+                "replace-in-file",
+                "transform-config",
+                "unzip",
+                "wait-for-http",
+                "zip"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "displayName": {
+          "description": "A label shown in logs; $(name) is expanded. Defaults to the task name.",
+          "type": "string"
+        },
+        "inputs": {
+          "description": "The task's options. $(name) is expanded in every value.",
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "array"
+            ]
+          }
+        },
+        "retries": {
+          "description": "Extra attempts on top of the first if the step fails.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "retryDelaySeconds": {
+          "description": "Seconds to wait before the first retry, doubling before each later one up to five minutes. Omit to retry immediately.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "timeoutSeconds": {
+          "description": "Max seconds per attempt. Omit for no timeout.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "when": {
+          "description": "Run the step only when every condition holds.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/conditions"
+            }
+          ]
+        },
+        "continueOnError": {
+          "description": "A failure is logged as a warning and doesn't fail the target.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "clean-directory"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-clean-directory"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "copy-files"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-copy-files"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "delete-files"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-delete-files"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "docker-build"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-docker-build"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "docker-compose-down"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-docker-compose-down"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "docker-compose-up"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-docker-compose-up"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "docker-login"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-docker-login"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "docker-push"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-docker-push"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "dotnet-build"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-dotnet-build"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "dotnet-format"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-dotnet-format"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "dotnet-pack"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-dotnet-pack"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "dotnet-publish"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-dotnet-publish"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "dotnet-restore"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-dotnet-restore"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "dotnet-test"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-dotnet-test"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "dotnet-tool-restore"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-dotnet-tool-restore"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "download-file"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-download-file"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "exec"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-exec"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "git-checkout"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-git-checkout"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "git-clone"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-git-clone"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "git-info"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-git-info"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "git-push"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-git-push"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "git-tag"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-git-tag"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "nuget-push"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-nuget-push"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "render-template"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-render-template"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "replace-in-file"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-replace-in-file"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "transform-config"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-transform-config"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "unzip"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-unzip"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "wait-for-http"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-wait-for-http"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "zip"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "$ref": "#/definitions/inputs-zip"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        }
+      ]
+    },
+    "inputs-clean-directory": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "directory"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-copy-files": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/definitions/text"
+        },
+        "files": {
+          "$ref": "#/definitions/list"
+        },
+        "to": {
+          "$ref": "#/definitions/text"
+        },
+        "flatten": {
+          "$ref": "#/definitions/flag"
+        },
+        "overwrite": {
+          "$ref": "#/definitions/flag"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-delete-files": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/definitions/text"
+        },
+        "files": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-docker-build": {
+      "type": "object",
+      "properties": {
+        "dockerfile": {
+          "$ref": "#/definitions/text"
+        },
+        "context": {
+          "$ref": "#/definitions/text"
+        },
+        "tag": {
+          "$ref": "#/definitions/list"
+        },
+        "target": {
+          "$ref": "#/definitions/text"
+        },
+        "platform": {
+          "$ref": "#/definitions/text"
+        },
+        "buildArgs": {
+          "$ref": "#/definitions/list"
+        },
+        "noCache": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-docker-compose-down": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "$ref": "#/definitions/list"
+        },
+        "projectName": {
+          "$ref": "#/definitions/text"
+        },
+        "volumes": {
+          "$ref": "#/definitions/flag"
+        },
+        "removeOrphans": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "additionalProperties": false
+    },
+    "inputs-docker-compose-up": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "$ref": "#/definitions/list"
+        },
+        "projectName": {
+          "$ref": "#/definitions/text"
+        },
+        "service": {
+          "$ref": "#/definitions/list"
+        },
+        "wait": {
+          "$ref": "#/definitions/flag"
+        },
+        "build": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "additionalProperties": false
+    },
+    "inputs-docker-login": {
+      "type": "object",
+      "properties": {
+        "registry": {
+          "$ref": "#/definitions/text"
+        },
+        "username": {
+          "$ref": "#/definitions/text"
+        },
+        "password": {
+          "$ref": "#/definitions/text"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "username",
+        "password"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-docker-push": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "$ref": "#/definitions/list"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-dotnet-build": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/definitions/text"
+        },
+        "configuration": {
+          "$ref": "#/definitions/text"
+        },
+        "noRestore": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-dotnet-format": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/definitions/text"
+        },
+        "verifyNoChanges": {
+          "$ref": "#/definitions/flag"
+        },
+        "severity": {
+          "$ref": "#/definitions/text"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "additionalProperties": false
+    },
+    "inputs-dotnet-pack": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/definitions/text"
+        },
+        "configuration": {
+          "$ref": "#/definitions/text"
+        },
+        "output": {
+          "$ref": "#/definitions/text"
+        },
+        "version": {
+          "$ref": "#/definitions/text"
+        },
+        "includeSymbols": {
+          "$ref": "#/definitions/flag"
+        },
+        "noBuild": {
+          "$ref": "#/definitions/flag"
+        },
+        "noRestore": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-dotnet-publish": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/definitions/text"
+        },
+        "configuration": {
+          "$ref": "#/definitions/text"
+        },
+        "output": {
+          "$ref": "#/definitions/text"
+        },
+        "runtime": {
+          "$ref": "#/definitions/text"
+        },
+        "framework": {
+          "$ref": "#/definitions/text"
+        },
+        "selfContained": {
+          "$ref": "#/definitions/flag"
+        },
+        "noBuild": {
+          "$ref": "#/definitions/flag"
+        },
+        "noRestore": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-dotnet-restore": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/definitions/text"
+        },
+        "lockedMode": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "additionalProperties": false
+    },
+    "inputs-dotnet-test": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/definitions/list"
+        },
+        "configuration": {
+          "$ref": "#/definitions/text"
+        },
+        "noBuild": {
+          "$ref": "#/definitions/flag"
+        },
+        "filter": {
+          "$ref": "#/definitions/text"
+        },
+        "noRestore": {
+          "$ref": "#/definitions/flag"
+        },
+        "framework": {
+          "$ref": "#/definitions/text"
+        },
+        "logger": {
+          "$ref": "#/definitions/list"
+        },
+        "resultsDirectory": {
+          "$ref": "#/definitions/text"
+        },
+        "collect": {
+          "$ref": "#/definitions/list"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-dotnet-tool-restore": {
+      "type": "object",
+      "properties": {
+        "toolManifest": {
+          "$ref": "#/definitions/text"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "additionalProperties": false
+    },
+    "inputs-download-file": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "$ref": "#/definitions/text"
+        },
+        "output": {
+          "$ref": "#/definitions/text"
+        },
+        "sha256": {
+          "$ref": "#/definitions/text"
+        },
+        "headers": {
+          "$ref": "#/definitions/list"
+        },
+        "overwrite": {
+          "$ref": "#/definitions/flag"
+        },
+        "timeoutSeconds": {
+          "$ref": "#/definitions/number"
+        }
+      },
+      "required": [
+        "url",
+        "output"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-exec": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "$ref": "#/definitions/text"
+        },
+        "arguments": {
+          "$ref": "#/definitions/list"
+        },
+        "workingDirectory": {
+          "$ref": "#/definitions/text"
+        },
+        "captureStdoutAs": {
+          "$ref": "#/definitions/text"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        },
+        "standardInput": {
+          "$ref": "#/definitions/text"
+        },
+        "successExitCodes": {
+          "$ref": "#/definitions/numberList"
+        },
+        "captureExitCodeAs": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-git-checkout": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "$ref": "#/definitions/text"
+        },
+        "ref": {
+          "$ref": "#/definitions/text"
+        },
+        "createBranch": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-git-clone": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "$ref": "#/definitions/text"
+        },
+        "destination": {
+          "$ref": "#/definitions/text"
+        },
+        "branch": {
+          "$ref": "#/definitions/text"
+        },
+        "depth": {
+          "$ref": "#/definitions/number"
+        },
+        "submodules": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-git-info": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "$ref": "#/definitions/text"
+        },
+        "variablePrefix": {
+          "$ref": "#/definitions/text"
+        },
+        "tagPrefix": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "additionalProperties": false
+    },
+    "inputs-git-push": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "$ref": "#/definitions/text"
+        },
+        "remote": {
+          "$ref": "#/definitions/text"
+        },
+        "ref": {
+          "$ref": "#/definitions/list"
+        },
+        "tags": {
+          "$ref": "#/definitions/flag"
+        },
+        "forceWithLease": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "additionalProperties": false
+    },
+    "inputs-git-tag": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "$ref": "#/definitions/text"
+        },
+        "tag": {
+          "$ref": "#/definitions/text"
+        },
+        "message": {
+          "$ref": "#/definitions/text"
+        },
+        "commit": {
+          "$ref": "#/definitions/text"
+        },
+        "force": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-nuget-push": {
+      "type": "object",
+      "properties": {
+        "package": {
+          "$ref": "#/definitions/list"
+        },
+        "source": {
+          "$ref": "#/definitions/text"
+        },
+        "apiKey": {
+          "$ref": "#/definitions/text"
+        },
+        "skipDuplicate": {
+          "$ref": "#/definitions/flag"
+        },
+        "environmentVariables": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "required": [
+        "package",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-render-template": {
+      "type": "object",
+      "properties": {
+        "template": {
+          "$ref": "#/definitions/text"
+        },
+        "output": {
+          "$ref": "#/definitions/text"
+        },
+        "allowUndefined": {
+          "$ref": "#/definitions/flag"
+        }
+      },
+      "required": [
+        "template",
+        "output"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-replace-in-file": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/definitions/text"
+        },
+        "files": {
+          "$ref": "#/definitions/list"
+        },
+        "find": {
+          "$ref": "#/definitions/text"
+        },
+        "replace": {
+          "$ref": "#/definitions/text"
+        },
+        "regex": {
+          "$ref": "#/definitions/flag"
+        },
+        "failIfNotFound": {
+          "$ref": "#/definitions/flag"
+        }
+      },
+      "required": [
+        "files",
+        "find"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-transform-config": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/definitions/text"
+        },
+        "overlay": {
+          "$ref": "#/definitions/text"
+        },
+        "output": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "required": [
+        "source",
+        "overlay",
+        "output"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-unzip": {
+      "type": "object",
+      "properties": {
+        "archive": {
+          "$ref": "#/definitions/text"
+        },
+        "to": {
+          "$ref": "#/definitions/text"
+        },
+        "overwrite": {
+          "$ref": "#/definitions/flag"
+        }
+      },
+      "required": [
+        "archive",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-wait-for-http": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "$ref": "#/definitions/text"
+        },
+        "expectedStatus": {
+          "$ref": "#/definitions/numberList"
+        },
+        "contains": {
+          "$ref": "#/definitions/text"
+        },
+        "timeoutSeconds": {
+          "$ref": "#/definitions/number"
+        },
+        "intervalSeconds": {
+          "$ref": "#/definitions/number"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-zip": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/definitions/text"
+        },
+        "files": {
+          "$ref": "#/definitions/list"
+        },
+        "output": {
+          "$ref": "#/definitions/text"
+        }
+      },
+      "required": [
+        "from",
+        "output"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

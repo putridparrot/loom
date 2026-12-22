@@ -17,9 +17,11 @@ public sealed class RenderTemplateTask : ITask
     public string Name => "render-template";
 
     /// <summary>The Scriban template file. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Template { get; init; }
 
     /// <summary>The file to write. Required.</summary>
+    [TaskInput(Required = true)]
     public InputString Output { get; init; }
 
     /// <summary>Render a variable the workflow doesn't define as empty text instead of failing. Defaults to false.</summary>

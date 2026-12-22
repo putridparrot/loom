@@ -12,6 +12,7 @@ public sealed class DeleteFilesTask : ITask
     public InputString From { get; init; }
 
     /// <summary>Glob patterns; <c>!</c> excludes. Required, so nothing is deleted by default.</summary>
+    [TaskInput(Required = true)]
     public IReadOnlyList<InputString>? Files { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
