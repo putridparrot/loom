@@ -36,6 +36,37 @@ For VS Code there's the **[Loom Runner](https://marketplace.visualstudio.com/ite
 extension (a pre-release for now): validation and completion for `*.loom.json`, a Targets view
 in the Explorer, and a VS Code task for each target. Its source is in `editors/vscode/`.
 
+## Packages
+
+Loom is published on nuget.org as six packages. Their IDs start with `LoomRunner.` because
+`Loom.Core` was already taken; the namespaces are still `Loom.Core`, `Loom.Tasks` and so on.
+Which ones you need depends on how you write your workflows.
+
+| Package | What it's for | You need it when |
+| --- | --- | --- |
+| `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
+| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
+| `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
+| `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
+| `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
+| `LoomRunner.Templates` | `dotnet new loom`, which writes a starter `workflow.loom.cs` with build, test and pack targets. | You're starting a new C# workflow. |
+
+How you get them:
+
+```csharp
+// A C# workflow references the task packages it uses, with "#:package" at the top of the file:
+#:package LoomRunner.Core@0.4.0
+#:package LoomRunner.Tasks.DotNet@0.4.0
+```
+
+```sh
+dotnet tool install -g LoomRunner.Cli      # the loom command, for *.loom.json projects
+dotnet new install LoomRunner.Templates    # then "dotnet new loom" to start a workflow
+```
+
+A plugin task is a class library that references `LoomRunner.Core` alone (see
+[Plugins](#plugins-adding-a-task-without-looms-source)).
+
 ## Layout
 
 ```text
@@ -1572,18 +1603,7 @@ This repo's own [CI](.github/workflows/ci.yml) works this way: each job runs a t
 
 `workflow.loom.cs`'s `#:project src/Loom.Core/...` only works next to a checkout of Loom's
 source, which is fine for this repo building itself but not for reuse elsewhere. Anywhere
-else, reference Loom's NuGet packages. The package IDs start with `LoomRunner.`, because
-`Loom.Core` was already taken on nuget.org; the assemblies and namespaces are still
-`Loom.Core`, `Loom.Tasks` and so on.
-
-| Package | Contains |
-| --- | --- |
-| `LoomRunner.Core` | `Workflow`, `ITask`, the JSON project model, the plugin loader |
-| `LoomRunner.Tasks` | `transform-config`, `render-template`, `exec`, `wait-for-http`, docker and file tasks |
-| `LoomRunner.Tasks.DotNet` | `dotnet-*` tasks and `nuget-push` |
-| `LoomRunner.Tasks.Git` | `git-clone`, `git-checkout`, `git-info`, `git-tag`, `git-push` |
-| `LoomRunner.Cli` | the `loom` command, as a .NET tool: `dotnet tool install -g LoomRunner.Cli` |
-| `LoomRunner.Templates` | `dotnet new loom`, which starts a workflow (see below) |
+else, reference Loom's NuGet packages; [Packages](#packages) above says what each one is for.
 
 Reference only what a workflow uses; one that only runs git tasks needs `LoomRunner.Core` and
 `LoomRunner.Tasks.Git`. `samples/consumer/workflow.loom.cs` is what another repo's workflow
