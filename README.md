@@ -32,6 +32,10 @@ ships as ordinary NuGet packages (`LoomRunner.Core`, `LoomRunner.Tasks`, ..., wi
 `LoomRunner.Cli` a `dotnet tool`), so other repos can depend on Loom without checking out
 its source.
 
+For VS Code there's the **[Loom Runner](https://marketplace.visualstudio.com/items?itemName=putridparrot.loomrunner)**
+extension (a pre-release for now): validation and completion for `*.loom.json`, a Targets view
+in the Explorer, and a VS Code task for each target. Its source is in `editors/vscode/`.
+
 ## Layout
 
 ```text
@@ -1092,7 +1096,9 @@ A property Loom doesn't recognize, such as a misspelled `"retries"`, is an error
 is allowed at the top level, for editors). So is an input the task doesn't have.
 
 For completion and validation while you edit, point `"$schema"` at the published JSON schema,
-which covers every built-in task's inputs:
+which covers every built-in task's inputs (the
+[Loom Runner](https://marketplace.visualstudio.com/items?itemName=putridparrot.loomrunner) VS Code
+extension does this for every `*.loom.json` without it):
 
 ```json
 { "$schema": "https://putridparrot.github.io/loom/schema/loom.schema.json", "steps": [] }
