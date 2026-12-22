@@ -155,16 +155,16 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   `repository`, `license`, and a PNG `icon` of at least 128x128 (SVG isn't accepted).
   **Decided:** `displayName` is "Loom Runner", matching the `LoomRunner.*` packages. "Loom" is a
   well-known product, and the Marketplace refuses a display name that's already in use (check
-  when publishing). `name` stays `loom` (extension ID `<publisher>.loom`), and commands keep the
-  "Loom:" prefix. `publisher` is `putridparrot` for now; change it if the publisher you create
-  has another ID.
+  when publishing). `name` is `loomrunner` (extension ID `putridparrot.loomrunner`): the
+  Marketplace requires a name that's unique across all publishers, and the first publish was
+  refused because `loom` is taken (`JRC-Knows.loom`). Commands keep the "Loom:" prefix.
 - [x] The extension's own `README.md` (the listing page; images must be https URLs) and
   `CHANGELOG.md` (the listing's changelog tab). No screenshots yet.
 
 ### Publishing
 
 1. [x] A publisher. **Decided:** the existing `putridparrot` publisher (it also publishes
-   `putridparrot.piper-language`), so the extension ID is `putridparrot.loom`.
+   `putridparrot.piper-language`), so the extension ID is `putridparrot.loomrunner`.
 2. [x] Credentials for `vsce`. **Decided:** Marketplace trusted publishing (`vsce publish --oidc`,
    vsce 4+), with a policy on the publisher for this repo, `ci.yml` and the `vscode-marketplace`
    environment. No stored token. Global Azure DevOps PATs are retired on 2027-01-27.

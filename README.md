@@ -1518,7 +1518,7 @@ The extension in `editors/vscode/` has its own version (in its `package.json`) a
 pushing `vscode-v0.1.0` releases version `0.1.0` of the extension and nothing else. The NuGet
 jobs skip these tags, and `git-info` doesn't take them for a `v*` release tag. CI tests the
 extension, checks that the tag matches `package.json`, publishes the `.vsix` to the Visual
-Studio Marketplace as `putridparrot.loom`, and attaches it to a GitHub release.
+Studio Marketplace as `putridparrot.loomrunner`, and attaches it to a GitHub release.
 
 The Marketplace accepts only `major.minor.patch` versions, so an odd minor version (`0.1.x`,
 `0.3.x`) is published as a pre-release and an even one (`0.2.x`) as a release. Bump the version

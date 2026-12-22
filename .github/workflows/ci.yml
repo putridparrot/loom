@@ -117,7 +117,7 @@ jobs:
           prerelease=$( (( minor % 2 == 1 )) && echo --prerelease || true )
           gh release create "$tag" loom.vsix $prerelease \
             --title "VS Code extension $version" \
-            --notes "Loom Runner for VS Code $version, on the Visual Studio Marketplace as putridparrot.loom. See editors/vscode/CHANGELOG.md."
+            --notes "Loom Runner for VS Code $version, on the Visual Studio Marketplace as putridparrot.loomrunner. See editors/vscode/CHANGELOG.md."
 
   pack:
     needs: test
