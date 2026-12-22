@@ -297,13 +297,19 @@ to supply them) is still being thought through and isn't here.
   same version as `LoomRunner.Core`. Loom's own tests use it in place of the shared test copy.
   `samples/plugin-tests` uses the package (0.5.0, so it restores once that's published); the
   repo's `Loom.Testing.Tests` compiles the same tests against the source, so they run in CI now.
-- [ ] `docker-build` build secrets: a `secrets` input passing each secret with `--secret`, so a
+- [x] `docker-build` build secrets: a `secrets` input passing each secret with `--secret`, so a
   token used during the build (a private NuGet feed, say) never lands in the image's history the
   way a `buildArgs` value does. Support `id=...,env=...` (from an environment variable) and
   `id=...,src=...` (from a file); a value from a workflow variable goes in through an environment
   variable, so it isn't on the command line. Needs BuildKit, which current Docker uses by default.
   Document the Dockerfile side (`RUN --mount=type=secret,id=...`) and warn against `buildArgs`
   for secrets.
+  Decided: a workflow value is written `id=...,value=$(variable)` (Loom's own form; everything
+  after `value=` is the value) and goes to docker as `env=LOOM_SECRET_<ID>`. Errors never quote
+  a value. The warning is at run time too: a build argument containing a secret variable's value
+  (four characters or more) logs one. Tested with `TaskHarness`, without Docker.
+- [ ] Release `v0.5.0` (the process runner seam, `LoomRunner.Testing`, `docker-build` secrets):
+  bump `samples/plugin-tests` along with the other samples.
 
 ## Suggested first session
 

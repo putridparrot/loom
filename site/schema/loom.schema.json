@@ -1267,6 +1267,14 @@
             }
           ]
         },
+        "secrets": {
+          "description": "Build secrets, one --secret each, read in the Dockerfile with RUN --mount=type=secret: id=nuget,env=NUGET_TOKEN, id=npmrc,src=.npmrc, or id=nuget,value=$(nuget_token), which reaches docker through an environment variable, never the command line. Unlike buildArgs, a secret isn't kept in the image.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
         "noCache": {
           "description": "Build without using cached layers. Defaults to false.",
           "allOf": [

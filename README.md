@@ -1046,6 +1046,41 @@ the token CI checked out with.
 })
 ```
 
+**Secrets during a build.** Don't pass a token in `BuildArgs`: build arguments are kept in the
+image's history, where anyone who pulls the image can read them with `docker history`. Loom warns
+when a build argument holds a secret's value. Use `Secrets` instead. Each item becomes one
+`--secret`, and the Dockerfile mounts it only for the `RUN` that needs it:
+
+```csharp
+.WithParameter("nuget_token", fromEnvironment: "NUGET_TOKEN", secret: true)
+// ...
+.Step("Build image", new DockerBuildTask
+{
+    Tags = ["myapp:$(version)"],
+    Secrets =
+    [
+        "id=nuget,value=$(nuget_token)",   // from a workflow variable or parameter
+        "id=npmrc,src=.npmrc",             // from a file
+        "id=github,env=GITHUB_TOKEN",      // from an environment variable docker can see
+    ],
+})
+```
+
+```dockerfile
+# syntax=docker/dockerfile:1
+RUN --mount=type=secret,id=nuget,env=NUGET_TOKEN \
+    dotnet restore --configfile nuget.config
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
+```
+
+A `value=` secret reaches `docker` through an environment variable (`LOOM_SECRET_<ID>`, here
+`LOOM_SECRET_NUGET`), never its command line, and is redacted from the log like any secret.
+Everything after `value=` is the value, commas included, so put it last. `env=` and `src=` items
+go to `docker` as they are. Secrets need BuildKit, which Docker uses by default (`docker buildx`
+on older installs). A secret mounted with `env=` in the Dockerfile needs Dockerfile syntax 1.10
+or later, which the `# syntax=docker/dockerfile:1` line picks up; without it, read the file at
+`/run/secrets/<id>`.
+
 **`docker-login`** signs in to a registry. The password goes to `docker` on standard input
 (`--password-stdin`), never on its command line; make it a secret so it's also kept out of the log:
 
@@ -1371,7 +1406,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `transform-config` | `source`, `overlay`, `output` |
 | `render-template` | `template`, `output`, `allowUndefined` |
 | `exec` | `command`, `arguments` (*list*; a string is split like a shell), `workingDirectory`, `captureStdoutAs`, `captureStderrAs`, `logOutput`, `standardInput`, `successExitCodes` (*list* of numbers), `captureExitCodeAs` |
-| `docker-build` | `dockerfile`, `context`, `tag` (*list*, `Tags`), `target`, `platform`, `buildArgs` (*list*), `noCache` |
+| `docker-build` | `dockerfile`, `context`, `tag` (*list*, `Tags`), `target`, `platform`, `buildArgs` (*list*), `secrets` (*list*), `noCache` |
 | `docker-login` | `registry`, `username`, `password` |
 | `docker-push` | `tag` (*list*, `Tags`) |
 | `wait-for-http` | `url`, `expectedStatus` (*list* of numbers), `contains`, `timeoutSeconds`, `intervalSeconds` |
