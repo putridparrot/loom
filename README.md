@@ -891,8 +891,8 @@ repo and creates a local branch off it.
 | `git_commit` | the full commit SHA |
 | `git_short_commit` | the abbreviated SHA |
 | `git_branch` | the branch; empty for a detached HEAD outside CI |
-| `git_tag` | a tag on this commit, preferring the highest `v*` one; empty if none |
-| `git_version` | that tag without its `v` (`v1.2.3` gives `1.2.3`); empty if it isn't a `v*` tag |
+| `git_tag` | a tag on this commit, preferring the highest release tag (`v` and a digit, like `v1.2.3`); empty if none |
+| `git_version` | that tag without its `v` (`v1.2.3` gives `1.2.3`); empty if it isn't a release tag (`vscode-v1.0.0` isn't) |
 | `git_dirty` | `true` when there are uncommitted changes, else `false` |
 
 ```csharp
@@ -1511,6 +1511,26 @@ Before the first release, and once for the account that publishes:
   account@nuget.org from the publishing account. See the nuget.org docs on "ID prefix
   reservation" for the current process. Approval may need the first packages to be published,
   or about to be.
+
+#### Releasing the VS Code extension
+
+The extension in `editors/vscode/` has its own version (in its `package.json`) and its own tags:
+pushing `vscode-v0.1.0` releases version `0.1.0` of the extension and nothing else. The NuGet
+jobs skip these tags, and `git-info` doesn't take them for a `v*` release tag. CI tests the
+extension, checks that the tag matches `package.json`, publishes the `.vsix` to the Visual
+Studio Marketplace as `putridparrot.loom`, and attaches it to a GitHub release.
+
+The Marketplace accepts only `major.minor.patch` versions, so an odd minor version (`0.1.x`,
+`0.3.x`) is published as a pre-release and an even one (`0.2.x`) as a release. Bump the version
+and the extension's `CHANGELOG.md` in a PR, then tag the merge commit.
+
+CI publishes with Marketplace **trusted publishing** (`vsce publish --oidc`), so no token is
+stored in GitHub. That needs, once:
+
+1. On marketplace.visualstudio.com/manage: the `putridparrot` publisher → **Trusted
+   Publishing** → a policy with repository owner `putridparrot`, repository `loom`, workflow file
+   `ci.yml` and environment `vscode-marketplace`.
+2. In GitHub: a `vscode-marketplace` environment that only `vscode-v*` tags may deploy to.
 
 ## Changes
 

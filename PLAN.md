@@ -163,23 +163,21 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
 
 ### Publishing
 
-1. [ ] Create a publisher at marketplace.visualstudio.com/manage, signed in with a Microsoft
-   account. Its ID is permanent and is part of the extension ID (`<publisher>.loom`).
-2. [ ] Set up credentials for `vsce`:
-   - Preferred: a Microsoft Entra ID identity (for CI, a GitHub OIDC federated credential), added as a
-     member of the publisher, used with `vsce publish --azure-credential`.
-   - Or: a personal access token from an Azure DevOps organization with the **Marketplace (Manage)**
-     scope, stored as a repository secret (`VSCE_PAT`). Microsoft is retiring PATs that cover all
-     organizations, so check which kind still works before relying on one.
-3. [ ] Package and try it locally: `npx @vscode/vsce package` makes `loom-<version>.vsix`;
-   `code --install-extension loom-<version>.vsix` installs it.
-4. [ ] First publish: `npx @vscode/vsce publish`, or upload the `.vsix` on the manage page. The
-   Marketplace scans it, and the listing appears a few minutes later.
-5. [ ] Release from CI: a `vscode-v*` tag (separate from the packages' `v*` tags, so versions move
+1. [x] A publisher. **Decided:** the existing `putridparrot` publisher (it also publishes
+   `putridparrot.piper-language`), so the extension ID is `putridparrot.loom`.
+2. [x] Credentials for `vsce`. **Decided:** Marketplace trusted publishing (`vsce publish --oidc`,
+   vsce 4+), with a policy on the publisher for this repo, `ci.yml` and the `vscode-marketplace`
+   environment. No stored token. Global Azure DevOps PATs are retired on 2027-01-27.
+3. [x] Package it: CI packages the `.vsix` on every build and keeps it as an artifact.
+4. [ ] First publish: `vscode-v0.1.0`, a pre-release. The Marketplace scans it, and the listing
+   appears a few minutes later.
+5. [x] Release from CI: a `vscode-v*` tag (separate from the packages' `v*` tags, so versions move
    independently) builds, tests, packages, and publishes, and attaches the `.vsix` to a GitHub
-   release.
-6. [ ] Pre-releases with `vsce publish --pre-release`. The Marketplace only takes
-   `major.minor.patch`, so use odd minor versions for pre-releases and even ones for releases.
+   release. The tag must match `package.json`. `git-info` now needs a digit after the `v`, so
+   these tags don't set `git_version`.
+6. [x] Pre-releases: an odd minor version is packaged with `--pre-release` (the flag travels in
+   the `.vsix`) and its GitHub release is marked as a pre-release. Even minor versions are
+   releases.
 7. [ ] Optional: publish the same `.vsix` to Open VSX (`npx ovsx publish`, with an open-vsx.org token)
    for VSCodium, Cursor and other editors that don't use the Microsoft Marketplace.
 8. [ ] Optional: verify the publisher's domain (a DNS TXT record, from the publisher's settings)

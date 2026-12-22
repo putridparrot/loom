@@ -26,8 +26,9 @@ public sealed class GitInfoTask : ITask
     public InputString VariablePrefix { get; init; }
 
     /// <summary>
-    /// What a release tag starts with. <c>git_version</c> is the tag without it (<c>v1.2.3</c> gives
-    /// <c>1.2.3</c>), and empty when the commit has no such tag. Defaults to <c>v</c>.
+    /// What a release tag starts with; a digit must follow it, so <c>vscode-v1.0.0</c> isn't a <c>v</c>
+    /// release tag. <c>git_version</c> is the tag without it (<c>v1.2.3</c> gives <c>1.2.3</c>), and
+    /// empty when the commit has no such tag. Defaults to <c>v</c>; an empty prefix makes any tag a version.
     /// </summary>
     public InputString TagPrefix { get; init; }
 
@@ -50,11 +51,11 @@ public sealed class GitInfoTask : ITask
 
         var tags = (await GitAsync(context, repository, cancellationToken, "tag", "--points-at", "HEAD", "--sort=-v:refname").ConfigureAwait(false))
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var tag = tags.FirstOrDefault(t => t.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase))
+        var tag = tags.FirstOrDefault(IsReleaseTag)
             ?? tags.FirstOrDefault()
             ?? TagFromCi(commit)
             ?? "";
-        var version = tag.Length > tagPrefix.Length && tag.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase) ? tag[tagPrefix.Length..] : "";
+        var version = IsReleaseTag(tag) ? tag[tagPrefix.Length..] : "";
 
         var status = await GitAsync(context, repository, cancellationToken, "status", "--porcelain").ConfigureAwait(false);
         var dirty = status.Length > 0 ? "true" : "false";
@@ -65,6 +66,12 @@ public sealed class GitInfoTask : ITask
         Set(context, prefix + "tag", tag);
         Set(context, prefix + "version", version);
         Set(context, prefix + "dirty", dirty);
+
+        // With a prefix, a digit must follow it: "v1.2.3" is a release, "vscode-v1.0.0" isn't.
+        bool IsReleaseTag(string candidate) =>
+            candidate.Length > tagPrefix.Length
+            && candidate.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase)
+            && (tagPrefix.Length == 0 || char.IsAsciiDigit(candidate[tagPrefix.Length]));
 
         context.Workflow.Logger.LogInformation(
             "Commit {Commit}{Branch}{Tag}{Dirty}",
