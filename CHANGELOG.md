@@ -5,6 +5,10 @@
 - `exec`: `captureStderrAs` stores the trimmed standard error in a variable (kept out of the log
   when the variable is a secret), and `logOutput: false` keeps the program's output, both streams,
   out of the log while still letting it be captured.
+- `--log-file <file>` writes the run's full log, debug entries included, to a file while the
+  console stays at its usual level. Secrets are redacted in both; an existing file is replaced.
+- The debug log (`--verbose`, and the log file) records each command a task runs, its working
+  directory, exit code and duration, and the names of environment variables set for it.
 
 ## 0.3.0
 

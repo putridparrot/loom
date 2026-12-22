@@ -158,6 +158,16 @@ public static class ProcessRunner
             }
         }
 
+        var clock = Stopwatch.StartNew();
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            logger.LogDebug("Running: {Command} (in {WorkingDirectory})", DescribeCommand(fileName, argumentList), workingDirectory);
+            if (options.EnvironmentVariables is { Count: > 0 } environment)
+            {
+                logger.LogDebug("With environment variables: {Names}", string.Join(", ", environment.Keys.Order(StringComparer.Ordinal)));
+            }
+        }
+
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
@@ -193,8 +203,16 @@ public static class ProcessRunner
             throw;
         }
 
+        logger.LogDebug("{FileName} exited with code {ExitCode} after {Seconds:0.0}s.", fileName, process.ExitCode, clock.Elapsed.TotalSeconds);
         return process.ExitCode;
     }
+
+    /// <summary>The command as it could be typed, quoting an argument that is empty or has spaces or quotes, for the debug log.</summary>
+    internal static string DescribeCommand(string fileName, IEnumerable<string> arguments) =>
+        string.Join(' ', arguments.Prepend(fileName).Select(argument =>
+            argument.Length == 0 || argument.Any(char.IsWhiteSpace) || argument.Contains('"')
+                ? "\"" + argument.Replace("\"", "\\\"") + "\""
+                : argument));
 
     private static ProcessStartInfo NewStartInfo(string fileName, string workingDirectory, ProcessRunOptions options)
     {

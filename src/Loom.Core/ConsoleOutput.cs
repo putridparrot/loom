@@ -41,7 +41,7 @@ internal sealed class ConsoleLineLogger(LogLevel minimumLevel) : ILogger
         ConsoleOutput.WriteLine(exception is null ? line : $"{line}{Environment.NewLine}{exception}");
     }
 
-    private static string Label(LogLevel level) => level switch
+    internal static string Label(LogLevel level) => level switch
     {
         LogLevel.Trace => "trce",
         LogLevel.Debug => "dbug",

@@ -253,9 +253,11 @@ Written 2026-12-22, after the 0.3.0 release. Three small, independent changes; t
   command's output out of the log without capturing it (`logOutput: false`), for a tool that
   prints something noisy or sensitive. A captured secret's output is already kept out of the log;
   the new inputs follow the same rule. `exec` declares the new variable with `ISetsVariables`.
-- [ ] Log to a file: `--log-file <path>` writes the full debug-level log to a file while the console
-  stays at its usual level, with secrets masked in both. Decide whether the file is overwritten or
-  appended, and whether it also carries the CI log commands (probably not).
+- [x] Log to a file: `--log-file <path>` writes the full debug-level log to a file while the console
+  stays at its usual level, with secrets masked in both.
+  **Decided:** an existing file is overwritten, so a file holds one run. CI log commands stay on
+  the console. Only a run writes it, not `--dry-run` or `--list`; a file that can't be created
+  fails the run before any step.
 - [ ] `--graph`: print the targets and their dependencies as a Mermaid flowchart, for pasting into
   a README or a pull request. Mark the default target, and with `--target`, only what that target
   pulls in. Works for C# workflows and `loom run` projects alike.

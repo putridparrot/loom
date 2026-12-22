@@ -353,7 +353,21 @@ public sealed partial class Workflow(string name)
             return PrintDryRun(options, waves, variables, redactor) ? 0 : 1;
         }
 
-        logger = new RedactingLogger(logger ?? new ConsoleLineLogger(options.Verbose ? LogLevel.Debug : LogLevel.Information), redactor);
+        // The file gets everything, debug included, whatever the console shows; both are redacted.
+        FileLineLogger? logFile;
+        try
+        {
+            logFile = options.LogFile is { } logFilePath ? FileLineLogger.Create(logFilePath) : null;
+        }
+        catch (LoomException ex)
+        {
+            Console.Error.WriteLine($"loom: {ex.Message}");
+            return 1;
+        }
+
+        using var logFileScope = logFile;
+        logger ??= new ConsoleLineLogger(options.Verbose ? LogLevel.Debug : LogLevel.Information);
+        logger = new RedactingLogger(logFile is null ? logger : new TeeLogger(logger, logFile), redactor);
 
         var workflowContext = new WorkflowContext
         {
