@@ -38,7 +38,7 @@ in the Explorer, and a VS Code task for each target. Its source is in `editors/v
 
 ## Packages
 
-Loom is published on nuget.org as six packages. Their IDs start with `LoomRunner.` because
+Loom is published on nuget.org as seven packages. Their IDs start with `LoomRunner.` because
 `Loom.Core` was already taken; the namespaces are still `Loom.Core`, `Loom.Tasks` and so on.
 Which ones you need depends on how you write your workflows.
 
@@ -50,6 +50,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
 | `LoomRunner.Templates` | `dotnet new loom`, which writes a starter `workflow.loom.cs` with build, test and pack targets. | You're starting a new C# workflow. |
+| `LoomRunner.Testing` | Helpers for testing a task: `TaskHarness` gives it a `StepContext` with inputs, variables and secrets, records what it logs, and fakes the programs it runs. Works with any test framework. | You write a plugin task, or your own `ITask`, and want unit tests for it. |
 
 How you get them:
 
@@ -65,7 +66,8 @@ dotnet new install LoomRunner.Templates    # then "dotnet new loom" to start a w
 ```
 
 A plugin task is a class library that references `LoomRunner.Core` alone (see
-[Plugins](#plugins-adding-a-task-without-looms-source)).
+[Plugins](#plugins-adding-a-task-without-looms-source)); its test project adds
+`LoomRunner.Testing`, at the same version as `LoomRunner.Core`.
 
 ## Layout
 
@@ -84,6 +86,7 @@ src/
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
+  Loom.Testing/   TaskHarness, RecordingLogger and FakeProcessRunner for testing tasks (packs as LoomRunner.Testing)
 templates/
   Loom.Templates/   the "dotnet new loom" template (packs as LoomRunner.Templates)
 tests/
@@ -92,12 +95,14 @@ tests/
   Loom.Tasks.Tests/
   Loom.Tasks.DotNet.Tests/
   Loom.Tasks.Git.Tests/
+  Loom.Testing.Tests/   also runs the sample plugin's tests against this repo's source
 samples/         appsettings files, a Scriban template, a demo Dockerfile, and a scaffolded
                  Helm chart, all used by workflow.loom.cs
 samples/consumer/   a separate mini-workflow using #:package instead of #:project, proving
                     Loom works when consumed like any other NuGet-packaged dependency
 samples/plugin/   a real plugin task (LoomSamplePlugin.csproj, references only the LoomRunner.Core
                   package) plus a demo.loom.json that runs it via loom's default plugin folder
+samples/plugin-tests/   the plugin's tests, using the LoomRunner.Testing package
 local-packages/   packed .nupkg output for the samples (contents gitignored; recreated by `dotnet pack`)
 artifacts/packages/   what the "pack" target makes, and "publish" pushes (gitignored)
 workflow.loom.cs   example workflow (also used to build/test/package Loom itself)
@@ -1509,43 +1514,50 @@ public sealed class StampTask : ITask, ISetsVariables
 `[TaskDescription]`, `Description` and `ISetsVariables` arrived in 0.3.0; with an older
 `LoomRunner.Core`, leave them out.
 
-**Testing a task that runs a program.** Start the program with `ProcessRunner.RunCheckedAsync`,
-or `ProcessRunner.RunAsync(context, ...)` when your task decides itself what an exit code means.
-Both pass through `context.Workflow.Processes`, an `IProcessRunner` that starts real processes
-unless a test swaps in a fake. A test can then check the command the task builds, and how the
-task reacts to an exit code, without the program being installed:
+**Testing a task.** Add the `LoomRunner.Testing` package to your test project, at the same
+version as `LoomRunner.Core`. Its `TaskHarness` runs a task the way a workflow step does: give it
+inputs, variables and secrets, run the task, then check what it logged, the variables it set and
+the programs it ran. It works with any test framework (these examples use xUnit):
 
 ```csharp
-sealed class FakeProcesses : IProcessRunner
+using Loom.Testing;
+
+[Fact]
+public async Task GreetsTheNamedPerson()
 {
-    public List<ProcessRequest> Requests { get; } = [];
+    var harness = new TaskHarness().WithVariable("who", "Ada").WithInput("name", "$(who)");
 
-    public int ExitCode { get; init; }
+    await harness.RunAsync(new GreetingTask());
 
-    public Task<int> RunAsync(ProcessRequest request, ILogger logger, CancellationToken cancellationToken)
-    {
-        Requests.Add(request);
-        return Task.FromResult(ExitCode);
-    }
+    Assert.Equal("Hello, Ada! (from a Loom plugin)", harness.Variables["greeting"]);
+    Assert.Contains("Hello, Ada! (from a Loom plugin)", harness.Logger.Messages);
 }
-
-var processes = new FakeProcesses { ExitCode = 1 };
-var context = new StepContext
-{
-    Workflow = new WorkflowContext { WorkingDirectory = ".", Logger = NullLogger.Instance, Processes = processes },
-    DisplayName = "deploy",
-    Inputs = new Dictionary<string, string> { ["site"] = "staging" },
-};
-
-await Assert.ThrowsAsync<LoomTaskException>(() => new DeployTask().ExecuteAsync(context, CancellationToken.None));
-Assert.Equal(["deploy", "--site", "staging"], processes.Requests.Single().Arguments);
 ```
 
-A `ProcessRequest` carries the program, its arguments, the working directory and the
-`ProcessRunOptions` (captured output, standard input, environment variables and so on). To check
-a whole C# workflow the same way, set the fake on it with `.WithProcessRunner(processes)`. The
-static `ProcessRunner.RunAsync` overloads that take no context always start a real process.
-`IProcessRunner` arrived in 0.5.0.
+As in a real run, `$(name)` in an input is expanded (an undefined one is an error), a secret given
+with `WithSecret` is redacted from `harness.Logger`, and a misspelled input fails the task if it
+names its inputs with `TaskOptions`. `samples/plugin-tests` has the sample plugin's tests.
+
+A task that runs a program should start it with `ProcessRunner.RunCheckedAsync`, or
+`ProcessRunner.RunAsync(context, ...)` when the task decides itself what an exit code means. Both
+go through `context.Workflow.Processes`, an `IProcessRunner` that starts real processes in a run.
+The harness puts a `FakeProcessRunner` there instead, which starts nothing, records each command
+and answers with the exit code and output you script, so the program needn't be installed:
+
+```csharp
+var harness = new TaskHarness("Deploy").WithInput("site", "staging");
+harness.Processes.RespondToProgram("deploy-tool", exitCode: 1, error: "site is locked");
+
+await Assert.ThrowsAsync<LoomTaskException>(() => harness.RunAsync(new DeployTask()));
+Assert.Equal(["deploy-tool --site staging"], harness.Processes.CommandLines);
+```
+
+Each recorded `ProcessRequest` carries the program, its arguments, the working directory and the
+`ProcessRunOptions` (standard input, environment variables and so on), for checking that a
+password went on standard input rather than the command line, say. To check a whole C# workflow
+the same way, set a `FakeProcessRunner` on it with `.WithProcessRunner(processes)`. The static
+`ProcessRunner.RunAsync` overloads that take no context always start a real process.
+`IProcessRunner` and `LoomRunner.Testing` arrived in 0.5.0.
 
 **Give each plugin its own subfolder** (`loom-plugins/PluginA/`, `loom-plugins/PluginB/` -
 exactly what `dotnet publish -o loom-plugins/PluginA` produces), rather than dropping every
