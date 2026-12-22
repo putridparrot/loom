@@ -331,6 +331,37 @@
                 "unzip",
                 "wait-for-http",
                 "zip"
+              ],
+              "enumDescriptions": [
+                "Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused.",
+                "Copies the files matching glob patterns into a directory, keeping their folders unless flattened.",
+                "Deletes the files matching glob patterns. Matching nothing is fine.",
+                "Runs docker build to produce an image.",
+                "Runs docker compose down, stopping and removing what docker-compose-up started.",
+                "Runs docker compose up in the background, by default waiting until every service is running and healthy. Pair it with docker-compose-down in finally, so the services stop even when a step fails.",
+                "Runs docker login, passing the password on standard input so it never appears on a command line. Give the password as a secret variable so it is also redacted from the log.",
+                "Runs docker push for each image, e.g. after docker-build.",
+                "Runs dotnet build on a project or solution.",
+                "Runs dotnet format. With verifyNoChanges it changes nothing and fails when a file isn't formatted, which makes it a CI check.",
+                "Runs dotnet pack to produce NuGet packages.",
+                "Runs dotnet publish to produce an app ready to deploy.",
+                "Runs dotnet restore, typically once before builds and tests that set noRestore.",
+                "Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together.",
+                "Runs dotnet tool restore, installing the local tools in the repository's tool manifest; usually a build's first step.",
+                "Downloads a URL to a file. The file only appears once the download is complete and, when a hash is given, matches it.",
+                "Runs any external program: the escape hatch for tools without a task of their own, such as helm, kubectl, az or a deploy script.",
+                "Runs git checkout in an existing repository.",
+                "Runs git clone.",
+                "Sets variables describing the current commit, for versions, image tags and labels: git_commit, git_short_commit, git_branch, git_tag, git_version and git_dirty.",
+                "Runs git push, using the credentials git is already configured with.",
+                "Runs git tag to tag a commit; annotated when a message is given. Push it with git-push.",
+                "Runs dotnet nuget push for each package.",
+                "Renders a Scriban template with the workflow's variables (loops, conditionals, any text) and writes the result to a file.",
+                "Replaces text in the files matching glob patterns, e.g. to stamp a version, keeping each file's encoding and line endings. By default it fails when the text isn't found.",
+                "Merges an environment's JSON overlay (e.g. appsettings.staging.json) onto a base JSON file and writes the result. Objects merge and keys match ignoring case; an overlay array replaces the base array.",
+                "Extracts a .zip, .tar, .tar.gz or .tgz archive into a directory, which is created if needed.",
+                "Requests a URL until it answers as expected, or fails when the timeout runs out: a health check after a deploy, or a wait for a container to start.",
+                "Creates a zip file from the files matching glob patterns, keeping their folders. An existing zip file is replaced."
               ]
             },
             {
@@ -401,6 +432,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-clean-directory"
               }
@@ -423,6 +457,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Copies the files matching glob patterns into a directory, keeping their folders unless flattened."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-copy-files"
               }
@@ -445,6 +482,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Deletes the files matching glob patterns. Matching nothing is fine."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-delete-files"
               }
@@ -467,6 +507,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs docker build to produce an image."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-docker-build"
               }
@@ -489,6 +532,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs docker compose down, stopping and removing what docker-compose-up started."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-docker-compose-down"
               }
@@ -508,6 +554,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs docker compose up in the background, by default waiting until every service is running and healthy. Pair it with docker-compose-down in finally, so the services stop even when a step fails."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-docker-compose-up"
               }
@@ -527,6 +576,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs docker login, passing the password on standard input so it never appears on a command line. Give the password as a secret variable so it is also redacted from the log."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-docker-login"
               }
@@ -549,6 +601,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs docker push for each image, e.g. after docker-build."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-docker-push"
               }
@@ -571,6 +626,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs dotnet build on a project or solution."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-dotnet-build"
               }
@@ -593,6 +651,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs dotnet format. With verifyNoChanges it changes nothing and fails when a file isn't formatted, which makes it a CI check."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-dotnet-format"
               }
@@ -612,6 +673,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs dotnet pack to produce NuGet packages."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-dotnet-pack"
               }
@@ -634,6 +698,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs dotnet publish to produce an app ready to deploy."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-dotnet-publish"
               }
@@ -656,6 +723,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs dotnet restore, typically once before builds and tests that set noRestore."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-dotnet-restore"
               }
@@ -675,6 +745,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-dotnet-test"
               }
@@ -697,6 +770,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs dotnet tool restore, installing the local tools in the repository's tool manifest; usually a build's first step."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-dotnet-tool-restore"
               }
@@ -716,6 +792,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Downloads a URL to a file. The file only appears once the download is complete and, when a hash is given, matches it."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-download-file"
               }
@@ -738,6 +817,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs any external program: the escape hatch for tools without a task of their own, such as helm, kubectl, az or a deploy script."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-exec"
               }
@@ -760,6 +842,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs git checkout in an existing repository."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-git-checkout"
               }
@@ -782,6 +867,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs git clone."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-git-clone"
               }
@@ -804,6 +892,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Sets variables describing the current commit, for versions, image tags and labels: git_commit, git_short_commit, git_branch, git_tag, git_version and git_dirty."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-git-info"
               }
@@ -823,6 +914,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs git push, using the credentials git is already configured with."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-git-push"
               }
@@ -842,6 +936,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs git tag to tag a commit; annotated when a message is given. Push it with git-push."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-git-tag"
               }
@@ -864,6 +961,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Runs dotnet nuget push for each package."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-nuget-push"
               }
@@ -886,6 +986,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Renders a Scriban template with the workflow's variables (loops, conditionals, any text) and writes the result to a file."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-render-template"
               }
@@ -908,6 +1011,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Replaces text in the files matching glob patterns, e.g. to stamp a version, keeping each file's encoding and line endings. By default it fails when the text isn't found."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-replace-in-file"
               }
@@ -930,6 +1036,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Merges an environment's JSON overlay (e.g. appsettings.staging.json) onto a base JSON file and writes the result. Objects merge and keys match ignoring case; an overlay array replaces the base array."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-transform-config"
               }
@@ -952,6 +1061,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Extracts a .zip, .tar, .tar.gz or .tgz archive into a directory, which is created if needed."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-unzip"
               }
@@ -974,6 +1086,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Requests a URL until it answers as expected, or fails when the timeout runs out: a health check after a deploy, or a wait for a container to start."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-wait-for-http"
               }
@@ -996,6 +1111,9 @@
           },
           "then": {
             "properties": {
+              "task": {
+                "description": "Creates a zip file from the files matching glob patterns, keeping their folders. An existing zip file is replaced."
+              },
               "inputs": {
                 "$ref": "#/definitions/inputs-zip"
               }
@@ -1011,7 +1129,12 @@
       "type": "object",
       "properties": {
         "directory": {
-          "$ref": "#/definitions/list"
+          "description": "The directories to empty, relative to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1023,19 +1146,44 @@
       "type": "object",
       "properties": {
         "from": {
-          "$ref": "#/definitions/text"
+          "description": "The directory the patterns are relative to. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "files": {
-          "$ref": "#/definitions/list"
+          "description": "Glob patterns for the files to copy; a pattern starting with ! excludes. Defaults to everything (**/*).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "to": {
-          "$ref": "#/definitions/text"
+          "description": "The destination directory, created if needed.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "flatten": {
-          "$ref": "#/definitions/flag"
+          "description": "Put every file directly in the destination instead of keeping its folders; two files with the same name are then an error. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "overwrite": {
-          "$ref": "#/definitions/flag"
+          "description": "Replace files that already exist. Defaults to true.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         }
       },
       "required": [
@@ -1047,10 +1195,20 @@
       "type": "object",
       "properties": {
         "from": {
-          "$ref": "#/definitions/text"
+          "description": "The directory the patterns are relative to. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "files": {
-          "$ref": "#/definitions/list"
+          "description": "Glob patterns for the files to delete; a pattern starting with ! excludes. There is no default, so nothing is deleted by accident.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1062,28 +1220,68 @@
       "type": "object",
       "properties": {
         "dockerfile": {
-          "$ref": "#/definitions/text"
+          "description": "The Dockerfile. Defaults to Dockerfile.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "context": {
-          "$ref": "#/definitions/text"
+          "description": "The build context directory. Defaults to the working directory (.).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "tag": {
-          "$ref": "#/definitions/list"
+          "description": "The image names and tags, one --tag each, e.g. myregistry.azurecr.io/app:1.2.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "target": {
-          "$ref": "#/definitions/text"
+          "description": "The stage to build in a multi-stage Dockerfile.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "platform": {
-          "$ref": "#/definitions/text"
+          "description": "The platform to build for, e.g. linux/amd64.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "buildArgs": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items, one --build-arg each.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "noCache": {
-          "$ref": "#/definitions/flag"
+          "description": "Build without using cached layers. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for docker, e.g. DOCKER_BUILDKIT=1.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1095,19 +1293,44 @@
       "type": "object",
       "properties": {
         "file": {
-          "$ref": "#/definitions/list"
+          "description": "The same compose files as docker-compose-up.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "projectName": {
-          "$ref": "#/definitions/text"
+          "description": "The same project name as docker-compose-up, if it had one.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "volumes": {
-          "$ref": "#/definitions/flag"
+          "description": "Also remove the services' volumes, e.g. a test database's data. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "removeOrphans": {
-          "$ref": "#/definitions/flag"
+          "description": "Also remove containers for services no longer in the compose files. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for docker.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1116,22 +1339,52 @@
       "type": "object",
       "properties": {
         "file": {
-          "$ref": "#/definitions/list"
+          "description": "Compose files, one --file each. Defaults to the one docker compose finds (compose.yaml).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "projectName": {
-          "$ref": "#/definitions/text"
+          "description": "The compose project name, so several runs on one machine don't share containers.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "service": {
-          "$ref": "#/definitions/list"
+          "description": "Only start these services and what they depend on. Defaults to all of them.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "wait": {
-          "$ref": "#/definitions/flag"
+          "description": "Wait until the services are running and healthy. Defaults to true.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "build": {
-          "$ref": "#/definitions/flag"
+          "description": "Build images before starting (--build). Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for docker, which compose files can use as ${KEY}.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1140,16 +1393,36 @@
       "type": "object",
       "properties": {
         "registry": {
-          "$ref": "#/definitions/text"
+          "description": "The registry, e.g. myregistry.azurecr.io or ghcr.io. Defaults to Docker Hub.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "username": {
-          "$ref": "#/definitions/text"
+          "description": "The user name.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "password": {
-          "$ref": "#/definitions/text"
+          "description": "The password or access token; use a secret variable, e.g. $(registry_password).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for docker.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1162,10 +1435,20 @@
       "type": "object",
       "properties": {
         "tag": {
-          "$ref": "#/definitions/list"
+          "description": "The images to push, each with its registry, e.g. myregistry.azurecr.io/app:1.2.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for docker.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1177,16 +1460,36 @@
       "type": "object",
       "properties": {
         "project": {
-          "$ref": "#/definitions/text"
+          "description": "The project or solution to build.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "configuration": {
-          "$ref": "#/definitions/text"
+          "description": "The build configuration. Defaults to Release.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "noRestore": {
-          "$ref": "#/definitions/flag"
+          "description": "Skip the implicit restore, e.g. after a dotnet-restore step. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for dotnet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1198,16 +1501,36 @@
       "type": "object",
       "properties": {
         "project": {
-          "$ref": "#/definitions/text"
+          "description": "The project or solution. Defaults to the one in the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "verifyNoChanges": {
-          "$ref": "#/definitions/flag"
+          "description": "Only check: fail if a file isn't formatted, without changing it. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "severity": {
-          "$ref": "#/definitions/text"
+          "description": "The lowest analyzer severity to fix or report: info, warn or error.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for dotnet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1216,28 +1539,68 @@
       "type": "object",
       "properties": {
         "project": {
-          "$ref": "#/definitions/text"
+          "description": "The project or solution to pack.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "configuration": {
-          "$ref": "#/definitions/text"
+          "description": "The build configuration. Defaults to Release.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "output": {
-          "$ref": "#/definitions/text"
+          "description": "The directory to put the packages in.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "version": {
-          "$ref": "#/definitions/text"
+          "description": "The package version, overriding the project's.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "includeSymbols": {
-          "$ref": "#/definitions/flag"
+          "description": "Also produce symbol packages. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "noBuild": {
-          "$ref": "#/definitions/flag"
+          "description": "Skip building first, e.g. after a dotnet-build step. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "noRestore": {
-          "$ref": "#/definitions/flag"
+          "description": "Skip the implicit restore, e.g. after a dotnet-restore step. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for dotnet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1249,31 +1612,76 @@
       "type": "object",
       "properties": {
         "project": {
-          "$ref": "#/definitions/text"
+          "description": "The project to publish.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "configuration": {
-          "$ref": "#/definitions/text"
+          "description": "The build configuration. Defaults to Release.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "output": {
-          "$ref": "#/definitions/text"
+          "description": "The directory to put the published app in.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "runtime": {
-          "$ref": "#/definitions/text"
+          "description": "A runtime identifier, e.g. linux-x64.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "framework": {
-          "$ref": "#/definitions/text"
+          "description": "The target framework, for a project with several.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "selfContained": {
-          "$ref": "#/definitions/flag"
+          "description": "Include the .NET runtime (true) or not (false). Defaults to what the project says.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "noBuild": {
-          "$ref": "#/definitions/flag"
+          "description": "Skip building first, e.g. after a dotnet-build step. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "noRestore": {
-          "$ref": "#/definitions/flag"
+          "description": "Skip the implicit restore, e.g. after a dotnet-restore step. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for dotnet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1285,13 +1693,28 @@
       "type": "object",
       "properties": {
         "project": {
-          "$ref": "#/definitions/text"
+          "description": "The project or solution. Defaults to the one in the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "lockedMode": {
-          "$ref": "#/definitions/flag"
+          "description": "Fail if the lock file (packages.lock.json) would change. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for dotnet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1300,34 +1723,84 @@
       "type": "object",
       "properties": {
         "project": {
-          "$ref": "#/definitions/list"
+          "description": "The projects or solutions to test.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "configuration": {
-          "$ref": "#/definitions/text"
+          "description": "The build configuration. Defaults to Release.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "noBuild": {
-          "$ref": "#/definitions/flag"
+          "description": "Skip building first, e.g. after a dotnet-build step. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "filter": {
-          "$ref": "#/definitions/text"
+          "description": "A dotnet test --filter expression, to run only some tests.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "noRestore": {
-          "$ref": "#/definitions/flag"
+          "description": "Skip the implicit restore, e.g. after a dotnet-restore step. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "framework": {
-          "$ref": "#/definitions/text"
+          "description": "The target framework to test, e.g. net10.0, for a project with several.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "logger": {
-          "$ref": "#/definitions/list"
+          "description": "Test loggers, one --logger each, e.g. trx or trx;LogFileName=results.trx.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "resultsDirectory": {
-          "$ref": "#/definitions/text"
+          "description": "Where to write test results and coverage, relative to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "collect": {
-          "$ref": "#/definitions/list"
+          "description": "Data collectors, one --collect each, e.g. XPlat Code Coverage.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for dotnet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1339,10 +1812,20 @@
       "type": "object",
       "properties": {
         "toolManifest": {
-          "$ref": "#/definitions/text"
+          "description": "The tool manifest, relative to the working directory. Defaults to the one dotnet finds (.config/dotnet-tools.json).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for dotnet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1351,22 +1834,52 @@
       "type": "object",
       "properties": {
         "url": {
-          "$ref": "#/definitions/text"
+          "description": "The http or https URL to download.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "output": {
-          "$ref": "#/definitions/text"
+          "description": "The file to write, relative to the working directory. Its folder is created if needed.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "sha256": {
-          "$ref": "#/definitions/text"
+          "description": "The file's expected SHA-256 hash, in hex. When given, a download that doesn't match fails.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "headers": {
-          "$ref": "#/definitions/list"
+          "description": "Request headers as Name: value items, e.g. Authorization: Bearer $(token).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "overwrite": {
-          "$ref": "#/definitions/flag"
+          "description": "Replace an existing file. Defaults to true; false makes an existing file an error.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "timeoutSeconds": {
-          "$ref": "#/definitions/number"
+          "description": "How long the whole download may take, in seconds. Defaults to 300.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/number"
+            }
+          ]
         }
       },
       "required": [
@@ -1379,28 +1892,68 @@
       "type": "object",
       "properties": {
         "command": {
-          "$ref": "#/definitions/text"
+          "description": "The program to run.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "arguments": {
-          "$ref": "#/definitions/list"
+          "description": "The arguments, one item each and passed as is. A single string is split the way a shell would, keeping a double-quoted segment as one argument.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "workingDirectory": {
-          "$ref": "#/definitions/text"
+          "description": "Where to run the program, relative to the working directory. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "captureStdoutAs": {
-          "$ref": "#/definitions/text"
+          "description": "A variable to store the trimmed standard output in. If it is a secret, the output isn't logged.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for the program.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "standardInput": {
-          "$ref": "#/definitions/text"
+          "description": "Text written to the program's standard input, e.g. a secret it reads from stdin. Without it, the program gets no input.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "successExitCodes": {
-          "$ref": "#/definitions/numberList"
+          "description": "Exit codes that count as success. Defaults to 0 alone.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/numberList"
+            }
+          ]
         },
         "captureExitCodeAs": {
-          "$ref": "#/definitions/text"
+          "description": "A variable to store the exit code in, for later steps or conditions.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         }
       },
       "required": [
@@ -1412,16 +1965,36 @@
       "type": "object",
       "properties": {
         "directory": {
-          "$ref": "#/definitions/text"
+          "description": "The repository, relative to the working directory. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "ref": {
-          "$ref": "#/definitions/text"
+          "description": "The branch, tag or commit to check out.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "createBranch": {
-          "$ref": "#/definitions/flag"
+          "description": "Create ref as a new branch (git checkout -b). Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for git.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1433,22 +2006,52 @@
       "type": "object",
       "properties": {
         "repository": {
-          "$ref": "#/definitions/text"
+          "description": "The URL or path to clone.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "destination": {
-          "$ref": "#/definitions/text"
+          "description": "The directory to clone into. Defaults to one named after the repository.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "branch": {
-          "$ref": "#/definitions/text"
+          "description": "The branch to check out. Defaults to the remote's default branch.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "depth": {
-          "$ref": "#/definitions/number"
+          "description": "Make a shallow clone with this many commits.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/number"
+            }
+          ]
         },
         "submodules": {
-          "$ref": "#/definitions/flag"
+          "description": "Clone submodules too. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for git, e.g. GIT_TERMINAL_PROMPT=0.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1460,13 +2063,28 @@
       "type": "object",
       "properties": {
         "directory": {
-          "$ref": "#/definitions/text"
+          "description": "The repository, relative to the working directory. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "variablePrefix": {
-          "$ref": "#/definitions/text"
+          "description": "What every variable's name starts with. Defaults to git_.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "tagPrefix": {
-          "$ref": "#/definitions/text"
+          "description": "What a release tag starts with, followed by a digit; git_version is the tag without it, so v1.2.3 gives 1.2.3. Defaults to v.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1475,22 +2093,52 @@
       "type": "object",
       "properties": {
         "directory": {
-          "$ref": "#/definitions/text"
+          "description": "The repository, relative to the working directory. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "remote": {
-          "$ref": "#/definitions/text"
+          "description": "The remote to push to. Defaults to origin.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "ref": {
-          "$ref": "#/definitions/list"
+          "description": "What to push: branches, tags or refspecs, e.g. main or v1.2.3. Defaults to the current branch.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "tags": {
-          "$ref": "#/definitions/flag"
+          "description": "Also push every tag. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "forceWithLease": {
-          "$ref": "#/definitions/flag"
+          "description": "Overwrite the remote only if it hasn't moved since it was fetched (--force-with-lease). Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for git.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1499,22 +2147,52 @@
       "type": "object",
       "properties": {
         "directory": {
-          "$ref": "#/definitions/text"
+          "description": "The repository, relative to the working directory. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "tag": {
-          "$ref": "#/definitions/text"
+          "description": "The tag's name, e.g. v$(version).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "message": {
-          "$ref": "#/definitions/text"
+          "description": "Make an annotated tag with this message. Without it, the tag is lightweight.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "commit": {
-          "$ref": "#/definitions/text"
+          "description": "The commit to tag. Defaults to HEAD.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "force": {
-          "$ref": "#/definitions/flag"
+          "description": "Move the tag if it already exists. Defaults to false, which makes an existing tag an error.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for git.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1526,19 +2204,44 @@
       "type": "object",
       "properties": {
         "package": {
-          "$ref": "#/definitions/list"
+          "description": "The package files, relative to the working directory; each may use wildcards, e.g. artifacts/*.nupkg. One matching nothing is an error.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "source": {
-          "$ref": "#/definitions/text"
+          "description": "The feed URL or a source name from nuget.config. There is no default, so nothing goes to nuget.org by accident.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "apiKey": {
-          "$ref": "#/definitions/text"
+          "description": "The feed's API key; use a secret variable, e.g. $(nuget_api_key).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "skipDuplicate": {
-          "$ref": "#/definitions/flag"
+          "description": "Treat a package version already on the feed as success. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "environmentVariables": {
-          "$ref": "#/definitions/list"
+          "description": "KEY=VALUE items to set as environment variables for dotnet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         }
       },
       "required": [
@@ -1551,13 +2254,28 @@
       "type": "object",
       "properties": {
         "template": {
-          "$ref": "#/definitions/text"
+          "description": "The Scriban template file.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "output": {
-          "$ref": "#/definitions/text"
+          "description": "The file to write.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "allowUndefined": {
-          "$ref": "#/definitions/flag"
+          "description": "Render a variable the workflow doesn't define as empty text instead of failing. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         }
       },
       "required": [
@@ -1570,22 +2288,52 @@
       "type": "object",
       "properties": {
         "from": {
-          "$ref": "#/definitions/text"
+          "description": "The directory the patterns are relative to. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "files": {
-          "$ref": "#/definitions/list"
+          "description": "Glob patterns for the files to change; a pattern starting with ! excludes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "find": {
-          "$ref": "#/definitions/text"
+          "description": "The text to find, or a regular expression when regex is true.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "replace": {
-          "$ref": "#/definitions/text"
+          "description": "The replacement; empty removes what was found. With regex, $1 and ${name} refer to groups.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "regex": {
-          "$ref": "#/definitions/flag"
+          "description": "Treat find as a .NET regular expression. Defaults to false: plain, case-sensitive text.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         },
         "failIfNotFound": {
-          "$ref": "#/definitions/flag"
+          "description": "Fail when the text isn't found in any file. Defaults to true.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         }
       },
       "required": [
@@ -1598,13 +2346,28 @@
       "type": "object",
       "properties": {
         "source": {
-          "$ref": "#/definitions/text"
+          "description": "The base JSON file.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "overlay": {
-          "$ref": "#/definitions/text"
+          "description": "The JSON file merged on top.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "output": {
-          "$ref": "#/definitions/text"
+          "description": "The file to write. It can't be the source, so switching environment never builds on stale values.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         }
       },
       "required": [
@@ -1618,13 +2381,28 @@
       "type": "object",
       "properties": {
         "archive": {
-          "$ref": "#/definitions/text"
+          "description": "The archive. Its extension decides the format.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "to": {
-          "$ref": "#/definitions/text"
+          "description": "The directory to extract into.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "overwrite": {
-          "$ref": "#/definitions/flag"
+          "description": "Replace files that already exist. Defaults to true; false makes an existing file an error.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
         }
       },
       "required": [
@@ -1637,19 +2415,44 @@
       "type": "object",
       "properties": {
         "url": {
-          "$ref": "#/definitions/text"
+          "description": "The URL to request with GET.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "expectedStatus": {
-          "$ref": "#/definitions/numberList"
+          "description": "Status codes that count as healthy. Defaults to any 2xx.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/numberList"
+            }
+          ]
         },
         "contains": {
-          "$ref": "#/definitions/text"
+          "description": "Text the response body must contain, e.g. Healthy.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "timeoutSeconds": {
-          "$ref": "#/definitions/number"
+          "description": "How long to keep trying, in seconds. Defaults to 60.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/number"
+            }
+          ]
         },
         "intervalSeconds": {
-          "$ref": "#/definitions/number"
+          "description": "The pause between attempts, in seconds. Defaults to 2.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/number"
+            }
+          ]
         }
       },
       "required": [
@@ -1661,13 +2464,28 @@
       "type": "object",
       "properties": {
         "from": {
-          "$ref": "#/definitions/text"
+          "description": "The directory to zip; entries are named relative to it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         },
         "files": {
-          "$ref": "#/definitions/list"
+          "description": "Glob patterns for the files to include; a pattern starting with ! excludes. Defaults to everything (**/*).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
         },
         "output": {
-          "$ref": "#/definitions/text"
+          "description": "The zip file to write.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
         }
       },
       "required": [

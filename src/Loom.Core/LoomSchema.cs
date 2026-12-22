@@ -101,7 +101,12 @@ public static class LoomSchema
                 {
                     ["description"] = "The name of a registered task: built in, or from a plugin.",
                     ["anyOf"] = new JsonArray(
-                        new JsonObject { ["enum"] = new JsonArray(tasks.Select(task => (JsonNode)task.Name).ToArray()) },
+                        new JsonObject
+                        {
+                            ["enum"] = new JsonArray(tasks.Select(task => (JsonNode)task.Name).ToArray()),
+                            // Not part of JSON schema, but VS Code shows these beside each completion.
+                            ["enumDescriptions"] = new JsonArray(tasks.Select(task => (JsonNode)(TaskInputs.DescriptionOf(task) ?? "")).ToArray()),
+                        },
                         new JsonObject { ["type"] = "string" }),
                 },
                 ["displayName"] = Described("string", "A label shown in logs; $(name) is expanded. Defaults to the task name."),
@@ -126,12 +131,25 @@ public static class LoomSchema
         foreach (var task in tasks)
         {
             var inputs = TaskInputs.Describe(task);
-            if (inputs.Count == 0)
+            var description = TaskInputs.DescriptionOf(task);
+            if (inputs.Count == 0 && description is null)
             {
                 continue;
             }
 
-            var then = new JsonObject { ["properties"] = new JsonObject { ["inputs"] = Ref(InputsDefinition(task)) } };
+            var properties = new JsonObject();
+            if (description is not null)
+            {
+                // Shown when hovering over the task's name in a step.
+                properties["task"] = new JsonObject { ["description"] = description };
+            }
+
+            if (inputs.Count > 0)
+            {
+                properties["inputs"] = Ref(InputsDefinition(task));
+            }
+
+            var then = new JsonObject { ["properties"] = properties };
             if (inputs.Any(input => input.Required))
             {
                 then["required"] = new JsonArray("inputs");
@@ -161,7 +179,8 @@ public static class LoomSchema
         var properties = new JsonObject();
         foreach (var input in inputs)
         {
-            properties[input.Name] = Ref(ValueDefinition(input.Kind));
+            var value = Ref(ValueDefinition(input.Kind));
+            properties[input.Name] = input.Description is null ? value : Described(value, input.Description);
         }
 
         var schema = new JsonObject { ["type"] = "object", ["properties"] = properties };

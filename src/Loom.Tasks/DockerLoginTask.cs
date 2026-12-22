@@ -7,22 +7,25 @@ namespace Loom.Tasks;
 /// never appears on a command line. Give the password as a secret variable, e.g. <c>$(registry_password)</c>,
 /// so it is also redacted from the log.
 /// </summary>
+[TaskDescription("Runs docker login, passing the password on standard input so it never appears on a command line. Give the password as a secret variable so it is also redacted from the log.")]
 public sealed class DockerLoginTask : ITask
 {
     public string Name => "docker-login";
 
     /// <summary>The registry, e.g. <c>myregistry.azurecr.io</c> or <c>ghcr.io</c>. Defaults to Docker Hub.</summary>
+    [TaskInput(Description = "The registry, e.g. myregistry.azurecr.io or ghcr.io. Defaults to Docker Hub.")]
     public InputString Registry { get; init; }
 
     /// <summary>Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The user name.")]
     public InputString Username { get; init; }
 
     /// <summary>The password or access token. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The password or access token; use a secret variable, e.g. $(registry_password).")]
     public InputString Password { get; init; }
 
     /// <summary><c>KEY=VALUE</c> items to set for <c>docker</c>, e.g. <c>DOCKER_CONFIG=...</c>.</summary>
+    [TaskInput(Description = "KEY=VALUE items to set as environment variables for docker.")]
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

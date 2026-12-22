@@ -5,19 +5,21 @@ using Microsoft.Extensions.Logging;
 namespace Loom.Tasks;
 
 /// <summary>Creates a zip file from the files matching glob patterns, keeping their folders. An existing zip file is replaced.</summary>
+[TaskDescription("Creates a zip file from the files matching glob patterns, keeping their folders. An existing zip file is replaced.")]
 public sealed class ZipTask : ITask
 {
     public string Name => "zip";
 
     /// <summary>The directory to zip; entries are named relative to it. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The directory to zip; entries are named relative to it.")]
     public InputString From { get; init; }
 
     /// <summary>Glob patterns; <c>!</c> excludes. Defaults to everything (<c>**/*</c>).</summary>
+    [TaskInput(Description = "Glob patterns for the files to include; a pattern starting with ! excludes. Defaults to everything (**/*).")]
     public IReadOnlyList<InputString>? Files { get; init; }
 
     /// <summary>The zip file to write. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The zip file to write.")]
     public InputString Output { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

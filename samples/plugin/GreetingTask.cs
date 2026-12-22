@@ -13,6 +13,7 @@ public sealed class GreetingTask : ITask
     public string Name => "greet";
 
     /// <summary>Who to greet; the input is named <c>name</c>. Defaults to "world".</summary>
+    [TaskInput(Name = "name")]
     public InputString Person { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

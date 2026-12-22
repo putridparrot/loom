@@ -23,6 +23,15 @@ internal sealed class SchemaOptions
     public List<string> PluginDirectories { get; init; } = new();
 }
 
+internal sealed class TasksOptions
+{
+    /// <summary>The task to show in detail; null to list every task.</summary>
+    public string? TaskName { get; init; }
+
+    /// <summary>Extra directories to scan for plugin task assemblies, in addition to "loom-plugins" in the current directory.</summary>
+    public List<string> PluginDirectories { get; init; } = new();
+}
+
 internal static class CommandLineParser
 {
     public static SchemaOptions ParseSchema(string[] args)
@@ -48,6 +57,31 @@ internal static class CommandLineParser
         }
 
         return new SchemaOptions { OutputFile = outputFile, PluginDirectories = pluginDirectories };
+    }
+
+    public static TasksOptions ParseTasks(string[] args)
+    {
+        string? taskName = null;
+        var pluginDirectories = new List<string>();
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--plugins":
+                    pluginDirectories.Add(ReadValue(args, ref i));
+                    break;
+
+                case var argument when !argument.StartsWith('-') && taskName is null:
+                    taskName = argument;
+                    break;
+
+                default:
+                    throw new LoomException($"Unexpected argument '{args[i]}' for 'loom tasks'. Usage: loom tasks [<task>] [--plugins <dir>].");
+            }
+        }
+
+        return new TasksOptions { TaskName = taskName, PluginDirectories = pluginDirectories };
     }
 
     private static string ReadValue(string[] args, ref int i) =>

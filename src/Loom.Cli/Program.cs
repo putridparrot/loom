@@ -79,29 +79,26 @@ static async Task<int> RunAsync(string[] args)
 
 static int ListTasks(string[] args)
 {
-    var pluginDirectories = ParsePluginDirectories(args);
+    var options = CommandLineParser.ParseTasks(args);
     using var loggerFactory = LoggerFactory.Create(builder => builder.AddSimpleConsole(o => o.SingleLine = true));
     var logger = loggerFactory.CreateLogger("loom");
 
-    var builtInNames = new HashSet<string>(BuiltInTasks.All().Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
+    var builtIn = BuiltInTasks.All();
+    var builtInNames = new HashSet<string>(builtIn.Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
+    var tasks = builtIn.Concat(LoadPluginTasks(Directory.GetCurrentDirectory(), options.PluginDirectories, logger)).ToList();
 
-    var services = BuiltInTasks.NewServiceCollection();
-    foreach (var pluginTask in LoadPluginTasks(Directory.GetCurrentDirectory(), pluginDirectories, logger))
+    // Building the registry rejects two tasks with the same name, as 'loom run' would.
+    _ = new TaskRegistry(tasks);
+
+    if (options.TaskName is null)
     {
-        services.AddSingleton<ITask>(pluginTask);
+        Console.Write(TaskHelp.List(tasks, builtInNames));
+        return 0;
     }
 
-    var registry = services
-        .AddSingleton<ITaskRegistry, TaskRegistry>()
-        .BuildServiceProvider()
-        .GetRequiredService<ITaskRegistry>();
-
-    Console.WriteLine("Available tasks:");
-    foreach (var name in registry.AvailableTaskNames.Order())
-    {
-        Console.WriteLine(builtInNames.Contains(name) ? $"  {name}" : $"  {name} (plugin)");
-    }
-
+    var task = tasks.FirstOrDefault(t => string.Equals(t.Name, options.TaskName, StringComparison.OrdinalIgnoreCase))
+        ?? throw new LoomException($"Unknown task '{options.TaskName}'. Run 'loom tasks' to list them.");
+    Console.Write(TaskHelp.Describe(task));
     return 0;
 }
 
@@ -133,27 +130,6 @@ static int WriteSchema(string[] args)
     }
 
     return 0;
-}
-
-static List<string> ParsePluginDirectories(string[] args)
-{
-    var directories = new List<string>();
-    for (var i = 0; i < args.Length; i++)
-    {
-        if (args[i] != "--plugins")
-        {
-            continue;
-        }
-
-        if (i + 1 >= args.Length)
-        {
-            throw new LoomException("Option '--plugins' requires a value.");
-        }
-
-        directories.Add(args[++i]);
-    }
-
-    return directories;
 }
 
 static List<ITask> LoadPluginTasks(string workingDirectory, IReadOnlyList<string> explicitDirectories, ILogger logger)
@@ -205,7 +181,8 @@ static void PrintUsage()
 
         Usage:
           loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
-          loom tasks [--plugins <dir>]        List registered task names (built-in and plugin)
+          loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
+          loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
           loom schema [--output <file>] [--plugins <dir>]
                                               Write a JSON schema for *.loom.json files, covering the
                                               registered tasks' inputs (to standard output by default)

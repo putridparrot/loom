@@ -4,15 +4,17 @@ using Microsoft.Extensions.Logging;
 namespace Loom.Tasks;
 
 /// <summary>Deletes the files matching glob patterns. Matching nothing is fine.</summary>
+[TaskDescription("Deletes the files matching glob patterns. Matching nothing is fine.")]
 public sealed class DeleteFilesTask : ITask
 {
     public string Name => "delete-files";
 
     /// <summary>The directory the patterns are relative to. Defaults to the working directory.</summary>
+    [TaskInput(Description = "The directory the patterns are relative to. Defaults to the working directory.")]
     public InputString From { get; init; }
 
     /// <summary>Glob patterns; <c>!</c> excludes. Required, so nothing is deleted by default.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "Glob patterns for the files to delete; a pattern starting with ! excludes. There is no default, so nothing is deleted by accident.")]
     public IReadOnlyList<InputString>? Files { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

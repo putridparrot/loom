@@ -7,12 +7,13 @@ namespace Loom.Tasks;
 /// Empties directories (creating any that don't exist), e.g. an output folder before a build.
 /// A root, the working directory or one of its parents is refused.
 /// </summary>
+[TaskDescription("Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused.")]
 public sealed class CleanDirectoryTask : ITask
 {
     public string Name => "clean-directory";
 
     /// <summary>The directories to empty, relative to the working directory. Required. The input is named <c>directory</c>.</summary>
-    [TaskInput(Name = "directory", Required = true)]
+    [TaskInput(Name = "directory", Required = true, Description = "The directories to empty, relative to the working directory.")]
     public IReadOnlyList<InputString>? Directories { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

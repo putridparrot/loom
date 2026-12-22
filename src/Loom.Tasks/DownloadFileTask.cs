@@ -10,6 +10,7 @@ namespace Loom.Tasks;
 /// temporary name and moved into place only when complete, and when <see cref="Sha256"/> is given,
 /// only if its hash matches, so a failed or tampered download never leaves a file behind.
 /// </summary>
+[TaskDescription("Downloads a URL to a file. The file only appears once the download is complete and, when a hash is given, matches it.")]
 public sealed class DownloadFileTask : ITask
 {
     // One client for every download; each request has its own time limit.
@@ -18,23 +19,27 @@ public sealed class DownloadFileTask : ITask
     public string Name => "download-file";
 
     /// <summary>An http or https URL. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The http or https URL to download.")]
     public InputString Url { get; init; }
 
     /// <summary>The file to write, relative to the working directory. Required. Its folder is created if needed.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The file to write, relative to the working directory. Its folder is created if needed.")]
     public InputString Output { get; init; }
 
     /// <summary>The file's expected SHA-256 hash, in hex. When given, a download that doesn't match fails.</summary>
+    [TaskInput(Description = "The file's expected SHA-256 hash, in hex. When given, a download that doesn't match fails.")]
     public InputString Sha256 { get; init; }
 
     /// <summary>Request headers as <c>Name: value</c> items, e.g. <c>Authorization: Bearer $(token)</c>.</summary>
+    [TaskInput(Description = "Request headers as Name: value items, e.g. Authorization: Bearer $(token).")]
     public IReadOnlyList<InputString>? Headers { get; init; }
 
     /// <summary>Replace an existing file. Defaults to true; false makes one an error.</summary>
+    [TaskInput(Description = "Replace an existing file. Defaults to true; false makes an existing file an error.")]
     public bool? Overwrite { get; init; }
 
     /// <summary>How long the whole download may take. Defaults to 300.</summary>
+    [TaskInput(Description = "How long the whole download may take, in seconds. Defaults to 300.")]
     public int? TimeoutSeconds { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

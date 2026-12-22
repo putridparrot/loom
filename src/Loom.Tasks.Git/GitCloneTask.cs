@@ -3,27 +3,33 @@ using Loom.Core;
 namespace Loom.Tasks.Git;
 
 /// <summary>Runs <c>git clone</c>.</summary>
+[TaskDescription("Runs git clone.")]
 public sealed class GitCloneTask : ITask
 {
     public string Name => "git-clone";
 
     /// <summary>The URL or path to clone. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The URL or path to clone.")]
     public InputString Repository { get; init; }
 
     /// <summary>Where to clone to. git names it after the repository when not set.</summary>
+    [TaskInput(Description = "The directory to clone into. Defaults to one named after the repository.")]
     public InputString Destination { get; init; }
 
     /// <summary>The branch to check out.</summary>
+    [TaskInput(Description = "The branch to check out. Defaults to the remote's default branch.")]
     public InputString Branch { get; init; }
 
     /// <summary>Shallow clone with this many commits.</summary>
+    [TaskInput(Description = "Make a shallow clone with this many commits.")]
     public int? Depth { get; init; }
 
     /// <summary>Clone submodules too. Defaults to false.</summary>
+    [TaskInput(Description = "Clone submodules too. Defaults to false.")]
     public bool? Submodules { get; init; }
 
     /// <summary><c>KEY=VALUE</c> items to set for <c>git</c>, e.g. <c>GIT_TERMINAL_PROMPT=0</c>.</summary>
+    [TaskInput(Description = "KEY=VALUE items to set as environment variables for git, e.g. GIT_TERMINAL_PROMPT=0.")]
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken) =>
