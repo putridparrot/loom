@@ -326,13 +326,16 @@
     <div class="features">
       <div class="feature"><span class="num">01</span><h3>Parallel by default</h3><p>Targets that don't depend on each other run at the same time. <code>--max-parallel</code> caps how many steps run at once.</p></div>
       <div class="feature"><span class="num">02</span><h3>Incremental</h3><p>Declare a target's inputs and outputs, and it is skipped when nothing has changed. Loom compares file contents, not timestamps.</p></div>
-      <div class="feature"><span class="num">03</span><h3>Secrets stay secret</h3><p>Secret values are replaced with <code>***</code> in every log line, including the output of the tools a step runs.</p></div>
+      <div class="feature"><span class="num">03</span><h3>Secrets stay secret</h3><p>Secret values are replaced with <code>***</code> in every log line, including the output of the tools a step runs. A <code>docker-build</code> secret stays out of the image, too.</p></div>
       <div class="feature"><span class="num">04</span><h3>Retries, timeouts, finally</h3><p>Retry a flaky step with a delay that doubles each time, give each attempt a time limit, and add cleanup steps that run even after a failure or Ctrl+C.</p></div>
       <div class="feature"><span class="num">05</span><h3>At home in CI</h3><p>In Azure Pipelines and GitHub Actions, errors become annotations and each step gets its own collapsible log group.</p></div>
-      <div class="feature"><span class="num">06</span><h3>Look before you run</h3><p><code>--list</code> shows targets and parameters, <code>--dry-run</code> shows the plan, and <code>--report</code> writes the run as JSON.</p></div>
+      <div class="feature"><span class="num">06</span><h3>Look before you run</h3><p><code>--list</code> shows targets and parameters, <code>--dry-run</code> shows the plan and what's wrong with it, <code>--report</code> writes the run as JSON, and <code>--log-file</code> keeps the full log.</p></div>
       <div class="feature"><span class="num">07</span><h3>Run exactly what you need</h3><p>Give <code>--target</code> as often as you like, <code>--skip</code> a target whose results you already have, or use <code>--no-deps</code> to run only the targets you named.</p></div>
       <div class="feature"><span class="num">08</span><h3>Services for your tests</h3><p><code>docker-compose-up</code> waits until the services are healthy, and a finally step takes them down again, even when the tests fail.</p></div>
       <div class="feature"><span class="num">09</span><h3>Verified downloads</h3><p><code>download-file</code> checks a SHA-256 hash before the file lands, so a tampered or partial download never reaches the build.</p></div>
+      <div class="feature"><span class="num">10</span><h3>A picture of the build</h3><p><code>--graph</code> prints the targets and what they depend on as a Mermaid flowchart, which GitHub draws in a README or pull request.</p></div>
+      <div class="feature"><span class="num">11</span><h3>Tasks you can test</h3><p>Write your own task, then test it with <code>LoomRunner.Testing</code>: give it inputs, fake the programs it runs, and check what it logged.</p></div>
+      <div class="feature"><span class="num">12</span><h3>Start from a template</h3><p><code>dotnet new loom</code> writes a workflow with build, test and pack targets, ready to run with <code>dotnet run</code>.</p></div>
     </div>
   </div>
 </section>
