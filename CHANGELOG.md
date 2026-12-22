@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - `exec`: `captureStderrAs` stores the trimmed standard error in a variable (kept out of the log
   when the variable is a secret), and `logOutput: false` keeps the program's output, both streams,
