@@ -1479,10 +1479,25 @@ NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 
 `pack` takes the version from a `v*` tag on the commit (with `git-info`), or from `--set git_version=...`;
 otherwise it uses `<Version>` in `Directory.Build.props`. CI does both for a
-tag: pushing `v0.2.1` tests on Windows and Linux, packs version `0.2.1` and publishes it. That
-needs a `NUGET_API_KEY` secret in the repository (or in its `nuget.org` environment, which is
-also where to require an approval before publishing). Publishing skips a version that is
-already on nuget.org rather than failing.
+tag: pushing `v0.2.1` tests on Windows and Linux, packs version `0.2.1` and publishes it.
+Publishing skips a version that is already on nuget.org rather than failing.
+
+CI publishes with nuget.org **trusted publishing**, so no API key is stored in GitHub. The
+`publish` job exchanges GitHub's OIDC token for a nuget.org key that lasts an hour
+(`NuGet/login`). That needs, once:
+
+1. On nuget.org: your profile name → **Trusted Publishing** → add a policy with repository owner
+   `putridparrot`, repository `loom`, workflow file `ci.yml` (the file name only) and
+   environment `nuget.org`. Set its scope to allow publishing new packages as well as new
+   versions (the first release creates the packages), and its glob pattern to `LoomRunner.*`,
+   so the policy covers only Loom's packages and not everything the account owns.
+2. In GitHub: a `nuget.org` environment (Settings → Environments; add yourself as a required
+   reviewer to approve each release), and a `NUGET_USER` secret holding your nuget.org profile
+   name, not your email address.
+
+A new policy may start as temporarily active for 7 days and lapse if nothing is published in
+that time (nuget.org lets you restart the window). The first successful publish makes it
+permanent. Publishing locally still takes an API key: `NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish`.
 
 The packages are named `LoomRunner.*` because `Loom.*` is taken on nuget.org. Namespaces,
 assemblies and the installed command are still `Loom`/`loom`. The package ID is set by
