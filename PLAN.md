@@ -141,10 +141,14 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   file still takes precedence.
 - [x] A task provider: a VS Code task per target, from `--list --json` (the default target is in
   the Build group), and `"type": "loom"` tasks in `tasks.json`.
-- [ ] A problem matcher for failed steps. The failure lines (`fail: Step 'x' failed: ...`) name no
-  file, which a problem matcher needs. Either the extension runs the process itself
-  (`CustomExecution`) and reports failures as diagnostics on the workflow file, or Loom prints a
-  file location for a failed step.
+- [x] Failed steps in the Problems panel (extension 0.1.1). The failure lines (`fail: Step 'x'
+  failed: ...`) name no file, so a plain problem matcher can't work. **Decided:** each task passes
+  `--report <file>` (in the extension's workspace storage); when the task ends, the extension reads
+  the report's `failures` and puts each one on the line of the workflow file that names the step
+  (or its target, else the first line). The run stays an ordinary `ProcessExecution`, so the
+  terminal and Ctrl+C behave as before, and it works with the released 0.2.0 tool. C# workflows
+  also get `$msCompile` for their compile errors. Not chosen: `CustomExecution` (loses a real
+  Ctrl+C on Windows) and file locations from Loom (needs source positions for every step).
 - [x] Commands: "Loom: Run Target...", "Loom: Dry Run...", "Loom: Refresh Targets", and a
   Targets view in the Explorer with run and dry run buttons
 - [x] Finds `loom` (the `loom.path` setting, then `PATH`, then `~/.dotnet/tools`), or offers

@@ -23,6 +23,8 @@ export interface RunRequest {
   dryRun?: boolean;
   /** List the targets as JSON (`--list --json`) instead of running anything. */
   list?: boolean;
+  /** Write a run report there (`--report`), which the extension reads for failures. */
+  reportPath?: string;
 }
 
 export interface CommandLine {
@@ -48,6 +50,9 @@ export function commandLine(file: string, loomPath: string, request: RunRequest 
     }
     if (request.dryRun) {
       loomArgs.push('--dry-run');
+    }
+    if (request.reportPath) {
+      loomArgs.push('--report', request.reportPath);
     }
   }
 

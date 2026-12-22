@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Failed steps show in the Problems panel, on the line of the workflow file that defines them.
+  Runs write a report (`--report`), which the extension reads when the run ends.
+- A C# workflow's compile errors link to their line (`$msCompile`).
+
 ## 0.1.0
 
 First preview.

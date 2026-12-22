@@ -1,0 +1,10 @@
+{
+  "targets": {
+    "broken": {
+      "description": "Fails on purpose, for the extension tests",
+      "steps": [
+        { "task": "exec", "displayName": "explode", "inputs": { "command": "dotnet", "arguments": "no-such-command" } }
+      ]
+    }
+  }
+}

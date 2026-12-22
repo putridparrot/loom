@@ -35,6 +35,11 @@ suite('workflows', () => {
     });
   });
 
+  test('a run can write a report, for its failures', () => {
+    const line = commandLine(path.join(folder, 'workflow.loom.cs'), 'loom', { target: 'test', reportPath: '/tmp/r.json' });
+    assert.deepStrictEqual(line.args, ['run', 'workflow.loom.cs', '--', '--target', 'test', '--report', '/tmp/r.json']);
+  });
+
   test('listing asks for --list --json and ignores target and dry run', () => {
     const line = commandLine(path.join(folder, 'workflow.loom.cs'), 'loom', { list: true, target: 'x', dryRun: true });
     assert.deepStrictEqual(line.args, ['run', 'workflow.loom.cs', '--', '--list', '--json']);

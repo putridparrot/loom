@@ -24,21 +24,53 @@ suite('extension', () => {
     return vscode.workspace.fs.stat(schema);
   });
 
-  // Needs a built loom tool: CI sets LOOM_TEST_PATH to src/Loom.Cli's output.
-  test('provides a task for each target of a JSON project', async function () {
-    const loomPath = process.env.LOOM_TEST_PATH;
-    if (!loomPath) {
-      this.skip();
-    }
-    await vscode.workspace.getConfiguration('loom').update('path', loomPath, vscode.ConfigurationTarget.Workspace);
-    try {
+  // The tests below need a built loom tool: CI sets LOOM_TEST_PATH to src/Loom.Cli's output.
+  suite('with loom', () => {
+    suiteSetup(async function () {
+      const loomPath = process.env.LOOM_TEST_PATH;
+      if (!loomPath) {
+        this.skip();
+      }
+      await vscode.workspace.getConfiguration('loom').update('path', loomPath, vscode.ConfigurationTarget.Workspace);
+    });
+
+    suiteTeardown(async () => {
+      await vscode.workspace.getConfiguration('loom').update('path', undefined, vscode.ConfigurationTarget.Workspace);
+    });
+
+    async function loomTask(file: string, target: string): Promise<vscode.Task> {
       const tasks = await vscode.tasks.fetchTasks({ type: 'loom' });
-      const build = tasks.find((task) => task.name === 'build');
-      assert.ok(build, `a "build" task, among: ${tasks.map((task) => task.name).join(', ')}`);
+      const task = tasks.find((t) => t.definition.file === file && t.definition.target === target);
+      assert.ok(task, `a task for ${file} ${target}, among: ${tasks.map((t) => t.name).join(', ')}`);
+      return task;
+    }
+
+    test('provides a task for each target of a JSON project', async () => {
+      const build = await loomTask('demo.loom.json', 'build');
+      assert.strictEqual(build.name, 'build - demo.loom.json');
       assert.strictEqual(build.detail, 'Say hello');
       assert.strictEqual(build.group?.id, vscode.TaskGroup.Build.id);
-    } finally {
-      await vscode.workspace.getConfiguration('loom').update('path', undefined, vscode.ConfigurationTarget.Workspace);
-    }
+    });
+
+    test("shows a failed step in the Problems panel, on the step's line", async () => {
+      const task = await loomTask('failing.loom.json', 'broken');
+      const file = vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, 'failing.loom.json');
+
+      const changed = new Promise<void>((resolve) => {
+        const listener = vscode.languages.onDidChangeDiagnostics((e) => {
+          if (e.uris.some((uri) => uri.fsPath === file.fsPath) && vscode.languages.getDiagnostics(file).length > 0) {
+            listener.dispose();
+            resolve();
+          }
+        });
+      });
+      await vscode.tasks.executeTask(task);
+      await changed;
+
+      const [diagnostic] = vscode.languages.getDiagnostics(file);
+      assert.strictEqual(diagnostic.source, 'loom');
+      assert.strictEqual(diagnostic.range.start.line, 5);
+      assert.match(diagnostic.message, /^\[broken\] explode: Step 'explode': 'dotnet' exited with code 1\.$/);
+    });
   });
 });

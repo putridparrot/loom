@@ -1,0 +1,76 @@
+import { WorkflowKind } from './workflows';
+
+/** A failed step, from the `failures` of a run report (`--report`, version 1). */
+export interface Failure {
+  target: string;
+  step: string;
+  message: string;
+}
+
+export function parseReportFailures(text: string): Failure[] {
+  const report = JSON.parse(text) as { version?: unknown; failures?: unknown };
+  if (report?.version !== 1 || !Array.isArray(report.failures)) {
+    return [];
+  }
+  return report.failures
+    .filter((f): f is Failure => typeof f?.target === 'string' && typeof f?.step === 'string')
+    .map((f) => ({ target: f.target, step: f.step, message: typeof f.message === 'string' ? f.message : 'Failed.' }));
+}
+
+/** Where a failure is reported in the workflow file: zero-based line, and the columns to underline. */
+export interface Location {
+  line: number;
+  start: number;
+  end: number;
+}
+
+/**
+ * Finds the line that defines a failed step, as well as it can from the text: the step's name as a
+ * string literal (after its target, in a JSON project), else the target's name, else the first line.
+ * A step named at runtime, such as one from ForEach, falls back to its target.
+ */
+export function locateFailure(kind: WorkflowKind, text: string, failure: Failure): Location {
+  const targetAt =
+    kind === 'json'
+      ? indexOfJsonKey(text, failure.target, Math.max(0, indexOfJsonKey(text, 'targets', 0)))
+      : indexOfLiteral(text, failure.target, 0);
+  const stepAt = indexOfLiteral(text, failure.step, kind === 'json' && targetAt >= 0 ? targetAt : 0);
+  const found = stepAt >= 0 ? stepAt : targetAt;
+  return found >= 0 ? lineAround(text, found) : lineAround(text, 0);
+}
+
+/** A string literal as JSON and C# both write it (for the characters a step name normally has). */
+function literal(value: string): string {
+  return JSON.stringify(value);
+}
+
+function indexOfLiteral(text: string, value: string, from: number): number {
+  return text.indexOf(literal(value), from);
+}
+
+function indexOfJsonKey(text: string, key: string, from: number): number {
+  const pattern = new RegExp(`${escapeRegExp(literal(key))}\\s*:`, 'g');
+  pattern.lastIndex = from;
+  return pattern.exec(text)?.index ?? -1;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function lineAround(text: string, index: number): Location {
+  const lineStart = index === 0 ? 0 : text.lastIndexOf('\n', index - 1) + 1;
+  const lineEndAt = text.indexOf('\n', index);
+  const lineText = text.slice(lineStart, lineEndAt < 0 ? text.length : lineEndAt).replace(/\r$/, '');
+  const line = countNewlines(text, lineStart);
+  const start = lineText.length - lineText.trimStart().length;
+  return { line, start, end: Math.max(start + 1, lineText.trimEnd().length) };
+}
+
+function countNewlines(text: string, before: number): number {
+  let count = 0;
+  for (let i = text.indexOf('\n'); i >= 0 && i < before; i = text.indexOf('\n', i + 1)) {
+    count++;
+  }
+  return count;
+}
