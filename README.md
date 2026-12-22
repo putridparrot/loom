@@ -1538,6 +1538,25 @@ stored in GitHub. That needs, once:
    `ci.yml` and environment `vscode-marketplace`.
 2. In GitHub: a `vscode-marketplace` environment that only `vscode-v*` tags may deploy to.
 
+CI can also publish the same `.vsix` to **Open VSX** (open-vsx.org), for VSCodium, Cursor and
+other editors that don't use the Microsoft Marketplace. That step is **off for now**: it runs only
+when the repository variable `OPENVSX_ENABLED` is `true`
+(`gh variable set OPENVSX_ENABLED --body true`), which waits on the open-vsx.org account. Open
+VSX's trusted publishing only works once the extension has a version there, so the setup is in
+two stages:
+
+1. Once: sign in to open-vsx.org with GitHub, link an Eclipse account (its GitHub username must
+   match) and sign the Publisher Agreement (avatar → Settings → Profile). Generate an access
+   token (Settings → Access Tokens), create the namespace with
+   `npx ovsx create-namespace putridparrot -p <token>`, and store the token as an `OVSX_PAT`
+   secret on the `vscode-marketplace` environment, and set `OPENVSX_ENABLED` to `true`. The next
+   `vscode-v*` release publishes with it.
+2. Then: claim the `putridparrot` namespace by opening an issue at
+   github.com/EclipseFdn/open-vsx.org, so versions show as verified. Once you own it, add a
+   trusted publisher (Settings → Trusted Publishers: GitHub Actions, owner `putridparrot`,
+   repository `loom`, workflow `ci.yml`, environment `vscode-marketplace`) and delete the
+   `OVSX_PAT` secret. Without the secret, CI publishes with `--trusted-publishing`.
+
 ## Changes
 
 See [CHANGELOG.md](CHANGELOG.md), which also lists what changed for anyone who built against 0.1.0.
