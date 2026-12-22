@@ -7,27 +7,33 @@ namespace Loom.Tasks.Git;
 /// the token CI checks out with); to pass a token yourself, use an <c>http.extraHeader</c> in
 /// <see cref="EnvironmentVariables"/> (<c>GIT_CONFIG_*</c>) rather than putting it in a URL.
 /// </summary>
+[TaskDescription("Runs git push, using the credentials git is already configured with.")]
 public sealed class GitPushTask : ITask
 {
     public string Name => "git-push";
 
     /// <summary>The repository, relative to the workflow's working directory. Defaults to <c>.</c>.</summary>
+    [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]
     public InputString Directory { get; init; }
 
     /// <summary>Defaults to <c>origin</c>.</summary>
+    [TaskInput(Description = "The remote to push to. Defaults to origin.")]
     public InputString Remote { get; init; }
 
     /// <summary>What to push: branches, tags or refspecs, e.g. <c>v1.2.3</c> or <c>main</c>. Defaults to git's own default (the current branch). The input is named <c>ref</c>.</summary>
-    [TaskInput(Name = "ref")]
+    [TaskInput(Name = "ref", Description = "What to push: branches, tags or refspecs, e.g. main or v1.2.3. Defaults to the current branch.")]
     public IReadOnlyList<InputString>? Refs { get; init; }
 
     /// <summary>Also push every tag (<c>--tags</c>). Defaults to false.</summary>
+    [TaskInput(Description = "Also push every tag. Defaults to false.")]
     public bool? Tags { get; init; }
 
     /// <summary>Overwrite the remote only if it hasn't moved since it was fetched (<c>--force-with-lease</c>). Defaults to false.</summary>
+    [TaskInput(Description = "Overwrite the remote only if it hasn't moved since it was fetched (--force-with-lease). Defaults to false.")]
     public bool? ForceWithLease { get; init; }
 
     /// <summary><c>KEY=VALUE</c> items to set for <c>git</c>.</summary>
+    [TaskInput(Description = "KEY=VALUE items to set as environment variables for git.")]
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

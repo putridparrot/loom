@@ -3,21 +3,25 @@ using Loom.Core;
 namespace Loom.Tasks.Git;
 
 /// <summary>Runs <c>git checkout</c> in an existing repository.</summary>
+[TaskDescription("Runs git checkout in an existing repository.")]
 public sealed class GitCheckoutTask : ITask
 {
     public string Name => "git-checkout";
 
     /// <summary>The repository, relative to the workflow's working directory. Defaults to <c>.</c>.</summary>
+    [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]
     public InputString Directory { get; init; }
 
     /// <summary>A branch, tag or commit. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The branch, tag or commit to check out.")]
     public InputString Ref { get; init; }
 
     /// <summary>Create <see cref="Ref"/> as a new branch (<c>git checkout -b</c>). Defaults to false.</summary>
+    [TaskInput(Description = "Create ref as a new branch (git checkout -b). Defaults to false.")]
     public bool? CreateBranch { get; init; }
 
     /// <summary><c>KEY=VALUE</c> items to set for <c>git</c>.</summary>
+    [TaskInput(Description = "KEY=VALUE items to set as environment variables for git.")]
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

@@ -10,6 +10,7 @@ namespace Loom.Tasks;
 /// file keeps its encoding (and byte order mark) and line endings. By default it fails when the
 /// text isn't found in any file, so a typo in <see cref="Find"/> doesn't pass silently.
 /// </summary>
+[TaskDescription("Replaces text in the files matching glob patterns, e.g. to stamp a version, keeping each file's encoding and line endings. By default it fails when the text isn't found.")]
 public sealed class ReplaceInFileTask : ITask
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(5);
@@ -17,23 +18,27 @@ public sealed class ReplaceInFileTask : ITask
     public string Name => "replace-in-file";
 
     /// <summary>The directory the patterns are relative to. Defaults to the working directory.</summary>
+    [TaskInput(Description = "The directory the patterns are relative to. Defaults to the working directory.")]
     public InputString From { get; init; }
 
     /// <summary>Glob patterns for the files to change; <c>!</c> excludes. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "Glob patterns for the files to change; a pattern starting with ! excludes.")]
     public IReadOnlyList<InputString>? Files { get; init; }
 
     /// <summary>The text to find, or a regular expression with <see cref="Regex"/>. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The text to find, or a regular expression when regex is true.")]
     public InputString Find { get; init; }
 
     /// <summary>The replacement; empty removes what was found. With <see cref="Regex"/>, <c>$1</c> and <c>${name}</c> refer to groups.</summary>
+    [TaskInput(Description = "The replacement; empty removes what was found. With regex, $1 and ${name} refer to groups.")]
     public InputString Replace { get; init; }
 
     /// <summary>Treat <see cref="Find"/> as a .NET regular expression. Defaults to false (plain text, case-sensitive).</summary>
+    [TaskInput(Description = "Treat find as a .NET regular expression. Defaults to false: plain, case-sensitive text.")]
     public bool? Regex { get; init; }
 
     /// <summary>Fail when nothing was found in any file. Defaults to true.</summary>
+    [TaskInput(Description = "Fail when the text isn't found in any file. Defaults to true.")]
     public bool? FailIfNotFound { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

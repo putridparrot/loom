@@ -42,6 +42,45 @@ public class SchemaTests
         Assert.Contains(required, name => error.Message.Contains($"missing required input '{name}'", StringComparison.Ordinal));
     }
 
+    // loom tasks, the schema and editors show these to people writing JSON workflows, so every
+    // built-in task and input has one, written as plain text rather than XML doc markup.
+    [Theory]
+    [MemberData(nameof(BuiltInTaskNames))]
+    public void EveryBuiltInTask_DescribesItselfAndEachInput(string taskName)
+    {
+        var task = BuiltInTasks.All().Single(t => t.Name == taskName);
+
+        var descriptions = TaskInputs.Describe(task).Select(input => (Of: input.Name, Text: input.Description))
+            .Prepend((Of: "the task", Text: TaskInputs.DescriptionOf(task)))
+            .ToList();
+
+        Assert.All(descriptions, description =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(description.Text), $"No description for {description.Of}.");
+            Assert.EndsWith(".", description.Text);
+            Assert.DoesNotContain("<", description.Text);
+        });
+    }
+
+    [Fact]
+    public void TheSchema_CarriesTaskAndInputDescriptions()
+    {
+        var schema = LoomSchema.Generate([new DescribedTask(), new StringInputsTask()]);
+        var step = schema["definitions"]!["step"]!;
+
+        var taskEnum = step["properties"]!["task"]!["anyOf"]![0]!;
+        Assert.Equal(["described", "string-inputs"], taskEnum["enum"]!.AsArray().Select(name => name!.GetValue<string>()));
+        Assert.Equal(["Does a thing.", ""], taskEnum["enumDescriptions"]!.AsArray().Select(text => text!.GetValue<string>()));
+
+        var rule = Assert.Single(step["allOf"]!.AsArray());
+        Assert.Equal("Does a thing.", rule!["then"]!["properties"]!["task"]!["description"]!.GetValue<string>());
+
+        var inputs = schema["definitions"]!["inputs-described"]!["properties"]!;
+        Assert.Equal("The file to read.", inputs["sourceFile"]!["description"]!.GetValue<string>());
+        Assert.Equal("#/definitions/text", inputs["sourceFile"]!["allOf"]![0]!["$ref"]!.GetValue<string>());
+        Assert.Null(inputs["force"]!["description"]);
+    }
+
     [Fact]
     public void TheSchemaOnTheWebsite_IsUpToDate()
     {
@@ -114,7 +153,7 @@ public class SchemaTests
 
         Assert.Equal(
             [
-                new TaskInputDescriptor("sourceFile", TaskInputKind.Text, Required: true),
+                new TaskInputDescriptor("sourceFile", TaskInputKind.Text, Required: true, "The file to read."),
                 new TaskInputDescriptor("tag", TaskInputKind.List, Required: false),
                 new TaskInputDescriptor("force", TaskInputKind.Flag, Required: false),
                 new TaskInputDescriptor("count", TaskInputKind.Number, Required: false),
@@ -176,11 +215,12 @@ public class SchemaTests
         public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
+    [TaskDescription("Does a thing.")]
     private sealed class DescribedTask : ITask
     {
         public string Name => "described";
 
-        [TaskInput(Required = true)]
+        [TaskInput(Required = true, Description = "The file to read.")]
         public InputString SourceFile { get; init; }
 
         [TaskInput(Name = "tag")]

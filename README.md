@@ -1197,7 +1197,8 @@ dotnet run --project src/Loom.Cli -- run myapp.loom.json --target docker --set b
 
 ```text
 loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
-loom tasks [--plugins <dir>]        List registered task names (built-in and plugin)
+loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
+loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
 loom schema [--output <file>] [--plugins <dir>]
                                     Write a JSON schema for *.loom.json files, covering the
                                     registered tasks' inputs (to standard output by default)
@@ -1331,6 +1332,39 @@ option properties (`InputString`, `bool?`, `int?`, `IReadOnlyList<InputString>?`
 named differently from its property, with `[TaskInput(Name = "tag", Required = true)]`. A task
 with no option properties, such as one that only reads `context.Inputs`, accepts any inputs in
 the schema.
+
+Describe the task with `[TaskDescription]` and each input with `Description`, in plain text for
+people writing JSON workflows. `loom tasks` and `loom tasks <name>` show them, and so does the
+schema, so editors show them on hover and in completion:
+
+```csharp
+[TaskDescription("Logs a greeting and stores it in the greeting variable.")]
+public sealed class GreetingTask : ITask
+{
+    public string Name => "greet";
+
+    [TaskInput(Name = "name", Description = "Who to greet. Defaults to world.")]
+    public InputString Person { get; init; }
+
+    [TaskInput(Description = "Shout it. Defaults to false.")]
+    public bool? Loud { get; init; }
+    // ...
+}
+```
+
+```text
+$ loom tasks greet --plugins loom-plugins
+greet
+
+  Logs a greeting and stores it in the greeting variable.
+
+Inputs:
+  name  text        Who to greet. Defaults to world.
+  loud  true/false  Shout it. Defaults to false.
+```
+
+`[TaskDescription]` and `Description` arrived after 0.2.1; with an older `LoomRunner.Core`, leave
+them out.
 
 **Give each plugin its own subfolder** (`loom-plugins/PluginA/`, `loom-plugins/PluginB/` -
 exactly what `dotnet publish -o loom-plugins/PluginA` produces), rather than dropping every

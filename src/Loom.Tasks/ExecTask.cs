@@ -10,27 +10,32 @@ namespace Loom.Tasks;
 /// purpose-built task once a given invocation is common enough to be worth its own inputs
 /// and error handling; until then, <c>exec</c> covers it.
 /// </summary>
+[TaskDescription("Runs any external program: the escape hatch for tools without a task of their own, such as helm, kubectl, az or a deploy script.")]
 public sealed class ExecTask : ITask
 {
     public string Name => "exec";
 
     /// <summary>The program to run. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The program to run.")]
     public InputString Command { get; init; }
 
     /// <summary>
     /// One item per argument, passed as is. As a string input instead, it's split the way a shell
     /// would (a double-quoted segment stays one argument) before <c>$(name)</c> tokens are expanded.
     /// </summary>
+    [TaskInput(Description = "The arguments, one item each and passed as is. A single string is split the way a shell would, keeping a double-quoted segment as one argument.")]
     public IReadOnlyList<InputString>? Arguments { get; init; }
 
     /// <summary>Relative to the workflow's working directory. Defaults to it.</summary>
+    [TaskInput(Description = "Where to run the program, relative to the working directory. Defaults to the working directory.")]
     public InputString WorkingDirectory { get; init; }
 
     /// <summary>A variable to store the trimmed standard output in. If it's a secret, the output isn't logged.</summary>
+    [TaskInput(Description = "A variable to store the trimmed standard output in. If it is a secret, the output isn't logged.")]
     public InputString CaptureStdoutAs { get; init; }
 
     /// <summary><c>KEY=VALUE</c> items to set for the command.</summary>
+    [TaskInput(Description = "KEY=VALUE items to set as environment variables for the program.")]
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
     /// <summary>
@@ -38,12 +43,15 @@ public sealed class ExecTask : ITask
     /// hand a command a secret it reads from stdin without putting it on the command line. Without
     /// it, the command gets no input: a prompt sees end-of-input rather than waiting.
     /// </summary>
+    [TaskInput(Description = "Text written to the program's standard input, e.g. a secret it reads from stdin. Without it, the program gets no input.")]
     public InputString StandardInput { get; init; }
 
     /// <summary>Exit codes that count as success. Defaults to 0 alone. E.g. <c>[0, 1]</c> for a tool that exits 1 for "changes found".</summary>
+    [TaskInput(Description = "Exit codes that count as success. Defaults to 0 alone.")]
     public IReadOnlyList<int>? SuccessExitCodes { get; init; }
 
     /// <summary>A variable to store the exit code in, for later steps or conditions; useful with <see cref="SuccessExitCodes"/>.</summary>
+    [TaskInput(Description = "A variable to store the exit code in, for later steps or conditions.")]
     public InputString CaptureExitCodeAs { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

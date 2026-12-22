@@ -9,6 +9,7 @@ namespace Loom.Tasks;
 /// out: a health check after a deploy, or a wait for a container started in an earlier step.
 /// Connection errors and unexpected answers are retried alike.
 /// </summary>
+[TaskDescription("Requests a URL until it answers as expected, or fails when the timeout runs out: a health check after a deploy, or a wait for a container to start.")]
 public sealed class WaitForHttpTask : ITask
 {
     private static readonly HttpClient Client = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(1) })
@@ -19,19 +20,23 @@ public sealed class WaitForHttpTask : ITask
     public string Name => "wait-for-http";
 
     /// <summary>The URL to request with GET. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The URL to request with GET.")]
     public InputString Url { get; init; }
 
     /// <summary>Status codes that count as healthy. Defaults to any 2xx.</summary>
+    [TaskInput(Description = "Status codes that count as healthy. Defaults to any 2xx.")]
     public IReadOnlyList<int>? ExpectedStatus { get; init; }
 
     /// <summary>Text the response body must contain, e.g. <c>Healthy</c>. Optional.</summary>
+    [TaskInput(Description = "Text the response body must contain, e.g. Healthy.")]
     public InputString Contains { get; init; }
 
     /// <summary>How long to keep trying. Defaults to 60 seconds.</summary>
+    [TaskInput(Description = "How long to keep trying, in seconds. Defaults to 60.")]
     public int? TimeoutSeconds { get; init; }
 
     /// <summary>The pause between attempts. Defaults to 2 seconds.</summary>
+    [TaskInput(Description = "The pause between attempts, in seconds. Defaults to 2.")]
     public int? IntervalSeconds { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

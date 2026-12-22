@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Every built-in task describes itself and its inputs. `loom tasks` lists the tasks with what each
+  does, and `loom tasks <task>` shows one task's inputs: their kind, whether they're required, and
+  what they do.
+- The JSON schema carries the descriptions, so editors show them on hover and in completion.
+- Plugin tasks can do the same with `[TaskDescription]` and `[TaskInput(Description = ...)]`.
+
 ## 0.2.1
 
 - The NuGet packages have an icon (`assets/icon.png`, drawn by `assets/make-icon.ps1`).

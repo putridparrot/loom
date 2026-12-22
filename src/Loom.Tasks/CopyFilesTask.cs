@@ -4,24 +4,29 @@ using Microsoft.Extensions.Logging;
 namespace Loom.Tasks;
 
 /// <summary>Copies files matching glob patterns into a directory, keeping their folders unless flattened.</summary>
+[TaskDescription("Copies the files matching glob patterns into a directory, keeping their folders unless flattened.")]
 public sealed class CopyFilesTask : ITask
 {
     public string Name => "copy-files";
 
     /// <summary>The directory the patterns are relative to. Defaults to the working directory.</summary>
+    [TaskInput(Description = "The directory the patterns are relative to. Defaults to the working directory.")]
     public InputString From { get; init; }
 
     /// <summary>Glob patterns; <c>!</c> excludes. Defaults to everything (<c>**/*</c>).</summary>
+    [TaskInput(Description = "Glob patterns for the files to copy; a pattern starting with ! excludes. Defaults to everything (**/*).")]
     public IReadOnlyList<InputString>? Files { get; init; }
 
     /// <summary>The destination directory, created if needed. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The destination directory, created if needed.")]
     public InputString To { get; init; }
 
     /// <summary>Put every file directly in <see cref="To"/> instead of keeping its folders. Two files with the same name are then an error. Defaults to false.</summary>
+    [TaskInput(Description = "Put every file directly in the destination instead of keeping its folders; two files with the same name are then an error. Defaults to false.")]
     public bool? Flatten { get; init; }
 
     /// <summary>Replace files that already exist. Defaults to true.</summary>
+    [TaskInput(Description = "Replace files that already exist. Defaults to true.")]
     public bool? Overwrite { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

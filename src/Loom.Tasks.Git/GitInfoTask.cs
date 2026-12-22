@@ -15,14 +15,17 @@ namespace Loom.Tasks.Git;
 /// and <c>GITHUB_REF</c> in GitHub Actions, <c>BUILD_SOURCEBRANCH</c> in Azure Pipelines.</para>
 /// <para>A variable given with <c>--set</c> isn't overwritten, so <c>--set git_version=1.2.3-dev</c> still wins.</para>
 /// </remarks>
+[TaskDescription("Sets variables describing the current commit, for versions, image tags and labels: git_commit, git_short_commit, git_branch, git_tag, git_version and git_dirty.")]
 public sealed class GitInfoTask : ITask
 {
     public string Name => "git-info";
 
     /// <summary>The repository, relative to the workflow's working directory. Defaults to <c>.</c>.</summary>
+    [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]
     public InputString Directory { get; init; }
 
     /// <summary>Starts every variable's name. Defaults to <c>git_</c>.</summary>
+    [TaskInput(Description = "What every variable's name starts with. Defaults to git_.")]
     public InputString VariablePrefix { get; init; }
 
     /// <summary>
@@ -30,6 +33,7 @@ public sealed class GitInfoTask : ITask
     /// release tag. <c>git_version</c> is the tag without it (<c>v1.2.3</c> gives <c>1.2.3</c>), and
     /// empty when the commit has no such tag. Defaults to <c>v</c>; an empty prefix makes any tag a version.
     /// </summary>
+    [TaskInput(Description = "What a release tag starts with, followed by a digit; git_version is the tag without it, so v1.2.3 gives 1.2.3. Defaults to v.")]
     public InputString TagPrefix { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

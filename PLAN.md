@@ -212,12 +212,16 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
 
 Written 2026-12-22, once the packages and the extension were published.
 
-- [ ] Release `v0.2.1`: the package icon and the `git-info` release-tag fix.
-- [ ] Task descriptions: each task describes itself and its inputs, from the code. `loom tasks`
+- [x] Release `v0.2.1`: the package icon and the `git-info` release-tag fix.
+- [x] Task descriptions: each task describes itself and its inputs, from the code. `loom tasks`
   shows them, `loom tasks <name>` shows one task's usage, and the JSON schema carries them as
   `description`, so editors (the extension included) show them in hover and completion. Plugin
-  tasks can do the same. Builds on `[TaskInput]` (phase 12). Decide where the text lives
-  (attributes, or the XML doc comments the tasks already have) before starting.
+  tasks can do the same. Builds on `[TaskInput]` (phase 12).
+  **Decided:** the text lives in attributes (`[TaskDescription]`, `[TaskInput(Description)]`),
+  not the XML doc comments, so it's there at runtime without shipping XML files, and is written
+  for people writing JSON rather than C#. The task list goes in the schema's `enumDescriptions`,
+  which VS Code shows beside each completion. A test requires a description for every built-in
+  task and input. The extension picks them up when it's next released with a fresh schema.
 - [ ] A `dotnet new` template: `dotnet new loom` creates a working `workflow.loom.cs` that uses the
   published packages (`#:package`), with a target or two and a parameter.
 - [ ] Validate the plan in `--dry-run`: report unknown tasks, missing required inputs and undefined

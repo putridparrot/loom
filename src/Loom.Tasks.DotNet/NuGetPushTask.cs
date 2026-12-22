@@ -3,6 +3,7 @@ using Loom.Core;
 namespace Loom.Tasks.DotNet;
 
 /// <summary>Runs <c>dotnet nuget push</c> for each package.</summary>
+[TaskDescription("Runs dotnet nuget push for each package.")]
 public sealed class NuGetPushTask : ITask
 {
     public string Name => "nuget-push";
@@ -11,20 +12,23 @@ public sealed class NuGetPushTask : ITask
     /// Package files, absolute or relative to the working directory; each may use wildcards
     /// (e.g. <c>artifacts/*.nupkg</c>), and one matching nothing is an error. Required. The input is named <c>package</c>.
     /// </summary>
-    [TaskInput(Name = "package", Required = true)]
+    [TaskInput(Name = "package", Required = true, Description = "The package files, relative to the working directory; each may use wildcards, e.g. artifacts/*.nupkg. One matching nothing is an error.")]
     public IReadOnlyList<InputString>? Packages { get; init; }
 
     /// <summary>The feed URL or a source name from <c>nuget.config</c>. Required, so nothing goes to nuget.org by accident.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The feed URL or a source name from nuget.config. There is no default, so nothing goes to nuget.org by accident.")]
     public InputString Source { get; init; }
 
     /// <summary>Use a secret variable, e.g. <c>$(nuget_api_key)</c>, so it's redacted from logs.</summary>
+    [TaskInput(Description = "The feed's API key; use a secret variable, e.g. $(nuget_api_key).")]
     public InputString ApiKey { get; init; }
 
     /// <summary>Treat a package version that's already on the feed as success. Defaults to false.</summary>
+    [TaskInput(Description = "Treat a package version already on the feed as success. Defaults to false.")]
     public bool? SkipDuplicate { get; init; }
 
     /// <summary><c>KEY=VALUE</c> items to set for <c>dotnet</c>.</summary>
+    [TaskInput(Description = "KEY=VALUE items to set as environment variables for dotnet.")]
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

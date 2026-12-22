@@ -12,20 +12,21 @@ namespace Loom.Tasks;
 /// ignoring case, as in ASP.NET Core's configuration. Unlike ASP.NET Core, an overlay array replaces
 /// the base array as a whole rather than index by index, and <c>"A:B"</c> keys aren't treated as paths.
 /// </summary>
+[TaskDescription("Merges an environment's JSON overlay (e.g. appsettings.staging.json) onto a base JSON file and writes the result. Objects merge and keys match ignoring case; an overlay array replaces the base array.")]
 public sealed class TransformConfigTask : ITask
 {
     public string Name => "transform-config";
 
     /// <summary>The base JSON file. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The base JSON file.")]
     public InputString Source { get; init; }
 
     /// <summary>The JSON file merged on top. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The JSON file merged on top.")]
     public InputString Overlay { get; init; }
 
     /// <summary>The file to write; not the source, so switching environment never builds on stale values. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The file to write. It can't be the source, so switching environment never builds on stale values.")]
     public InputString Output { get; init; }
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

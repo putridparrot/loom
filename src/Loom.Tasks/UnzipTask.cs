@@ -9,19 +9,21 @@ namespace Loom.Tasks;
 /// Extracts a <c>.zip</c>, <c>.tar</c>, <c>.tar.gz</c> or <c>.tgz</c> archive into a directory,
 /// which is created if needed. An entry whose path would land outside that directory is an error.
 /// </summary>
+[TaskDescription("Extracts a .zip, .tar, .tar.gz or .tgz archive into a directory, which is created if needed.")]
 public sealed class UnzipTask : ITask
 {
     public string Name => "unzip";
 
     /// <summary>The archive. Its extension decides the format. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The archive. Its extension decides the format.")]
     public InputString Archive { get; init; }
 
     /// <summary>The directory to extract into. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The directory to extract into.")]
     public InputString To { get; init; }
 
     /// <summary>Replace files that already exist. Defaults to true; false makes an existing file an error.</summary>
+    [TaskInput(Description = "Replace files that already exist. Defaults to true; false makes an existing file an error.")]
     public bool? Overwrite { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)

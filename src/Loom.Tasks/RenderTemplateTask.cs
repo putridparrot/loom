@@ -12,19 +12,21 @@ namespace Loom.Tasks;
 /// <see cref="TransformConfigTask"/>, which does a structural overlay-merge and is a better fit when
 /// the file in question is JSON and the change is "only override these few keys".
 /// </summary>
+[TaskDescription("Renders a Scriban template with the workflow's variables (loops, conditionals, any text) and writes the result to a file.")]
 public sealed class RenderTemplateTask : ITask
 {
     public string Name => "render-template";
 
     /// <summary>The Scriban template file. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The Scriban template file.")]
     public InputString Template { get; init; }
 
     /// <summary>The file to write. Required.</summary>
-    [TaskInput(Required = true)]
+    [TaskInput(Required = true, Description = "The file to write.")]
     public InputString Output { get; init; }
 
     /// <summary>Render a variable the workflow doesn't define as empty text instead of failing. Defaults to false.</summary>
+    [TaskInput(Description = "Render a variable the workflow doesn't define as empty text instead of failing. Defaults to false.")]
     public bool? AllowUndefined { get; init; }
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
