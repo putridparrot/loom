@@ -7,6 +7,8 @@
   what they do.
 - The JSON schema carries the descriptions, so editors show them on hover and in completion.
 - Plugin tasks can do the same with `[TaskDescription]` and `[TaskInput(Description = ...)]`.
+- A new package, `LoomRunner.Templates`: `dotnet new loom` writes a `workflow.loom.cs` with `build`,
+  `test` and `pack` targets for the solution in the current directory (or `--solution`).
 
 ## 0.2.1
 

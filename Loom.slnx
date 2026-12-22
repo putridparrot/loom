@@ -6,6 +6,9 @@
     <Project Path="src/Loom.Tasks.Git/Loom.Tasks.Git.csproj" />
     <Project Path="src/Loom.Tasks/Loom.Tasks.csproj" />
   </Folder>
+  <Folder Name="/templates/">
+    <Project Path="templates/Loom.Templates/Loom.Templates.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Loom.Cli.Tests/Loom.Cli.Tests.csproj" />
     <Project Path="tests/Loom.Core.Tests/Loom.Core.Tests.csproj" />

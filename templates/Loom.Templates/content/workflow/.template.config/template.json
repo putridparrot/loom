@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Loom contributors",
+  "classifications": ["Build", "Loom"],
+  "identity": "LoomRunner.Templates.Workflow",
+  "name": "Loom workflow",
+  "description": "A workflow.loom.cs that restores, builds, tests and packs a .NET solution with Loom.",
+  "shortName": "loom",
+  "sourceName": "LoomApp",
+  "preferNameDirectory": false,
+  "tags": {
+    "language": "C#",
+    "type": "item"
+  },
+  "symbols": {
+    "solution": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": ".",
+      "replaces": "SOLUTION_PATH",
+      "description": "The solution or project to build, test and pack. Defaults to the one in the current directory."
+    },
+    "loomVersion": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "0.2.1",
+      "replaces": "LOOM_VERSION",
+      "description": "The version of the LoomRunner packages to use."
+    }
+  }
+}

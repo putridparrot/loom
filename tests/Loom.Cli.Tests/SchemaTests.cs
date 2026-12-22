@@ -84,7 +84,7 @@ public class SchemaTests
     [Fact]
     public void TheSchemaOnTheWebsite_IsUpToDate()
     {
-        var path = Path.Combine(RepositoryRoot(), "site", "schema", "loom.schema.json");
+        var path = Path.Combine(RepositoryPaths.Root(),"site", "schema", "loom.schema.json");
         var committed = File.ReadAllText(path).ReplaceLineEndings("\n");
 
         Assert.True(
@@ -194,19 +194,6 @@ public class SchemaTests
         DisplayName = "step",
         Inputs = inputs,
     };
-
-    private static string RepositoryRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Loom.slnx")))
-            {
-                return directory.FullName;
-            }
-        }
-
-        throw new InvalidOperationException("Loom.slnx not found above the test output directory.");
-    }
 
     private sealed class StringInputsTask : ITask
     {
