@@ -38,6 +38,96 @@ public class WorkflowListAndSummaryTests
     }
 
     [Fact]
+    public async Task ListJson_DescribesTargetsAndParameters_WithoutASecretsDefault()
+    {
+        var workflow = Sample()
+            .WithParameter("token", secret: true, defaultValue: "hunter2")
+            .WithParameter("feed")
+            .Target("publish", t => t.Description("Push \"packages\"").DependsOn("all").Requires("feed").Step("push", _ => { }));
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--list", "--json"])));
+
+        Assert.DoesNotContain("hunter2", output);
+        using var document = System.Text.Json.JsonDocument.Parse(output);
+        var root = document.RootElement;
+
+        Assert.Equal(1, root.GetProperty("version").GetInt32());
+        Assert.Equal("Sample", root.GetProperty("workflow").GetString());
+        Assert.Equal("all", root.GetProperty("defaultTarget").GetString());
+
+        var targets = root.GetProperty("targets").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
+        Assert.Equal(["build", "test", "all", "publish"], targets.Keys);
+        Assert.Equal("Compile everything", targets["build"].GetProperty("description").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, targets["all"].GetProperty("description").ValueKind);
+        Assert.True(targets["all"].GetProperty("default").GetBoolean());
+        Assert.False(targets["test"].GetProperty("default").GetBoolean());
+        Assert.Equal(["build"], targets["test"].GetProperty("dependsOn").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["feed"], targets["publish"].GetProperty("requires").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("Push \"packages\"", targets["publish"].GetProperty("description").GetString());
+
+        var parameters = root.GetProperty("parameters").EnumerateArray().ToDictionary(p => p.GetProperty("name").GetString()!);
+        Assert.True(parameters["version"].GetProperty("required").GetBoolean());
+        Assert.Empty(parameters["version"].GetProperty("requiredBy").EnumerateArray());
+        Assert.Equal(["publish"], parameters["feed"].GetProperty("requiredBy").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("NUGET_API_KEY", parameters["api_key"].GetProperty("fromEnvironment").GetString());
+        Assert.True(parameters["api_key"].GetProperty("secret").GetBoolean());
+        Assert.False(parameters["configuration"].GetProperty("required").GetBoolean());
+        Assert.Equal("Release", parameters["configuration"].GetProperty("default").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, parameters["token"].GetProperty("default").ValueKind);
+    }
+
+    [Fact]
+    public async Task ListJson_HasNoDefaultTargetWhenThereIsntOne()
+    {
+        var workflow = new Workflow("test").Target("a", t => t.Step("a", _ => { })).Target("b", t => t.Step("b", _ => { }));
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--list", "--json"])));
+
+        using var document = System.Text.Json.JsonDocument.Parse(output);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, document.RootElement.GetProperty("defaultTarget").ValueKind);
+    }
+
+    [Fact]
+    public void Json_WithoutList_IsAnError() =>
+        Assert.Contains("--list", Assert.Throws<LoomException>(() => RunArguments.Parse(["--json"])).Message);
+
+    [Fact]
+    public async Task ListJson_FromAProjectFile_IncludesItsTargets()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"loom-list-{Guid.NewGuid():N}.loom.json");
+        File.WriteAllText(path, """
+            {
+              "name": "proj",
+              "parameters": { "key": { "description": "API key" } },
+              "targets": {
+                "build": { "description": "Build", "steps": [{ "task": "noop" }] },
+                "ship": { "dependsOn": ["build"], "requires": ["key"], "steps": [{ "task": "noop" }] }
+              },
+              "defaultTarget": "build"
+            }
+            """);
+
+        try
+        {
+            var workflow = Workflow.FromProject(LoomProjectLoader.Load(path), new TaskRegistry([new RecordingTask("noop")]));
+
+            var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--list", "--json"])));
+
+            using var document = System.Text.Json.JsonDocument.Parse(output);
+            var root = document.RootElement;
+            Assert.Equal("proj", root.GetProperty("workflow").GetString());
+            Assert.Equal("build", root.GetProperty("defaultTarget").GetString());
+            var ship = root.GetProperty("targets").EnumerateArray().Single(t => t.GetProperty("name").GetString() == "ship");
+            Assert.Equal(["build"], ship.GetProperty("dependsOn").EnumerateArray().Select(e => e.GetString()));
+            Assert.Equal(["ship"], root.GetProperty("parameters")[0].GetProperty("requiredBy").EnumerateArray().Select(e => e.GetString()));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task Help_ShowsTheOptionsAndTheList()
     {
         var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await Sample().RunAsync(["--help"])));

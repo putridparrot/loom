@@ -50,12 +50,14 @@ static async Task<int> RunAsync(string[] args)
     var workingDirectory = options.Run.WorkingDirectory ?? Path.GetDirectoryName(projectFilePath)!;
 
     // Only for loading plugins: the run logs through its own logger, named after the project.
+    // On stderr, so a plugin warning doesn't end up in the output of --list --json.
     using var loggerFactory = LoggerFactory.Create(builder => builder
         .AddSimpleConsole(o =>
         {
             o.SingleLine = true;
             o.TimestampFormat = "HH:mm:ss ";
         })
+        .AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace)
         .SetMinimumLevel(options.Run.Verbose ? LogLevel.Debug : LogLevel.Information));
 
     var logger = loggerFactory.CreateLogger("loom");

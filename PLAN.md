@@ -116,8 +116,9 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
   and their inputs, so the schema can't drift from the code (`$schema` is already accepted).
   **Decided:** inputs come from the tasks' option properties; `[TaskInput(Name, Required)]` covers
   renamed and required ones. A test checks them against the names each task accepts.
-- [ ] `--list --json`: targets, descriptions, dependencies and parameters in a machine-readable
-  form, for both `workflow.loom.cs` and `loom run x.loom.json`
+- [x] `--list --json`: targets, descriptions, dependencies and parameters in a machine-readable
+  form, for both `workflow.loom.cs` and `loom run x.loom.json`. **Decided:** `--json` on its own
+  is an error; a secret parameter's default is left out; plugin-loading logs go to stderr.
 - [x] Publish the schema on the website (`site/schema/loom.schema.json`; a test fails when it's
   out of date)
 - [ ] Optional: submit it to SchemaStore so other editors pick it up too

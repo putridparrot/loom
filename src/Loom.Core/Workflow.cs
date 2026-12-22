@@ -290,7 +290,15 @@ public sealed partial class Workflow(string name)
 
         if (options.List)
         {
-            PrintList();
+            if (options.Json)
+            {
+                Console.Out.Write(ListJson());
+            }
+            else
+            {
+                PrintList();
+            }
+
             return 0;
         }
 
@@ -1009,7 +1017,7 @@ public sealed partial class Workflow(string name)
         }
         else
         {
-            var defaultName = _defaultTargetName ?? (_targets.Count == 1 ? _targets.Keys.Single() : null);
+            var defaultName = DefaultTargetForList();
             var rows = _targets.Values
                 .Select(target => (Label: string.Equals(target.Name, defaultName, StringComparison.OrdinalIgnoreCase) ? $"{target.Name} (default)" : target.Name, Details: DescribeTarget(target)))
                 .ToList();

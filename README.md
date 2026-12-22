@@ -527,6 +527,28 @@ Parameters (set with --set <name>=<value>):
   build_reason  Why the build is running; PullRequest skips docker (default: Manual, or environment variable BUILD_REASON)
 ```
 
+`--list --json` prints the same as JSON, for editors and other tools. It works the same for
+`loom run x.loom.json --list --json`. A secret parameter's default is left out:
+
+```json
+{
+  "version": 1,
+  "workflow": "Loom self-build",
+  "defaultTarget": "all",
+  "targets": [
+    { "name": "test", "description": "Run every test project, in parallel", "default": false, "dependsOn": ["build"], "requires": [] },
+    { "name": "publish", "description": "Push artifacts/packages to nuget.org (needs NUGET_API_KEY)", "default": false, "dependsOn": [], "requires": ["nuget_api_key"] }
+  ],
+  "parameters": [
+    { "name": "nuget_api_key", "description": "nuget.org API key for publish", "required": true, "requiredBy": ["publish"], "secret": true, "default": null, "fromEnvironment": "NUGET_API_KEY" }
+  ]
+}
+```
+
+`defaultTarget` is null when there's no default. A required parameter with an empty
+`requiredBy` is needed by every run; otherwise, only by runs that include one of those targets.
+`version` goes up if the shape changes in a way that would break a reader.
+
 ### Choosing what runs: `--target`, `--skip` and `--no-deps`
 
 `--target` can be given more than once; the targets and everything they depend on run as one
@@ -1189,6 +1211,7 @@ Options for 'run':
   --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
   --report <file>              Write a JSON report of the run: each target's and step's result
   --list                       List the targets and parameters
+  --json                       With --list: print the list as JSON, for editors and other tools
   --ci <auto|none|azure|github>
                                Which CI system's annotations and log groups to emit (default: auto, which
                                detects Azure Pipelines and GitHub Actions)
