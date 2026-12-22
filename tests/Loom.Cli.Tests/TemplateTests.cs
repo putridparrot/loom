@@ -39,6 +39,9 @@ public partial class TemplateTests
         var directory = Directory.CreateTempSubdirectory("loom-template-");
         try
         {
+            // The same SDK as the repository's own build: outside the repo the newest one installed
+            // would be used, targeting a framework the repo's SDK can't build the projects for.
+            File.Copy(Path.Combine(root, "global.json"), Path.Combine(directory.FullName, "global.json"));
             var file = Path.Combine(directory.FullName, "workflow.loom.cs");
             File.WriteAllText(file, workflow.Replace("SOLUTION_PATH", "app.slnx").Replace("LoomApp", "demo"));
 
@@ -66,6 +69,13 @@ public partial class TemplateTests
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+
+        // dotnet test sets these for its own SDK; the child picks its SDK from global.json instead.
+        foreach (var name in new[] { "MSBuildExtensionsPath", "MSBuildSDKsPath", "MSBUILD_EXE_PATH", "DOTNET_HOST_PATH", "MSBuildLoadMicrosoftTargetsReadOnly" })
+        {
+            start.Environment.Remove(name);
+        }
+
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
