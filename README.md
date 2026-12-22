@@ -371,7 +371,8 @@ Pipelines annotations, `--dry-run` plans, and error text:
 ```
 
 When a step produces the secret at runtime, declare it by name alone. `exec` then keeps the
-captured output out of the log (stderr is still logged), and the value is redacted once it's set:
+captured output out of the log, and the value is redacted once it's set. Standard error is still
+logged, unless it's captured into a secret with `captureStderrAs` or `logOutput` is false:
 
 ```csharp
 .WithSecret("access_token")
@@ -450,8 +451,8 @@ It then checks the steps it would run, in order, for what would make a real run 
 - a required input that isn't given, an input the task doesn't have, or an option set both as a
   property and as an input (for tasks that describe their inputs, as the built-in ones do);
 - a `$(name)` in a display name, an input or a task's option that nothing defines: no variable,
-  parameter or `--set`, and no earlier step that sets it (`exec`'s `captureStdoutAs` and
-  `captureExitCodeAs`, `git-info`'s `git_*` variables).
+  parameter or `--set`, and no earlier step that sets it (`exec`'s `captureStdoutAs`,
+  `captureStderrAs` and `captureExitCodeAs`, `git-info`'s `git_*` variables).
 
 Any of those makes the dry run exit with 1, so `--dry-run` works as a check in CI:
 
@@ -1007,7 +1008,25 @@ On Windows, a bare command that isn't an `.exe` is also looked up on `PATH` as a
 because cmd.exe can't pass them through safely. `workingDirectory` is optional and
 relative to the workflow's own working directory.
 `CaptureStdoutAs` names a variable to store the trimmed output in (see
-[A step can produce a variable](#a-step-can-produce-a-variable-for-later-steps)).
+[A step can produce a variable](#a-step-can-produce-a-variable-for-later-steps)), and
+`CaptureStderrAs` one for the trimmed standard error. `LogOutput = false` keeps the program's
+output, both streams, out of the log, for a tool that prints something sensitive or a lot of
+noise; capturing still works:
+
+```csharp
+// "java -version" prints to standard error.
+.Step("Java version", new ExecTask { Command = "java", Arguments = ["-version"], CaptureStderrAs = "java_version" })
+
+// Prints every setting, connection strings included.
+.Step("Check app settings", new ExecTask
+{
+    Command = "az",
+    Arguments = ["webapp", "config", "appsettings", "list", "--name", "my-app", "--resource-group", "my-rg"],
+    LogOutput = false,
+})
+```
+
+A variable is set only when the program succeeds; a failing step fails before anything is stored.
 
 `StandardInput` is written to the program's standard input. Without it, the program gets
 end-of-input straight away, so a prompt fails instead of waiting forever. Only exit code 0 is
@@ -1270,7 +1289,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 |---|---|
 | `transform-config` | `source`, `overlay`, `output` |
 | `render-template` | `template`, `output`, `allowUndefined` |
-| `exec` | `command`, `arguments` (*list*; a string is split like a shell), `workingDirectory`, `captureStdoutAs`, `standardInput`, `successExitCodes` (*list* of numbers), `captureExitCodeAs` |
+| `exec` | `command`, `arguments` (*list*; a string is split like a shell), `workingDirectory`, `captureStdoutAs`, `captureStderrAs`, `logOutput`, `standardInput`, `successExitCodes` (*list* of numbers), `captureExitCodeAs` |
 | `docker-build` | `dockerfile`, `context`, `tag` (*list*, `Tags`), `target`, `platform`, `buildArgs` (*list*), `noCache` |
 | `docker-login` | `registry`, `username`, `password` |
 | `docker-push` | `tag` (*list*, `Tags`) |

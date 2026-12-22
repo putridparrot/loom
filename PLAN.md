@@ -249,7 +249,7 @@ Written 2026-12-22, once the packages and the extension were published.
 Written 2026-12-22, after the 0.3.0 release. Three small, independent changes; the secrets work
 (optional secrets, safer ways to supply them) is still being thought through and isn't here.
 
-- [ ] More from `exec`: capture standard error into a variable (`captureStderrAs`), and keep the
+- [x] More from `exec`: capture standard error into a variable (`captureStderrAs`), and keep the
   command's output out of the log without capturing it (`logOutput: false`), for a tool that
   prints something noisy or sensitive. A captured secret's output is already kept out of the log;
   the new inputs follow the same rule. `exec` declares the new variable with `ISetsVariables`.
