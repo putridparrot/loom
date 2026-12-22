@@ -118,11 +118,14 @@ jobs:
           prerelease=$( (( minor % 2 == 1 )) && echo --prerelease || true )
           gh release create "$tag" loom.vsix $prerelease \
             --title "VS Code extension $version" \
-            --notes "Loom Runner for VS Code $version, on the Visual Studio Marketplace and Open VSX as putridparrot.loomrunner. See editors/vscode/CHANGELOG.md."
+            --notes "Loom Runner for VS Code $version, on the Visual Studio Marketplace as putridparrot.loomrunner. See editors/vscode/CHANGELOG.md."
       - name: Publish to Open VSX
         # The same .vsix, for VSCodium, Cursor and other editors that use open-vsx.org. With the
         # OVSX_PAT secret on the environment it publishes with that token (needed for the first
         # version); without it, with Open VSX trusted publishing. --skip-duplicate makes a re-run safe.
+        # Off until the open-vsx.org account is set up (PLAN.md): set the repository variable
+        # OPENVSX_ENABLED to true to turn it on.
+        if: vars.OPENVSX_ENABLED == 'true'
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |

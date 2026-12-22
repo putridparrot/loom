@@ -191,8 +191,11 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
 6. [x] Pre-releases: an odd minor version is packaged with `--pre-release` (the flag travels in
    the `.vsix`) and its GitHub release is marked as a pre-release. Even minor versions are
    releases.
-7. [ ] Publish the same `.vsix` to Open VSX, for VSCodium, Cursor and other editors that don't
-   use the Microsoft Marketplace. CI is ready: the release job runs
+7. [ ] **TODO, on hold:** publish the same `.vsix` to Open VSX, for VSCodium, Cursor and other
+   editors that don't use the Microsoft Marketplace. Stopped 2026-12-22 because of problems
+   creating the open-vsx.org / Eclipse account. The CI step is in place but off: it runs only
+   when the repository variable `OPENVSX_ENABLED` is `true`. To resume, sort out the account,
+   then follow the setup below and set the variable. CI is ready: the release job runs
    `ovsx publish --packagePath loom.vsix --skip-duplicate`, with the `OVSX_PAT` environment
    secret when it's set, else `--trusted-publishing`. Open VSX reads the pre-release flag from
    the `.vsix`. **Decided:** trusted publishing, as for nuget.org and the Marketplace, but Open VSX
