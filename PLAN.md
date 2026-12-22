@@ -287,10 +287,16 @@ to supply them) is still being thought through and isn't here.
   to a fake (`tests/Shared/FakeProcessRunner.cs`, the seed of `LoomRunner.Testing`). The git and
   `exec` tests still run the real programs: they check real behaviour against real repositories
   and commands, not only the command line.
-- [ ] A `LoomRunner.Testing` package for people writing tasks: a ready-made `StepContext` (inputs,
+- [x] A `LoomRunner.Testing` package for people writing tasks: a ready-made `StepContext` (inputs,
   list inputs, variables, secrets, working directory), a logger that records what was written, and
   a fake process runner that returns scripted output and exit codes and records each command it
   was asked to run. Packed and published with the others; the sample plugin gets a test using it.
+  Decided: `TaskHarness` (builds the context and runs a task; expands `$(name)` and redacts
+  secrets as a run does), `RecordingLogger` and `FakeProcessRunner`, with no dependency on a test
+  framework. It reaches Core's internal redactor through `InternalsVisibleTo`, so use it at the
+  same version as `LoomRunner.Core`. Loom's own tests use it in place of the shared test copy.
+  `samples/plugin-tests` uses the package (0.5.0, so it restores once that's published); the
+  repo's `Loom.Testing.Tests` compiles the same tests against the source, so they run in CI now.
 - [ ] `docker-build` build secrets: a `secrets` input passing each secret with `--secret`, so a
   token used during the build (a private NuGet feed, say) never lands in the image's history the
   way a `buildArgs` value does. Support `id=...,env=...` (from an environment variable) and

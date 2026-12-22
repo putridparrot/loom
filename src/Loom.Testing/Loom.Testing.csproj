@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Loom.Core\Loom.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <RootNamespace>Loom.Testing</RootNamespace>
+    <PackageId>LoomRunner.Testing</PackageId>
+    <Description>Helpers for testing Loom tasks with any test framework: TaskHarness (a ready-made StepContext with inputs, variables and secrets), RecordingLogger, and FakeProcessRunner, which records the commands a task runs and returns scripted output and exit codes.</Description>
+    <PackageTags>$(PackageTags);testing</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Loom.Testing.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -10,6 +10,12 @@
   `Workflow.WithProcessRunner` sets the fake for a whole C# workflow.
 - Loom's own tests of `dotnet test`, `dotnet build`, `dotnet format` and the Docker tasks now use
   a fake, so the Docker tasks' run paths are tested without Docker installed.
+- A new package, `LoomRunner.Testing`, for testing tasks with any test framework. `TaskHarness`
+  runs a task as a workflow step would: inputs (with `$(name)` expanded), list inputs, variables,
+  secrets (redacted from the log) and a working directory. Afterwards a test checks
+  `harness.Logger` (a `RecordingLogger`), `harness.Variables` and `harness.Processes`, a
+  `FakeProcessRunner` that records each command and answers with scripted exit codes and output.
+  The sample plugin has tests using it (`samples/plugin-tests`).
 
 ## 0.4.0
 

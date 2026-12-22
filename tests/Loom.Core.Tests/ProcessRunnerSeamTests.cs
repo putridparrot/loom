@@ -1,5 +1,5 @@
 using System.Text;
-using Loom.Tests.Shared;
+using Loom.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Loom.Core.Tests;

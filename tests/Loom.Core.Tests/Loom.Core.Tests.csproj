@@ -15,15 +15,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Loom.Core\Loom.Core.csproj" />
+    <ProjectReference Include="..\..\src\Loom.Testing\Loom.Testing.csproj" />
   </ItemGroup>
 
 </Project>
