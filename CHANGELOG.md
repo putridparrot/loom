@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Tasks start programs through `IProcessRunner`, held by `WorkflowContext.Processes`, so a test
   can swap in a fake that records each command and returns scripted exit codes and output.

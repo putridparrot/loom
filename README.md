@@ -56,8 +56,8 @@ How you get them:
 
 ```csharp
 // A C# workflow references the task packages it uses, with "#:package" at the top of the file:
-#:package LoomRunner.Core@0.4.0
-#:package LoomRunner.Tasks.DotNet@0.4.0
+#:package LoomRunner.Core@0.5.0
+#:package LoomRunner.Tasks.DotNet@0.5.0
 ```
 
 ```sh
@@ -1695,8 +1695,8 @@ Reference only what a workflow uses; one that only runs git tasks needs `LoomRun
 looks like:
 
 ```csharp
-#:package LoomRunner.Core@0.4.0
-#:package LoomRunner.Tasks@0.4.0
+#:package LoomRunner.Core@0.5.0
+#:package LoomRunner.Tasks@0.5.0
 
 using Loom.Core;
 using Loom.Tasks;
@@ -1745,7 +1745,7 @@ dotnet run workflow.loom.cs -- --environment staging
 ```
 
 NuGet caches a package by ID and version, so after changing Loom, clear the cached copy
-(`dotnet nuget locals global-packages --clear`) or pack a new version (`-p:Version=0.4.0-dev.1`).
+(`dotnet nuget locals global-packages --clear`) or pack a new version (`-p:Version=0.5.0-dev.1`).
 
 ### Releasing
 
@@ -1754,7 +1754,7 @@ Source Link and this README) into `artifacts/packages/`, and a `publish` target,
 them to nuget.org:
 
 ```sh
-dotnet run workflow.loom.cs -- --target pack --set git_version=0.4.0-local
+dotnet run workflow.loom.cs -- --target pack --set git_version=0.5.0-local
 NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 ```
 
@@ -1762,7 +1762,7 @@ NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 otherwise it uses `<Version>` in `Directory.Build.props`. When you change that `<Version>`, change
 the template's `loomVersion` default in `templates/Loom.Templates/content/workflow/.template.config/template.json`
 to match; a test checks they agree. CI does both for a
-tag: pushing `v0.4.0` tests on Windows and Linux, packs version `0.4.0` and publishes it.
+tag: pushing `v0.5.0` tests on Windows and Linux, packs version `0.5.0` and publishes it.
 Publishing skips a version that is already on nuget.org rather than failing.
 
 CI publishes with nuget.org **trusted publishing**, so no API key is stored in GitHub. The

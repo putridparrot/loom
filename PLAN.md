@@ -308,8 +308,9 @@ to supply them) is still being thought through and isn't here.
   after `value=` is the value) and goes to docker as `env=LOOM_SECRET_<ID>`. Errors never quote
   a value. The warning is at run time too: a build argument containing a secret variable's value
   (four characters or more) logs one. Tested with `TaskHarness`, without Docker.
-- [ ] Release `v0.5.0` (the process runner seam, `LoomRunner.Testing`, `docker-build` secrets):
-  bump `samples/plugin-tests` along with the other samples.
+- [x] Release `v0.5.0` (the process runner seam, `LoomRunner.Testing`, `docker-build` secrets):
+  bump `samples/plugin-tests` along with the other samples. With it, `vscode-v0.1.5` for the
+  `secrets` input's completion.
 
 ## Suggested first session
 
