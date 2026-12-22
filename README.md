@@ -654,6 +654,26 @@ or dashboard to read. Names and messages are redacted like the log.
   target or a missing parameter. If it can't be written, that's an error, and a run that had
   succeeded exits with 1.
 
+### Log file: `--log-file <file>`
+
+`--log-file <file>` also writes the run's log to a file, debug entries included, while the
+console stays at its usual level. Keep it as a CI artifact and turn to it when a run fails,
+without having to run again with `--verbose`:
+
+```sh
+dotnet run workflow.loom.cs -- --target test --log-file artifacts/logs/test.log
+```
+
+- Debug entries include every command a task runs, where it ran, and its exit code and duration
+  (`Running: git rev-parse HEAD (in ...)`), plus the names, not the values, of environment
+  variables set for it. `--verbose` shows the same on the console.
+- Secrets are redacted in the file, as they are on the console, command lines included.
+- Lines carry the date and milliseconds: `2026-12-22 21:40:05.123 dbug: ...`.
+- An existing file is replaced, so each file holds one run; its folder is created if needed.
+- CI logging commands (log groups, annotations) only go to the console.
+- It's only written for a run, not for `--dry-run` or `--list`. A file that can't be created
+  fails the run before any step starts.
+
 ### Incremental targets: skip what hasn't changed
 
 `.Incremental(...)` skips a target when nothing it depends on has changed since its last
@@ -1265,6 +1285,7 @@ Options for 'run':
   --force                      Run incremental targets even when they're up to date
   --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
   --report <file>              Write a JSON report of the run: each target's and step's result
+  --log-file <file>            Also write the full log, debug included, to this file (replacing it)
   --list                       List the targets and parameters
   --json                       With --list: print the list as JSON, for editors and other tools
   --ci <auto|none|azure|github>

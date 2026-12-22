@@ -43,6 +43,9 @@ public sealed record RunArguments
     /// <summary>Where to write a JSON report of the run (full path), or null for none.</summary>
     public string? ReportPath { get; init; }
 
+    /// <summary>Where to write the full log of a run, debug included (full path), or null for none. An existing file is replaced.</summary>
+    public string? LogFile { get; init; }
+
     /// <summary>Print the targets (with descriptions and dependencies) and parameters, then exit without running anything.</summary>
     public bool List { get; init; }
 
@@ -67,6 +70,7 @@ public sealed record RunArguments
           --force                      Run incremental targets even when they're up to date
           --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
           --report <file>              Write a JSON report of the run: each target's and step's result
+          --log-file <file>            Also write the full log, debug included, to this file (replacing it)
           --list                       List the targets and parameters
           --json                       With --list: print the list as JSON, for editors and other tools
           --ci <auto|none|azure|github>
@@ -104,6 +108,7 @@ public sealed record RunArguments
         var force = false;
         int? maxParallel = null;
         string? reportPath = null;
+        string? logFile = null;
         var list = false;
         var json = false;
         var help = false;
@@ -178,6 +183,10 @@ public sealed record RunArguments
                     reportPath = RequireValue(args, ref i, "--report");
                     break;
 
+                case "--log-file":
+                    logFile = RequireValue(args, ref i, "--log-file");
+                    break;
+
                 case "--list":
                     list = true;
                     break;
@@ -240,6 +249,7 @@ public sealed record RunArguments
             Force = force,
             MaxParallel = maxParallel,
             ReportPath = reportPath is null ? null : Path.GetFullPath(reportPath),
+            LogFile = logFile is null ? null : Path.GetFullPath(logFile),
             List = list,
             Json = json,
             Help = help,
