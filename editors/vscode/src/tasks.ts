@@ -1,10 +1,38 @@
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { findLoom } from './loomCli';
 import { WorkflowStore } from './workflowStore';
-import { commandLine } from './workflows';
+import { commandLine, workflowKind } from './workflows';
 
 export const taskType = 'loom';
+
+let reportDirectory: string | undefined;
+
+/** Where runs write their reports (`--report`), for RunDiagnostics to read. Set once on activation. */
+export function useReportDirectory(directory: string): void {
+  reportDirectory = directory;
+}
+
+/** The workflow file a Loom task runs, and the report a real run (not a dry run) writes. */
+export function taskFiles(task: vscode.Task): { file: vscode.Uri; reportPath?: string } | undefined {
+  const definition = task.definition as LoomTaskDefinition;
+  const folder = task.scope;
+  if (definition.type !== taskType || typeof definition.file !== 'string' || folder === undefined || typeof folder === 'number') {
+    return undefined;
+  }
+  const file = vscode.Uri.joinPath(folder.uri, definition.file);
+  return { file, reportPath: definition.dryRun ? undefined : reportPathFor(file, definition.target) };
+}
+
+function reportPathFor(file: vscode.Uri, target: string | undefined): string | undefined {
+  if (reportDirectory === undefined) {
+    return undefined;
+  }
+  const id = createHash('sha256').update(`${file.fsPath}\n${target ?? ''}`).digest('hex').slice(0, 16);
+  return path.join(reportDirectory, `${id}.json`);
+}
 
 export interface LoomTaskDefinition extends vscode.TaskDefinition {
   /** The workflow file, relative to the workspace folder. */
@@ -33,14 +61,19 @@ async function buildTask(
   options: { showFile: boolean; detail?: string },
 ): Promise<vscode.Task> {
   const file = vscode.Uri.joinPath(folder.uri, definition.file);
-  const line = commandLine(file.fsPath, await loomPathFor(file), definition);
+  const reportPath = definition.dryRun ? undefined : reportPathFor(file, definition.target);
+  if (reportPath !== undefined) {
+    fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+  }
+  const line = commandLine(file.fsPath, await loomPathFor(file), { ...definition, reportPath });
   const task = new vscode.Task(
     definition,
     folder,
     taskName(definition, options.showFile),
     'loom',
     new vscode.ProcessExecution(line.command, line.args, { cwd: line.cwd }),
-    [],
+    // A C# workflow is compiled first: its compile errors link to their line. Failed steps come from the run report.
+    workflowKind(file.fsPath) === 'csharp' ? ['$msCompile'] : [],
   );
   task.detail = options.detail;
   task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, clear: true };
@@ -99,14 +132,14 @@ export class LoomTaskProvider implements vscode.TaskProvider {
       return undefined;
     }
     const resolved = await buildTask(folder, definition, { showFile: true });
-    // Keep the name and the problem matchers tasks.json gave the task.
+    // Keep the name, and the problem matchers when tasks.json gives any.
     return new vscode.Task(
       definition,
       folder,
       task.name,
       task.source,
       resolved.execution,
-      task.problemMatchers,
+      task.problemMatchers.length > 0 ? task.problemMatchers : resolved.problemMatchers,
     );
   }
 }

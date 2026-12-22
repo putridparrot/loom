@@ -19,6 +19,10 @@ Edit, validate and run [Loom](https://github.com/putridparrot/loom) workflows: C
   ```
 
   Add `"dryRun": true` to see what would run without running it.
+- **Failed steps in the Problems panel**: when a run fails, each failed step is listed as an
+  error on the line of the workflow file that defines it (or its target, for a step named at
+  runtime, such as one from `ForEach`). A C# workflow's compile errors link to their line too.
+  The run itself is an ordinary terminal, so its output and Ctrl+C work as usual.
 - **Commands**: `Loom: Run Target...`, `Loom: Dry Run...`, `Loom: Refresh Targets` and
   `Loom: Install the loom Tool`.
 

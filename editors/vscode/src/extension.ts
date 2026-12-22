@@ -1,13 +1,16 @@
 import * as vscode from 'vscode';
 import { LoomNotFoundError, toolPackage } from './loomCli';
-import { createTask, LoomTaskProvider, taskType } from './tasks';
+import { RunDiagnostics } from './runDiagnostics';
+import { createTask, LoomTaskProvider, taskType, useReportDirectory } from './tasks';
 import { TargetNode, TargetsView } from './targetsView';
 import { WorkflowStore } from './workflowStore';
 
 export function activate(context: vscode.ExtensionContext): void {
+  useReportDirectory(vscode.Uri.joinPath(context.storageUri ?? context.globalStorageUri, 'reports').fsPath);
   const store = new WorkflowStore();
   context.subscriptions.push(
     store,
+    new RunDiagnostics(),
     vscode.window.registerTreeDataProvider('loomTargets', new TargetsView(store)),
     vscode.tasks.registerTaskProvider(taskType, new LoomTaskProvider(store)),
     vscode.commands.registerCommand('loom.runTarget', (node?: TargetNode) => runTarget(store, node, false)),
