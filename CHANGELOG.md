@@ -16,6 +16,11 @@
   `harness.Logger` (a `RecordingLogger`), `harness.Variables` and `harness.Processes`, a
   `FakeProcessRunner` that records each command and answers with scripted exit codes and output.
   The sample plugin has tests using it (`samples/plugin-tests`).
+- `docker-build`: a `secrets` input passes build secrets with `--secret`, for
+  `RUN --mount=type=secret` in the Dockerfile, so a token used during the build isn't kept in the
+  image. Items are `id=...,env=...`, `id=...,src=...`, or `id=...,value=$(variable)`, whose value
+  reaches docker through an environment variable rather than the command line. A build argument
+  that holds a secret's value now logs a warning.
 
 ## 0.4.0
 
