@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Packs the "dotnet new" templates under content/; there's no code to build. -->
+  <PropertyGroup>
+    <PackageId>LoomRunner.Templates</PackageId>
+    <PackageType>Template</PackageType>
+    <Title>Loom templates</Title>
+    <Description>dotnet new templates for Loom, a task runner for .NET: "dotnet new loom" creates a workflow.loom.cs that restores, builds, tests and packs a solution.</Description>
+    <PackageTags>$(PackageTags);dotnet-new;templates</PackageTags>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- .template.config starts with a dot, which pack leaves out by default. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**" Pack="true" PackagePath="content" />
+    <Compile Remove="**/*" />
+  </ItemGroup>
+
+</Project>

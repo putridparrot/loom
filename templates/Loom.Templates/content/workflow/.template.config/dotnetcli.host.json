@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json.schemastore.org/dotnetcli.host",
+  "symbolInfo": {
+    "solution": {
+      "longName": "solution",
+      "shortName": "s"
+    },
+    "loomVersion": {
+      "longName": "loom-version",
+      "shortName": ""
+    }
+  }
+}

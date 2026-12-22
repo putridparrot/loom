@@ -222,8 +222,15 @@ Written 2026-12-22, once the packages and the extension were published.
   for people writing JSON rather than C#. The task list goes in the schema's `enumDescriptions`,
   which VS Code shows beside each completion. A test requires a description for every built-in
   task and input. The extension picks them up when it's next released with a fresh schema.
-- [ ] A `dotnet new` template: `dotnet new loom` creates a working `workflow.loom.cs` that uses the
+- [x] A `dotnet new` template: `dotnet new loom` creates a working `workflow.loom.cs` that uses the
   published packages (`#:package`), with a target or two and a parameter.
+  **Decided:** a `LoomRunner.Templates` package from `templates/Loom.Templates`, packed and
+  published with the others. The workflow has `build`, `test` (default) and `pack` targets for
+  `--solution` (default `.`, the one in the current directory) and a `configuration` parameter.
+  The package version is a template parameter, `--loom-version`, defaulting to `<Version>` in
+  `Directory.Build.props` (a test keeps them in step). Another test builds the generated
+  workflow against this repo's source, so an API change can't break it unnoticed. Usable once
+  the next version is released.
 - [ ] Validate the plan in `--dry-run`: report unknown tasks, missing required inputs and undefined
   variables, not only the step names. Values set at runtime need to be declared, or reported as
   "unknown until run".

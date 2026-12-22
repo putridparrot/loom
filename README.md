@@ -53,6 +53,8 @@ src/
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
+templates/
+  Loom.Templates/   the "dotnet new loom" template (packs as LoomRunner.Templates)
 tests/
   Loom.Core.Tests/
   Loom.Cli.Tests/
@@ -1471,6 +1473,7 @@ else, reference Loom's NuGet packages. The package IDs start with `LoomRunner.`,
 | `LoomRunner.Tasks.DotNet` | `dotnet-*` tasks and `nuget-push` |
 | `LoomRunner.Tasks.Git` | `git-clone`, `git-checkout`, `git-info`, `git-tag`, `git-push` |
 | `LoomRunner.Cli` | the `loom` command, as a .NET tool: `dotnet tool install -g LoomRunner.Cli` |
+| `LoomRunner.Templates` | `dotnet new loom`, which starts a workflow (see below) |
 
 Reference only what a workflow uses; one that only runs git tasks needs `LoomRunner.Core` and
 `LoomRunner.Tasks.Git`. `samples/consumer/workflow.loom.cs` is what another repo's workflow
@@ -1493,6 +1496,29 @@ return await new Workflow("ConsumerApp")
     })
     .RunAsync(args);
 ```
+
+### Starting a workflow: `dotnet new loom`
+
+The `LoomRunner.Templates` package (from the release after 0.2.1) has a `dotnet new` template
+that writes a `workflow.loom.cs` for a .NET repository, with `build`, `test` (the default) and
+`pack` targets and a `configuration` parameter:
+
+```sh
+dotnet new install LoomRunner.Templates
+cd my-repo
+dotnet new loom                         # builds the solution in the current directory
+dotnet new loom --solution src/App.slnx # or a particular solution or project
+dotnet run workflow.loom.cs -- --list
+dotnet run workflow.loom.cs -- --target pack
+```
+
+`--loom-version` picks another version of the `LoomRunner.*` packages; by default it's the
+version the template was released with. The workflow is named after the folder, or `--name`.
+The template is in `templates/Loom.Templates/`; to try a change, pack it and install the
+package: `dotnet pack templates/Loom.Templates -o artifacts/templates`, then
+`dotnet new install artifacts/templates/LoomRunner.Templates.<version>.nupkg`.
+
+### Packages in this repo
 
 In this repo, the samples restore the packages from `local-packages/`, which `nuget.config`
 lists before nuget.org. Pack them there first:
@@ -1518,7 +1544,9 @@ NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 ```
 
 `pack` takes the version from a `v*` tag on the commit (with `git-info`), or from `--set git_version=...`;
-otherwise it uses `<Version>` in `Directory.Build.props`. CI does both for a
+otherwise it uses `<Version>` in `Directory.Build.props`. When you change that `<Version>`, change
+the template's `loomVersion` default in `templates/Loom.Templates/content/workflow/.template.config/template.json`
+to match; a test checks they agree. CI does both for a
 tag: pushing `v0.2.1` tests on Windows and Linux, packs version `0.2.1` and publishes it.
 Publishing skips a version that is already on nuget.org rather than failing.
 
