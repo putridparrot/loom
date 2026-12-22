@@ -302,6 +302,20 @@ public sealed partial class Workflow(string name)
             return 0;
         }
 
+        if (options.Graph)
+        {
+            try
+            {
+                Console.Out.Write(Graph(options));
+                return 0;
+            }
+            catch (LoomException ex)
+            {
+                Console.Error.WriteLine($"loom: {ex.Message}");
+                return 1;
+            }
+        }
+
         List<List<string>> waves;
         try
         {

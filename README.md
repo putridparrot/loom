@@ -583,6 +583,28 @@ Parameters (set with --set <name>=<value>):
 `requiredBy` is needed by every run; otherwise, only by runs that include one of those targets.
 `version` goes up if the shape changes in a way that would break a reader.
 
+### A picture of the targets: `--graph`
+
+`--graph` prints the targets and their dependencies as a [Mermaid](https://mermaid.js.org/)
+flowchart, for a README, a pull request or a wiki. Arrows follow the order things run in, the
+default target is marked, and each description is a second line in its box:
+
+```text
+$ dotnet run workflow.loom.cs -- --graph
+flowchart LR
+  t0["build<br/>Build the solution in Release"]
+  t1["test<br/>Run every test project, in parallel"]
+  t2["all (default)"]
+  t0 --> t1
+  t1 --> t2
+  classDef defaultTarget stroke-width:3px
+  class t2 defaultTarget
+```
+
+Put it in a ` ```mermaid ` block and GitHub, GitLab and Azure DevOps draw it; or save it as a
+`.mmd` file for other tools. With `--target`, the graph shows only what that run would include,
+honouring `--skip` and `--no-deps`. Like `--list`, it runs nothing and needs no parameters.
+
 ### Choosing what runs: `--target`, `--skip` and `--no-deps`
 
 `--target` can be given more than once; the targets and everything they depend on run as one
@@ -1288,6 +1310,8 @@ Options for 'run':
   --log-file <file>            Also write the full log, debug included, to this file (replacing it)
   --list                       List the targets and parameters
   --json                       With --list: print the list as JSON, for editors and other tools
+  --graph                      Print the targets and their dependencies as a Mermaid flowchart
+                               (with --target, only what it pulls in)
   --ci <auto|none|azure|github>
                                Which CI system's annotations and log groups to emit (default: auto, which
                                detects Azure Pipelines and GitHub Actions)

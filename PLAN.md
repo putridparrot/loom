@@ -258,9 +258,14 @@ Written 2026-12-22, after the 0.3.0 release. Three small, independent changes; t
   **Decided:** an existing file is overwritten, so a file holds one run. CI log commands stay on
   the console. Only a run writes it, not `--dry-run` or `--list`; a file that can't be created
   fails the run before any step.
-- [ ] `--graph`: print the targets and their dependencies as a Mermaid flowchart, for pasting into
+- [x] `--graph`: print the targets and their dependencies as a Mermaid flowchart, for pasting into
   a README or a pull request. Mark the default target, and with `--target`, only what that target
   pulls in. Works for C# workflows and `loom run` projects alike.
+  **Decided:** plain Mermaid without code fences, so it can be saved as a `.mmd` file or put in a
+  fence. Arrows run from a dependency to what needs it. Nodes get generated ids and escaped labels,
+  with the description after a `<br/>` (the one tag every renderer keeps). `--target` uses the same
+  resolution as a run, so `--skip` and `--no-deps` apply. It can't be combined with `--list` or
+  `--dry-run`.
 
 ## Suggested first session
 
