@@ -269,6 +269,29 @@ Written 2026-12-22, after the 0.3.0 release. Three small, independent changes; t
 - [x] Release `v0.4.0` (the three items above, and the debug log of each command) and the
   extension as `vscode-v0.1.4`, whose bundled schema has `exec`'s new inputs.
 
+## 15. Testing tasks, and build secrets
+
+Written 2026-12-22, after the 0.4.0 release. The wider secrets work (optional secrets, safer ways
+to supply them) is still being thought through and isn't here.
+
+- [ ] A way to replace how processes are started. `ProcessRunner` is static, so a task that runs a
+  program can only be tested by running it. Add a process-starting seam that tasks reach through
+  their `StepContext` (or `WorkflowContext`), with today's behaviour as the default, so existing
+  tasks and plugins keep working unchanged. Decide where it lives and how a test swaps it in.
+  Move Loom's own task tests onto it where they only check the command line a task builds, so
+  fewer of them start real `dotnet`, `git` or `cmd` processes.
+- [ ] A `LoomRunner.Testing` package for people writing tasks: a ready-made `StepContext` (inputs,
+  list inputs, variables, secrets, working directory), a logger that records what was written, and
+  a fake process runner that returns scripted output and exit codes and records each command it
+  was asked to run. Packed and published with the others; the sample plugin gets a test using it.
+- [ ] `docker-build` build secrets: a `secrets` input passing each secret with `--secret`, so a
+  token used during the build (a private NuGet feed, say) never lands in the image's history the
+  way a `buildArgs` value does. Support `id=...,env=...` (from an environment variable) and
+  `id=...,src=...` (from a file); a value from a workflow variable goes in through an environment
+  variable, so it isn't on the command line. Needs BuildKit, which current Docker uses by default.
+  Document the Dockerfile side (`RUN --mount=type=secret,id=...`) and warn against `buildArgs`
+  for secrets.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.
