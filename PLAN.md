@@ -274,12 +274,19 @@ Written 2026-12-22, after the 0.3.0 release. Three small, independent changes; t
 Written 2026-12-22, after the 0.4.0 release. The wider secrets work (optional secrets, safer ways
 to supply them) is still being thought through and isn't here.
 
-- [ ] A way to replace how processes are started. `ProcessRunner` is static, so a task that runs a
+- [x] A way to replace how processes are started. `ProcessRunner` is static, so a task that runs a
   program can only be tested by running it. Add a process-starting seam that tasks reach through
   their `StepContext` (or `WorkflowContext`), with today's behaviour as the default, so existing
   tasks and plugins keep working unchanged. Decide where it lives and how a test swaps it in.
   Move Loom's own task tests onto it where they only check the command line a task builds, so
   fewer of them start real `dotnet`, `git` or `cmd` processes.
+  Decided: `IProcessRunner` (one method, taking a `ProcessRequest`) on `WorkflowContext.Processes`,
+  defaulting to `SystemProcessRunner`; `RunCheckedAsync` and a new context-taking `RunAsync` go
+  through it, and `Workflow.WithProcessRunner` sets it for a whole run. The static overloads with
+  no context stay as they were. Tests that start `dotnet` or `docker` only to see a failure moved
+  to a fake (`tests/Shared/FakeProcessRunner.cs`, the seed of `LoomRunner.Testing`). The git and
+  `exec` tests still run the real programs: they check real behaviour against real repositories
+  and commands, not only the command line.
 - [ ] A `LoomRunner.Testing` package for people writing tasks: a ready-made `StepContext` (inputs,
   list inputs, variables, secrets, working directory), a logger that records what was written, and
   a fake process runner that returns scripted output and exit codes and records each command it

@@ -56,10 +56,9 @@ public sealed class DotNetTestTask : ITask
         foreach (var (project, arguments) in BuildCommands(context))
         {
             var exitCode = await ProcessRunner.RunAsync(
+                context,
                 "dotnet",
                 arguments,
-                context.Workflow.WorkingDirectory,
-                context.Workflow.Logger,
                 runOptions,
                 cancellationToken).ConfigureAwait(false);
 

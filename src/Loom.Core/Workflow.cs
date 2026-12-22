@@ -52,8 +52,20 @@ public sealed partial class Workflow(string name)
     private int? _maxParallel;
     private string? _defaultTargetName;
     private bool _continueOnError;
+    private IProcessRunner _processes = SystemProcessRunner.Instance;
 
     public string Name { get; } = name;
+
+    /// <summary>
+    /// Starts the run's processes with <paramref name="processes"/> instead of real ones, so a test can
+    /// run a whole workflow and check the commands its steps would run. See <see cref="WorkflowContext.Processes"/>.
+    /// </summary>
+    public Workflow WithProcessRunner(IProcessRunner processes)
+    {
+        ArgumentNullException.ThrowIfNull(processes);
+        _processes = processes;
+        return this;
+    }
 
     public Workflow WithVariable(string key, string value)
     {
@@ -390,6 +402,7 @@ public sealed partial class Workflow(string name)
             VariableOverrides = options.VariableOverrides,
             Variables = variables,
             Redactor = redactor,
+            Processes = _processes,
         };
 
         var continueOnError = options.ContinueOnError ?? _continueOnError;
@@ -1132,6 +1145,7 @@ public sealed partial class Workflow(string name)
             VariableOverrides = options.VariableOverrides,
             Variables = variables,
             Redactor = redactor,
+            Processes = _processes,
         };
 
         for (var waveIndex = 0; waveIndex < waves.Count; waveIndex++)

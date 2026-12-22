@@ -1,4 +1,5 @@
 using Loom.Core;
+using Loom.Tests.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Loom.Tasks.DotNet.Tests;
@@ -48,6 +49,38 @@ public class DotNetFormatAndToolTaskTests
             new DotNetFormatTask().BuildArguments(NewContext(new() { ["project"] = "MyApp.slnx", ["verifyNoChanges"] = "true", ["severity"] = "warn" })));
 
     [Fact]
+    public async Task Format_ExplainsUnformattedFilesWhenVerifying()
+    {
+        var processes = new FakeProcessRunner().RespondToAll(exitCode: 2);
+        var context = NewContext(new() { ["verifyNoChanges"] = "true" }, processes: processes);
+
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => new DotNetFormatTask().ExecuteAsync(context, CancellationToken.None));
+
+        Assert.Contains("aren't formatted", ex.Message);
+        Assert.Equal(["format", "--verify-no-changes"], processes.Single.Arguments);
+    }
+
+    [Fact]
+    public async Task Format_ReportsOtherFailuresByExitCode()
+    {
+        var processes = new FakeProcessRunner().RespondToAll(exitCode: 2);
+
+        var ex = await Assert.ThrowsAsync<LoomTaskException>(() => new DotNetFormatTask().ExecuteAsync(NewContext(processes: processes), CancellationToken.None));
+
+        Assert.Contains("exited with code 2", ex.Message);
+    }
+
+    [Fact]
+    public async Task Format_SucceedsOnExitCodeZero()
+    {
+        var processes = new FakeProcessRunner();
+
+        await new DotNetFormatTask().ExecuteAsync(NewContext(processes: processes), CancellationToken.None);
+
+        Assert.Equal("dotnet", processes.Single.FileName);
+    }
+
+    [Fact]
     public void ToolRestore_UsesTheGivenManifest()
     {
         Assert.Equal(["tool", "restore"], new DotNetToolRestoreTask().BuildArguments(NewContext()));
@@ -67,9 +100,9 @@ public class DotNetFormatAndToolTaskTests
         Assert.Equal("x", DotNetCli.WithDefaults(new Dictionary<string, string> { ["OTHER"] = "x" })["OTHER"]);
     }
 
-    private static StepContext NewContext(Dictionary<string, string>? inputs = null, Dictionary<string, IReadOnlyList<string>>? lists = null) => new()
+    private static StepContext NewContext(Dictionary<string, string>? inputs = null, Dictionary<string, IReadOnlyList<string>>? lists = null, FakeProcessRunner? processes = null) => new()
     {
-        Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance },
+        Workflow = new WorkflowContext { WorkingDirectory = Directory.GetCurrentDirectory(), Logger = NullLogger.Instance, Processes = processes ?? new FakeProcessRunner() },
         DisplayName = "dotnet",
         Inputs = inputs ?? [],
         ListInputs = lists ?? [],
