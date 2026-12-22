@@ -10,9 +10,85 @@ public class ExecTaskTests
     public void VariablesSet_AreTheCaptureVariables_FromPropertiesOrInputs()
     {
         Assert.Empty(new ExecTask().VariablesSet(new Dictionary<string, string>()));
-        Assert.Equal(["out", "code"], new ExecTask { CaptureStdoutAs = "out", CaptureExitCodeAs = "code" }.VariablesSet(new Dictionary<string, string>()));
-        Assert.Equal(["out", "code"], new ExecTask().VariablesSet(new Dictionary<string, string> { ["captureStdoutAs"] = "out", ["captureExitCodeAs"] = "code" }));
+        Assert.Equal(["out", "err", "code"], new ExecTask { CaptureStdoutAs = "out", CaptureStderrAs = "err", CaptureExitCodeAs = "code" }.VariablesSet(new Dictionary<string, string>()));
+        Assert.Equal(
+            ["out", "err", "code"],
+            new ExecTask().VariablesSet(new Dictionary<string, string> { ["captureStdoutAs"] = "out", ["captureStderrAs"] = "err", ["captureExitCodeAs"] = "code" }));
     }
+
+    [Fact]
+    public async Task ExecuteAsync_CapturesStderrSeparatelyFromStdout()
+    {
+        var task = new ExecTask
+        {
+            Command = ShellCommand,
+            Arguments = Shell("echo to-out&& echo to-err 1>&2", "echo to-out; echo to-err 1>&2"),
+            CaptureStdoutAs = "out",
+            CaptureStderrAs = "err",
+        };
+        var context = NewStepContext(new Dictionary<string, string>());
+
+        await task.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("to-out", context.Workflow.Variables["out"]);
+        Assert.Equal("to-err", context.Workflow.Variables["err"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithLogOutputFalse_LogsNeitherStream_ButStillCaptures()
+    {
+        var logger = new ListLogger();
+        var task = new ExecTask();
+        var context = NewStepContext(
+            new Dictionary<string, string>
+            {
+                ["command"] = ShellCommand,
+                ["arguments"] = OperatingSystem.IsWindows() ? "/c \"echo quiet-out&& echo quiet-err 1>&2\"" : "-c \"echo quiet-out; echo quiet-err 1>&2\"",
+                ["logOutput"] = "false",
+                ["captureStdoutAs"] = "out",
+            },
+            logger);
+
+        await task.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("quiet-out", context.Workflow.Variables["out"]);
+        Assert.DoesNotContain(logger.Messages, message => message.Contains("quiet-", StringComparison.Ordinal));
+        Assert.Contains("Output is not logged (logOutput is false).", logger.Messages);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_LogsStderrOnlyWhenItIsNotCapturedAsASecret(bool secret)
+    {
+        var logger = new ListLogger();
+        var project = new LoomProject
+        {
+            Secrets = secret ? ["err"] : [],
+            Steps =
+            [
+                new TaskStep
+                {
+                    Task = "exec",
+                    Inputs = new()
+                    {
+                        ["command"] = ShellCommand,
+                        ["arguments"] = OperatingSystem.IsWindows() ? "/c \"echo hidden-err 1>&2\"" : "-c \"echo hidden-err 1>&2\"",
+                        ["captureStderrAs"] = "err",
+                    },
+                },
+            ],
+        };
+
+        Assert.Equal(0, await Workflow.FromProject(project, new TaskRegistry([new ExecTask()])).RunAsync(new RunArguments(), logger));
+
+        Assert.Equal(!secret, logger.Messages.Any(message => message.Contains("hidden-err", StringComparison.Ordinal)));
+    }
+
+    private static string ShellCommand => OperatingSystem.IsWindows() ? "cmd" : "sh";
+
+    private static IReadOnlyList<InputString> Shell(string windows, string unix) =>
+        OperatingSystem.IsWindows() ? ["/c", windows] : ["-c", unix];
 
     [Fact]
     public async Task ExecuteAsync_RunsTheGivenCommandSuccessfully()
@@ -216,12 +292,12 @@ public class ExecTaskTests
             Messages.Enqueue(formatter(state, exception));
     }
 
-    private static StepContext NewStepContext(IReadOnlyDictionary<string, string> inputs) => new()
+    private static StepContext NewStepContext(IReadOnlyDictionary<string, string> inputs, ILogger? logger = null) => new()
     {
         Workflow = new WorkflowContext
         {
             WorkingDirectory = Directory.GetCurrentDirectory(),
-            Logger = NullLogger.Instance,
+            Logger = logger ?? NullLogger.Instance,
         },
         DisplayName = "exec",
         Inputs = inputs,

@@ -1923,6 +1923,22 @@
             }
           ]
         },
+        "captureStderrAs": {
+          "description": "A variable to store the trimmed standard error in. If it is a secret, standard error isn't logged.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "logOutput": {
+          "description": "Log the program's output. Defaults to true; false keeps standard output and standard error out of the log, though they can still be captured.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
         "environmentVariables": {
           "description": "KEY=VALUE items to set as environment variables for the program.",
           "allOf": [

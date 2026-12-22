@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `exec`: `captureStderrAs` stores the trimmed standard error in a variable (kept out of the log
+  when the variable is a secret), and `logOutput: false` keeps the program's output, both streams,
+  out of the log while still letting it be captured.
+
 ## 0.3.0
 
 - Every built-in task describes itself and its inputs. `loom tasks` lists the tasks with what each

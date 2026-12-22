@@ -11,8 +11,14 @@ public sealed record ProcessRunOptions
     /// <summary>When set, every stdout line is also appended to it, e.g. to turn command output into a workflow variable.</summary>
     public StringBuilder? CapturedOutput { get; init; }
 
-    /// <summary>False to keep stdout out of the log, for a command that prints a secret. Stderr is always logged.</summary>
+    /// <summary>False to keep stdout out of the log, for a command that prints a secret.</summary>
     public bool LogStandardOutput { get; init; } = true;
+
+    /// <summary>When set, every stderr line is also appended to it.</summary>
+    public StringBuilder? CapturedError { get; init; }
+
+    /// <summary>False to keep stderr out of the log, for a command that prints a secret or a lot of noise there.</summary>
+    public bool LogStandardError { get; init; } = true;
 
     /// <summary>
     /// Log stderr lines as information instead of warnings, for a tool that writes its normal
@@ -112,12 +118,19 @@ public static class ProcessRunner
                 capturedOutput?.AppendLine(e.Data);
             }
         };
+        var capturedError = options.CapturedError;
+        var logStandardError = options.LogStandardError;
         var errorLevel = options.StandardErrorIsProgress ? LogLevel.Information : LogLevel.Warning;
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is not null)
             {
-                logger.Log(errorLevel, "{Line}", e.Data);
+                if (logStandardError)
+                {
+                    logger.Log(errorLevel, "{Line}", e.Data);
+                }
+
+                capturedError?.AppendLine(e.Data);
             }
         };
 
