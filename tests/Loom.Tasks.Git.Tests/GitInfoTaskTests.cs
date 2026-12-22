@@ -55,6 +55,35 @@ public class GitInfoTaskTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteAsync_IgnoresTagsWhereNoDigitFollowsThePrefix()
+    {
+        var repo = Path.Combine(_root, "repo");
+        GitTestRepository.InitWithOneCommit(repo);
+        GitTestRepository.RunGit(repo, "tag", "vscode-v0.1.0");
+        var context = NewContext();
+
+        await new GitInfoTask { Directory = "repo" }.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("vscode-v0.1.0", context.Workflow.Variables["git_tag"]);
+        Assert.Equal("", context.Workflow.Variables["git_version"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_PrefersAReleaseTagToAnotherTagStartingWithThePrefix()
+    {
+        var repo = Path.Combine(_root, "repo");
+        GitTestRepository.InitWithOneCommit(repo);
+        GitTestRepository.RunGit(repo, "tag", "vscode-v0.1.0");
+        GitTestRepository.RunGit(repo, "tag", "v0.3.0");
+        var context = NewContext();
+
+        await new GitInfoTask { Directory = "repo" }.ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("v0.3.0", context.Workflow.Variables["git_tag"]);
+        Assert.Equal("0.3.0", context.Workflow.Variables["git_version"]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_PrefersTheHighestVersionTag()
     {
         var repo = Path.Combine(_root, "repo");

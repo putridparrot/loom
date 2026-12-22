@@ -5,7 +5,8 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    # v1.2.3 releases the NuGet packages; vscode-v1.2.3 releases the VS Code extension.
+    tags: ['v*', 'vscode-v*']
   pull_request:
 
 permissions:
@@ -14,6 +15,8 @@ permissions:
 jobs:
   test:
     name: Test (${{ matrix.os }})
+    # A vscode-v* tag only releases the extension (the vscode job builds and tests what it needs).
+    if: ${{ !startsWith(github.ref, 'refs/tags/vscode-v') }}
     strategy:
       fail-fast: false
       matrix:
@@ -55,12 +58,66 @@ jobs:
         env:
           LOOM_TEST_PATH: ${{ runner.temp }}/loom/loom
       - name: Package
-        run: npx vsce package --out loom.vsix
+        # The Marketplace takes only major.minor.patch, so an odd minor version marks a pre-release.
+        # A vscode-v* tag must match the version in package.json.
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/vscode-v* && "${GITHUB_REF#refs/tags/vscode-v}" != "$version" ]]; then
+            echo "::error::Tag ${GITHUB_REF#refs/tags/} doesn't match package.json version $version."
+            exit 1
+          fi
+          minor=$(echo "$version" | cut -d. -f2)
+          if (( minor % 2 == 1 )); then
+            npx vsce package --pre-release --out loom.vsix
+          else
+            npx vsce package --out loom.vsix
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: vscode-extension
           path: editors/vscode/loom.vsix
           if-no-files-found: error
+
+  vscode-publish:
+    # Only for a vscode-v* tag; the "vscode-marketplace" environment also accepts only those tags.
+    # Uses Marketplace trusted publishing (vsce publish --oidc): no stored token. It needs a Trusted
+    # Publishing policy on the putridparrot publisher for this repo, ci.yml and this environment.
+    name: Publish VS Code extension
+    if: startsWith(github.ref, 'refs/tags/vscode-v')
+    needs: vscode
+    runs-on: ubuntu-latest
+    environment: vscode-marketplace
+    permissions:
+      contents: write   # the GitHub release
+      id-token: write   # trusted publishing
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: vscode-extension
+          path: editors/vscode
+      - name: Publish to the Visual Studio Marketplace
+        run: npx vsce publish --oidc --packagePath loom.vsix
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          version="${tag#vscode-v}"
+          minor=$(echo "$version" | cut -d. -f2)
+          prerelease=$( (( minor % 2 == 1 )) && echo --prerelease || true )
+          gh release create "$tag" loom.vsix $prerelease \
+            --title "VS Code extension $version" \
+            --notes "Loom Runner for VS Code $version, on the Visual Studio Marketplace as putridparrot.loom. See editors/vscode/CHANGELOG.md."
 
   pack:
     needs: test
@@ -80,12 +137,12 @@ jobs:
           if-no-files-found: error
 
   publish:
-    # Only for a v* tag; the "nuget.org" environment also accepts only v* tags.
+    # Only for a v* tag (not vscode-v*); the "nuget.org" environment also accepts only v* tags.
     # Uses nuget.org trusted publishing: no stored API key. GitHub's OIDC token is exchanged for a
     # key that lasts an hour, which needs a trusted publishing policy on nuget.org for this repo,
     # workflow file (ci.yml) and environment (nuget.org), and a NUGET_USER secret holding the
     # nuget.org profile name (not the email address). See "Releasing" in the README.
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref, 'refs/tags/vscode-v')
     needs: pack
     runs-on: ubuntu-latest
     environment: nuget.org
