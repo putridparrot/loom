@@ -132,22 +132,34 @@ Check each step against the current docs when doing it: code.visualstudio.com/ap
 
 ### The extension
 
-- [ ] `editors/vscode/`: a TypeScript extension bundled with esbuild, with `@vscode/test-cli` tests
-- [ ] Validation and completion for `*.loom.json` (`contributes.jsonValidation`, using the schema)
-- [ ] A task provider: a VS Code task per target, from `--list --json`, with a problem matcher
-  for failed steps
-- [ ] Commands: "Loom: Run target...", "Loom: Dry run", and a Targets view in the Explorer
-- [ ] Finds `loom` on `PATH`, or offers `dotnet tool install -g LoomRunner.Cli`; uses
-  `dotnet run workflow.loom.cs` for C# workflows, which needs only the SDK
-- [ ] `package.json` with everything the Marketplace listing needs: `publisher`, `name`,
+- [x] `editors/vscode/`: a TypeScript extension bundled with esbuild, with `@vscode/test-cli` tests.
+  CI runs them under xvfb against a `loom` built from the same commit (`LOOM_TEST_PATH`) and keeps
+  the `.vsix` as an artifact. `scripts/copy-assets.mjs` copies the schema, icon and licence in, so
+  there's one copy of each.
+- [x] Validation and completion for `*.loom.json` (`contributes.jsonValidation`). **Decided:** the
+  extension bundles the schema from `site/schema`, so it works offline; a `$schema` URL in the
+  file still takes precedence.
+- [x] A task provider: a VS Code task per target, from `--list --json` (the default target is in
+  the Build group), and `"type": "loom"` tasks in `tasks.json`.
+- [ ] A problem matcher for failed steps. The failure lines (`fail: Step 'x' failed: ...`) name no
+  file, which a problem matcher needs. Either the extension runs the process itself
+  (`CustomExecution`) and reports failures as diagnostics on the workflow file, or Loom prints a
+  file location for a failed step.
+- [x] Commands: "Loom: Run Target...", "Loom: Dry Run...", "Loom: Refresh Targets", and a
+  Targets view in the Explorer with run and dry run buttons
+- [x] Finds `loom` (the `loom.path` setting, then `PATH`, then `~/.dotnet/tools`), or offers
+  `dotnet tool install -g LoomRunner.Cli`; uses `dotnet run workflow.loom.cs` for C# workflows,
+  which needs only the SDK
+- [x] `package.json` with everything the Marketplace listing needs: `publisher`, `name`,
   `displayName`, `description`, `version`, `engines.vscode`, `categories`, `keywords`,
   `repository`, `license`, and a PNG `icon` of at least 128x128 (SVG isn't accepted).
   **Decided:** `displayName` is "Loom Runner", matching the `LoomRunner.*` packages. "Loom" is a
   well-known product, and the Marketplace refuses a display name that's already in use (check
   when publishing). `name` stays `loom` (extension ID `<publisher>.loom`), and commands keep the
-  "Loom:" prefix.
-- [ ] The extension's own `README.md` (the listing page; images must be https URLs) and
-  `CHANGELOG.md` (the listing's changelog tab)
+  "Loom:" prefix. `publisher` is `putridparrot` for now; change it if the publisher you create
+  has another ID.
+- [x] The extension's own `README.md` (the listing page; images must be https URLs) and
+  `CHANGELOG.md` (the listing's changelog tab). No screenshots yet.
 
 ### Publishing
 
