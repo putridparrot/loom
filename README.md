@@ -174,7 +174,9 @@ dotnet run workflow.loom.cs -- --target build
   `git-clone`/`git-checkout` from `Loom.Tasks.Git`, the rest from `Loom.Tasks` itself; add
   a line only for the ones a given workflow actually uses.
 - `.WithVariable(key, value)` sets a default; `--environment` / `--set key=value` on the
-  command line override it. Any step's display name or task option can reference a
+  command line override it, and `--environment staging` also reads `loom.staging.json` if
+  it's there ([Settings per environment](#settings-per-environment-loomenvironmentjson)).
+  Any step's display name or task option can reference a
   variable with `$(name)`; it's expanded when the step runs, so it sees values set by
   earlier steps.
 - A task's options are properties (`new DotNetBuildTask { Project = "..." }`), so a
@@ -638,8 +640,9 @@ new Workflow("MyApp")
     .WithParameter("nuget_api_key", "API key for nuget.org", fromEnvironment: "NUGET_API_KEY", secret: true)
 ```
 
-Every value read from user secrets is redacted, declared or not. `--set` and `--variables` win
-over them; they win over a parameter's environment variable and default, so a CI build that
+Every value read from user secrets is redacted, declared or not. `--set`, `--variables` and
+[the environment's file](#settings-per-environment-loomenvironmentjson) win over them; they win
+over a parameter's environment variable and default, so a CI build that
 has no user secrets falls back to the environment. A missing file is fine: nobody has set any
 yet. The id is any name of letters, digits, `-`, `_` and `.`; a GUID avoids clashing with
 another project's secrets.
@@ -650,6 +653,47 @@ in CI, where secrets arrive as environment variables.
 **A secret store**: `azure-keyvault-secret` reads a secret from Azure Key Vault while the workflow
 runs (see [Azure](#azure-sign-in-as-a-service-principal-push-to-azure-container-registry-and-read-key-vault-secrets)),
 so the pipeline holds no copy of it at all.
+
+### Settings per environment: `loom.<environment>.json`
+
+When the run has an environment, Loom reads `loom.<environment>.json`, or
+`loom.<environment>.env`, from the working directory if one is there. So each environment's
+settings live in a file beside the workflow, rather than in `--set` lines in each pipeline:
+
+```json
+// loom.staging.json
+{ "region": "eu-west-1", "replicas": 2, "app_url": "https://staging.example.com" }
+```
+
+```sh
+dotnet run workflow.loom.cs -- --environment staging     # region=eu-west-1, replicas=2, ...
+dotnet run workflow.loom.cs -- --environment prod        # reads loom.prod.json instead
+```
+
+The files take the same formats as `--variables` (above). The environment is `$(environment)`
+as the run will see it:
+- `--environment` or `--set environment=...`, or a `--variables` file;
+- else the workflow's own `environment` variable, so `.WithVariable("environment", "dev")`
+  reads `loom.dev.json` with no flags at all;
+- else a parameter named `environment`, from its environment variable or default.
+
+An environment with no file is fine, and so is a workflow with no environment. The log says
+which file was read and how many values it set, as does `--dry-run`. Having both a `.json` and a
+`.env` file for one environment is an error, as is a file that can't be read. Only a plain name
+(letters, digits, `-`, `_`, `.`) picks a file. For a C# workflow the working directory is where
+you run it, normally beside `workflow.loom.cs`; the `loom` CLI uses the project file's folder.
+
+Where a value comes from, first wins:
+1. `--set` and `--environment`
+2. `--variables` files, the later file first
+3. the environment's file
+4. .NET user secrets
+5. a parameter's environment variable
+6. the workflow's own values and parameter defaults
+
+As with `--variables`, a value from the file is redacted only if its name is declared secret. A
+file meant for one machine, holding secrets, belongs in `.gitignore`. One holding an
+environment's ordinary settings belongs in the repository, next to the workflow.
 
 ### Listing targets: `--list` and `--help`
 
@@ -1769,7 +1813,8 @@ loom --version                      Show Loom's version
 Options for 'run':
   --target <name>              Run this target and what it depends on (default: the default target)
   --step <name>                Run only steps with this display name or task name
-  --environment <name>         Shorthand for --set environment=<name>
+  --environment <name>         Shorthand for --set environment=<name>; also reads loom.<name>.json
+                               or loom.<name>.env, if there
   --set <name=value>           Set a variable or parameter (repeatable)
   --variables <file>           Set variables and parameters from a .json or .env file (repeatable;
                                --set wins, then the later file)

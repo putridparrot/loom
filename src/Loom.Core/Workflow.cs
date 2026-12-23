@@ -99,8 +99,8 @@ public sealed partial class Workflow(string name)
     /// <summary>
     /// Reads values from .NET user secrets: the <c>secrets.json</c> that
     /// <c>dotnet user-secrets set &lt;name&gt; &lt;value&gt; --id &lt;id&gt;</c> writes, kept in your user profile
-    /// rather than the repository. Each value is used as if given with <c>--set</c>, but <c>--set</c> and
-    /// <c>--variables</c> win over it, and it wins over a parameter's environment variable and default. Every
+    /// rather than the repository. Each value is used as if given with <c>--set</c>, but <c>--set</c>,
+    /// <c>--variables</c> and the environment's variables file win over it, and it wins over a parameter's environment variable and default. Every
     /// value read this way is redacted wherever Loom logs. A missing file is fine: nobody has set any yet.
     /// </summary>
     /// <param name="id">The user secrets id, e.g. a GUID; any name made of letters, digits, '-', '_' and '.' will do.</param>
@@ -146,6 +146,77 @@ public sealed partial class Workflow(string name)
     /// <summary>
     /// Adds the user secrets under <paramref name="options"/>' own values, and their names to <paramref name="secretKeys"/>.
     /// </summary>
+    /// <summary>
+    /// The run's environment, as <c>$(environment)</c> will be: <c>--environment</c>, <c>--set</c> or a
+    /// <c>--variables</c> file, else the workflow's own <c>environment</c> variable, else a parameter
+    /// named <c>environment</c>, from its environment variable or default. Null when there is none,
+    /// or when it is a template such as <c>$(region)-dev</c>, which isn't resolved this early.
+    /// </summary>
+    private string? EnvironmentName(RunArguments options)
+    {
+        if (options.VariableOverrides.TryGetValue("environment", out var given))
+        {
+            return given;
+        }
+
+        if (_variables.TryGetValue("environment", out var own))
+        {
+            return own.Contains("$(", StringComparison.Ordinal) ? null : own;
+        }
+
+        var parameter = _parameters.FirstOrDefault(p => string.Equals(p.Name, "environment", StringComparison.OrdinalIgnoreCase));
+        return parameter is null
+            ? null
+            : (parameter.FromEnvironment is { } name ? Environment.GetEnvironmentVariable(name) : null) is { Length: > 0 } fromEnvironment
+                ? fromEnvironment
+                : parameter.DefaultValue;
+    }
+
+    /// <summary>
+    /// Reads the environment's variables file, <c>loom.&lt;environment&gt;.json</c> or
+    /// <c>loom.&lt;environment&gt;.env</c> in the working directory, into the run's overrides, under
+    /// <c>--set</c> and <c>--variables</c>, which are already there. Returns the file read and how
+    /// many values it had, for the log, or null when there was none.
+    /// </summary>
+    private (RunArguments Options, string? File, int Count) WithEnvironmentFileValues(RunArguments options)
+    {
+        var environment = EnvironmentName(options);
+
+        // Only a plain name can be part of a file name; anything else, such as "eu/west", loads nothing.
+        if (string.IsNullOrEmpty(environment)
+            || !environment.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')
+            || environment.Trim('.').Length == 0)
+        {
+            return (options, null, 0);
+        }
+
+        var directory = options.WorkingDirectory ?? Directory.GetCurrentDirectory();
+        var found = new[] { $"loom.{environment}.json", $"loom.{environment}.env" }
+            .Select(name => Path.Combine(directory, name))
+            .Where(File.Exists)
+            .ToList();
+
+        if (found.Count == 0)
+        {
+            return (options, null, 0);
+        }
+
+        if (found.Count > 1)
+        {
+            throw new LoomException(
+                $"Both '{Path.GetFileName(found[0])}' and '{Path.GetFileName(found[1])}' are there for the '{environment}' environment; keep one.");
+        }
+
+        var values = VariablesFile.Load(found[0]);
+        var overrides = new Dictionary<string, string>(options.VariableOverrides, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in values)
+        {
+            overrides.TryAdd(name, value);
+        }
+
+        return (options with { VariableOverrides = overrides }, found[0], values.Count);
+    }
+
     private RunArguments WithUserSecretValues(RunArguments options, HashSet<string> secretKeys)
     {
         if (_userSecretsFile is null || !File.Exists(_userSecretsFile))
@@ -427,10 +498,15 @@ public sealed partial class Workflow(string name)
 
         List<List<string>> waves;
         var secretKeys = new HashSet<string>(_secretKeys, StringComparer.OrdinalIgnoreCase);
+        string? environmentFile;
+        int environmentFileCount;
         try
         {
             RejectUnknownRequiredParameters();
             waves = ResolveWaves(options);
+
+            // The environment's file first, so it wins over user secrets; --set and --variables win over both.
+            (options, environmentFile, environmentFileCount) = WithEnvironmentFileValues(options);
             options = WithUserSecretValues(options, secretKeys);
         }
         catch (LoomException ex)
@@ -475,7 +551,7 @@ public sealed partial class Workflow(string name)
 
         if (options.DryRun)
         {
-            return PrintDryRun(options, waves, variables, redactor) ? 0 : 1;
+            return PrintDryRun(options, waves, variables, redactor, environmentFile is null ? null : $"{Path.GetFileName(environmentFile)} ({environmentFileCount} variable(s))") ? 0 : 1;
         }
 
         // The file gets everything, debug included, whatever the console shows; both are redacted.
@@ -493,6 +569,15 @@ public sealed partial class Workflow(string name)
         using var logFileScope = logFile;
         logger ??= new ConsoleLineLogger(options.Verbose ? LogLevel.Debug : LogLevel.Information);
         logger = new RedactingLogger(logFile is null ? logger : new TeeLogger(logger, logFile), redactor);
+
+        if (environmentFile is not null)
+        {
+            logger.LogInformation(
+                "Read {Count} variable(s) for the '{Environment}' environment from {File}.",
+                environmentFileCount,
+                variables.TryGetValue("environment", out var environmentName) ? environmentName : "",
+                Path.GetFileName(environmentFile));
+        }
 
         var ci = CiReporter.For(options.Ci ?? CiEnvironment.Detect());
         var workflowContext = new WorkflowContext
@@ -1335,7 +1420,7 @@ public sealed partial class Workflow(string name)
     }
 
     /// <summary>Prints the plan, then what it found wrong with it; false when it found a problem a real run would fail on.</summary>
-    private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor)
+    private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor, string? environmentFile = null)
     {
         var planned = new List<(string Location, StepDefinition Step)>();
         var requested = RequestedTargets(options);
@@ -1343,6 +1428,11 @@ public sealed partial class Workflow(string name)
         if (options.Skip.Count > 0)
         {
             Console.WriteLine($"Skipped with --skip: {string.Join(", ", options.Skip)}");
+        }
+
+        if (environmentFile is not null)
+        {
+            Console.WriteLine($"Variables for the '{(variables.TryGetValue("environment", out var environment) ? environment : "")}' environment from {environmentFile}");
         }
 
         Console.WriteLine();
