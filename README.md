@@ -47,7 +47,7 @@ Which ones you need depends on how you write your workflows.
 | Package | What it's for | You need it when |
 | --- | --- | --- |
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
-| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
+| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
@@ -84,7 +84,7 @@ src/
   Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-login, docker-push,
                       docker-compose-up, docker-compose-down, exec, wait-for-http, download-file,
                       copy-files, delete-files, clean-directory, zip, unzip, replace-in-file,
-                      xml-peek, xml-poke
+                      xml-peek, xml-poke, json-peek, json-poke
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
@@ -987,6 +987,30 @@ and use it in the XPath, even for the default namespace:
 Both tasks refuse a file with a DTD (`<!DOCTYPE ...>`), so a file can't make them fetch a URL
 or expand entities.
 
+**`json-peek`** and **`json-poke`** do the same for a JSON file, such as `package.json` or
+`appsettings.json`, by a path:
+
+```csharp
+.Step("Read version", new JsonPeekTask { File = "package.json", Path = "version", Variable = "version" })
+.Step("Set log level", new JsonPokeTask { File = "dist/appsettings.json", Path = "Logging.LogLevel.Default", Value = "Warning" })
+```
+
+A path is property names separated by dots, with `[0]` for an array item and `['name']` for a
+name containing a dot or bracket: `Logging.LogLevel['Microsoft.AspNetCore']`. A leading `$` is
+allowed. When no key matches exactly, a single key differing only in case does, as in ASP.NET
+Core configuration. Comments and trailing commas in the file are allowed.
+
+`json-peek` stores a string without its quotes, and anything else (a number, `true`, `null`,
+an object or array) as its JSON text. It fails when the path matches nothing, unless `Default`
+gives a value to use instead.
+
+`json-poke` changes only the value's own text, so comments, indentation and the rest of the
+file stay as they were. A number or `true`/`false` stays one when the new value is one too
+(`Port` set to `"9090"` stays `9090`); anything else is written as a string. With
+`AsJson = true`, `Value` is written as JSON, to set an object, an array or `null`. It fails when
+the path matches nothing, unless `FailIfNotFound = false`; it doesn't add missing keys (for that,
+use `transform-config`).
+
 **`unzip`** extracts a `.zip`, `.tar.gz`/`.tgz` or `.tar` archive, for example a tool
 downloaded by an earlier step:
 
@@ -1453,6 +1477,8 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `unzip` | `archive`, `to`, `overwrite` |
 | `xml-peek` | `file`, `xpath` (`XPath`), `namespaces` (*list*), `variable`, `default` |
 | `xml-poke` | `file`, `xpath` (`XPath`), `namespaces` (*list*), `value`, `failIfNotFound` |
+| `json-peek` | `file`, `path`, `variable`, `default` |
+| `json-poke` | `file`, `path`, `value`, `asJson`, `failIfNotFound` |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
 | `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*) |

@@ -8,6 +8,10 @@
 - `xml-poke` sets every node an XPath matches, keeping the file's whitespace, line endings,
   encoding and byte order mark; it fails when nothing matches unless `failIfNotFound` is false.
   Both take `namespaces` as `prefix=uri` items, and refuse a file with a DTD.
+- `json-peek` and `json-poke` do the same for JSON files, by a path such as
+  `Logging.LogLevel.Default`, `items[0]` or `['key.with.dots']`. `json-poke` changes only the
+  value's own text, so comments and layout are kept; a number or `true`/`false` stays one, and
+  `asJson` writes an object, array or `null`.
 
 - The website, and the JSON schema with it, moved to https://loomrunner.com: point `$schema` at
   `https://loomrunner.com/schema/loom.schema.json`. The old `putridparrot.github.io/loom` address
