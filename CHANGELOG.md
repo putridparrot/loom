@@ -7,6 +7,11 @@
   leaves nothing half done (exit code 130). Where nobody can answer, in CI or with input
   redirected, the run fails at once instead of waiting; `--yes` (`-y`) runs such targets without
   asking and logs that it did. `--list` marks them `[asks first]`, and `--dry-run` lists them.
+- `--group-output` holds each target's log lines while it runs and prints them as one block when
+  it finishes, so targets running at the same time don't interleave. In Azure Pipelines and GitHub
+  Actions each block is a log group named after the target. It only holds lines when two targets
+  could run at once. `.GroupOutput()` or `"groupOutput": true` makes it the default;
+  `--no-group-output` turns it off for a run.
 
 ## 0.9.0
 

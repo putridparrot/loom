@@ -76,6 +76,7 @@ public static class LoomSchema
                 ["maxParallel"] = Described("integer", "At most this many steps at once. --max-parallel overrides it.", minimum: 1),
                 ["exportToCi"] = Described(Ref("stringList"), "Variables to pass on to later steps of the CI pipeline at the end of the run."),
                 ["ciSummary"] = Described("boolean", "Add a table of the run's targets, their results and times, to the CI run's summary page. Defaults to true; --no-ci-summary overrides it."),
+                ["groupOutput"] = Described("boolean", "Print each target's log as one block when it finishes, so targets running at the same time don't interleave; in CI each block is a log group. Defaults to false; --group-output and --no-group-output override it."),
             },
             ["additionalProperties"] = false,
             ["anyOf"] = new JsonArray(Required("steps"), Required("targets")),

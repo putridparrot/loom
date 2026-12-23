@@ -85,6 +85,8 @@ public sealed record RunArguments
                                        Which CI system's annotations and log groups to emit (default: auto, which
                                        detects Azure Pipelines and GitHub Actions)
           --no-ci-summary              Don't add a table of the run's targets to the CI run's summary page
+          --group-output               Print each target's log as one block when it finishes, so targets
+                                       running at once don't interleave (--no-group-output: as it happens)
           --yes, -y                    Run targets that need confirmation without asking (for CI)
           --help, -h                   Show this help
         """;
@@ -99,9 +101,11 @@ public sealed record RunArguments
     /// <summary>Run targets that need confirmation (<see cref="TargetBuilder.RequireConfirmation"/>) without asking: <c>--yes</c> or <c>-y</c>.</summary>
     public bool Yes { get; init; }
 
-
     /// <summary>Overrides <see cref="Workflow.CiSummary"/> when set: <c>--no-ci-summary</c> forces false.</summary>
     public bool? CiSummary { get; init; }
+
+    /// <summary>Overrides <see cref="Workflow.GroupOutput"/> when set: <c>--group-output</c> or <c>--no-group-output</c>.</summary>
+    public bool? GroupOutput { get; init; }
 
     /// <summary>
     /// Values set from outside the workflow, which win over its own: <c>--set</c> and <c>--environment</c>,
@@ -140,6 +144,7 @@ public sealed record RunArguments
         CiSystem? ci = null;
         bool? ciSummary = null;
         var yes = false;
+        bool? groupOutput = null;
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var variablesFiles = new List<string>();
 
@@ -241,6 +246,14 @@ public sealed record RunArguments
                     yes = true;
                     break;
 
+                case "--group-output":
+                    groupOutput = true;
+                    break;
+
+                case "--no-group-output":
+                    groupOutput = false;
+                    break;
+
                 case "--no-ci-summary":
                     ciSummary = false;
                     break;
@@ -322,6 +335,7 @@ public sealed record RunArguments
             Ci = ci,
             CiSummary = ciSummary,
             Yes = yes,
+            GroupOutput = groupOutput,
             VariableOverrides = overrides,
             VariablesFiles = variablesFiles,
         };

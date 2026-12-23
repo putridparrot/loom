@@ -83,6 +83,10 @@
     "ciSummary": {
       "description": "Add a table of the run's targets, their results and times, to the CI run's summary page. Defaults to true; --no-ci-summary overrides it.",
       "type": "boolean"
+    },
+    "groupOutput": {
+      "description": "Print each target's log as one block when it finishes, so targets running at the same time don't interleave; in CI each block is a log group. Defaults to false; --group-output and --no-group-output override it.",
+      "type": "boolean"
     }
   },
   "additionalProperties": false,

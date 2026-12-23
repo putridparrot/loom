@@ -257,6 +257,28 @@ that isn't really there, which fixes an order, or `--max-parallel 1`, which slow
 - `--list` shows `[exclusive: database]`, and `--dry-run` says which targets in a wave take
   turns.
 
+**One block per target: `--group-output`.** When targets run at the same time their lines
+interleave, each labelled `[target]`. `--group-output` holds each target's lines while it runs and
+prints them together when it finishes, in the order they were logged, with any failure at the
+end of its block:
+
+```text
+[api-tests] ==> Run API tests
+[api-tests] Passed!  - Failed: 0, Passed: 120
+[docs] ==> Build docs
+[docs] Wrote 42 pages
+```
+
+- In Azure Pipelines and GitHub Actions each block is a collapsible log group named after the
+  target, instead of a group per step, which CI can't show for steps running side by side.
+- Lines are only held when two targets could run at once. A run whose targets go one at a time
+  streams as usual, so a long build still shows its progress.
+- The trade-off is that you see a target's lines when it finishes, not as they happen; the
+  timestamp on each is when it was printed. Lines a step writes straight to the console, rather
+  than through the log, aren't held.
+- `.GroupOutput()` in C#, or `"groupOutput": true` at the top of a JSON project, makes it the
+  default; `--no-group-output` turns it off for one run.
+
 ### Running a step over a collection: `.ForEach(...)`
 
 `.ForEach(items, displayName, task)` adds one step per item instead of one step
@@ -1993,6 +2015,8 @@ Options for 'run':
                                Which CI system's annotations and log groups to emit (default: auto, which
                                detects Azure Pipelines and GitHub Actions)
   --no-ci-summary              Don't add a table of the run's targets to the CI run's summary page
+  --group-output               Print each target's log as one block when it finishes, so targets
+                               running at once don't interleave (--no-group-output: as it happens)
   --yes, -y                    Run targets that need confirmation without asking (for CI)
   --help, -h                   Show this help
   --plugins <dir>              Extra directory to scan for plugin task assemblies (repeatable).
