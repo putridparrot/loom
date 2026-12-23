@@ -7,11 +7,11 @@
 //   dotnet run workflow.loom.cs -- --target test
 //   dotnet run workflow.loom.cs -- --target image --set acr_name=myregistry --set key_vault=my-vault
 //   dotnet run workflow.loom.cs -- --list
-#:package LoomRunner.Core@0.7.0
-#:package LoomRunner.Tasks@0.7.0
-#:package LoomRunner.Tasks.DotNet@0.7.0
-#:package LoomRunner.Tasks.Git@0.7.0
-#:package LoomRunner.Tasks.Azure@0.7.0
+#:package LoomRunner.Core@0.8.0
+#:package LoomRunner.Tasks@0.8.0
+#:package LoomRunner.Tasks.DotNet@0.8.0
+#:package LoomRunner.Tasks.Git@0.8.0
+#:package LoomRunner.Tasks.Azure@0.8.0
 
 using Loom.Core;
 using Loom.Tasks;
@@ -47,16 +47,17 @@ return await new Workflow("MyApp")
         }))
 
     .Target("test", t => t
-        .Description("Run the tests, writing .trx results for the pipeline's Tests tab")
+        .Description("Run the tests, publishing the results and coverage to the pipeline run")
         .DependsOn("build")
         .Step("Test", new DotNetTestTask
         {
             Projects = [TestProject],
             NoBuild = true,
-            // azure-pipelines.yml publishes these with PublishTestResults@2. From Loom 0.8.0,
-            // PublishResults = true publishes them itself, and that step can go.
-            Loggers = ["trx"],
-            ResultsDirectory = "artifacts/test-results",
+            // The results go to the run's Tests tab, failed or not, and coverage to its Code Coverage
+            // tab; both get a table on the Extensions tab. Coverage needs the coverlet.collector
+            // package in the test project, which the dotnet new test templates include.
+            PublishResults = true,
+            PublishCoverage = true,
         }))
 
     .Target("image", t => t
@@ -83,7 +84,10 @@ return await new Workflow("MyApp")
         .Step("Push the image", new DockerPushTask
         {
             Tags = ["$(acr_name).azurecr.io/" + Image + ":$(build_version)", "$(acr_name).azurecr.io/" + Image + ":latest"],
-        }))
+        })
+        // Marks the runs that pushed an image: filter the pipeline's runs by it, or trigger a
+        // release pipeline on it.
+        .Step("Tag the run", new CiBuildTagTask { Tags = ["image"] }))
 
     .Target("ci", t => t
         .Description("What the pipeline runs: build, test, then build and push the image")

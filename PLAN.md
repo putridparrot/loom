@@ -395,6 +395,10 @@ tab; GitHub Actions has none, so its job summary), and the log gets the counts e
   local `--ci azure` run leaves no files behind.
 - [x] `ci-build-tag`: tags the Azure Pipelines run (`##vso[build.addbuildtag]`); elsewhere it
   says why it did nothing, as `ci-build-number` does.
+- [ ] Release `v0.8.0`, with `vscode-v0.1.8` for the new inputs' completion. The Azure DevOps
+  sample moves to 0.8.0 with it: `PublishResults`, `PublishCoverage` and `ci-build-tag` replace
+  its `PublishTestResults@2` step. Before tagging: run the release target dry, and check the
+  sample against packages packed locally.
 
 ## Suggested first session
 

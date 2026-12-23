@@ -6,7 +6,7 @@ of its own.
 
 | File | What it is |
 | --- | --- |
-| [`azure-pipelines.yml`](azure-pipelines.yml) | The pipeline: check out with tags, install .NET, run Loom inside `AzureCLI@2`, publish test results. |
+| [`azure-pipelines.yml`](azure-pipelines.yml) | The pipeline: check out with tags, install .NET, run Loom inside `AzureCLI@2`. |
 | [`workflow.loom.cs`](workflow.loom.cs) | The Loom workflow the pipeline runs, and that you can run locally. |
 | [`Dockerfile`](Dockerfile) | The image, reading a package feed token as a build secret. |
 
@@ -20,14 +20,19 @@ solution and test project, the image name, the registry, the vault, and the serv
 1. **version**: `git-version` works out the version from the nearest `v*` tag (`v1.2.3` gives
    `1.2.3`; five commits later gives `1.2.4-alpha.5`), and `ci-build-number` makes it the
    pipeline run's name.
-2. **build** and **test**: `dotnet-build`, then `dotnet-test`, writing `.trx` results that
-   `PublishTestResults@2` puts in the run's Tests tab.
+2. **build** and **test**: `dotnet-build`, then `dotnet-test`, which publishes the results to the
+   run's Tests tab and the code coverage to its Code Coverage tab, failed tests or not. Coverage
+   needs the `coverlet.collector` package in the test project.
 3. **image**: `azure-keyvault-secret` reads the package feed token from Key Vault into a secret
    variable, `acr-login` logs Docker in to the registry with a short-lived token, and
-   `docker-build` and `docker-push` tag the image with the version and `latest`.
+   `docker-build` and `docker-push` tag the image with the version and `latest`. Then
+   `ci-build-tag` tags the run `image`, to filter runs by or trigger a release pipeline on.
 
 `image` depends on `test`, so an image is only pushed once the tests pass. `--target image` still
 runs the build and tests first; `--skip test` leaves them out.
+
+When the run finishes, its Extensions tab has a summary: a table of the test results, the
+coverage per assembly, and each target's result and time, with any failed steps.
 
 ## Set-up in Azure
 

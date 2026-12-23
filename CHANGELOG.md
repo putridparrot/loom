@@ -1,33 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
-- `dotnet-test` with `publishResults` publishes each project's results to the CI system, failed
-  or not: the Tests tab in Azure Pipelines (`##vso[results.publish]`), and a table of passed,
-  failed and skipped tests, naming the failures, on a GitHub Actions run's summary page. Every
-  run, CI or not, logs the counts. It adds a `trx` logger unless one is given, and by default
-  writes each project's results to a folder of its own under `TestResults`.
-- `WorkflowContext.PublishCiTestResults(files, title)` and `WorkflowContext.AppendCiSummary(markdown)`
-  do the same for a task of your own.
+Reporting in CI: test results, coverage and the run itself, where Azure Pipelines and GitHub
+Actions show them, with no extra pipeline steps.
+
+- `dotnet-test` with `publishResults` publishes each project's results, failed or not: the Tests
+  tab in Azure Pipelines (`##vso[results.publish]`), and a table of passed, failed and skipped
+  tests, naming the failures, on the run's summary page. Every run, CI or not, logs the counts. It
+  adds a `trx` logger unless one is given, and by default writes each project's results to a
+  folder of its own under `TestResults`.
 - `dotnet-test` with `publishCoverage` collects code coverage (Coverlet's `XPlat Code Coverage`
   unless `collect` names a coverage collector), merges every project's Cobertura files line by
   line into one report, `coverageReport`, and publishes it: the Code Coverage tab in Azure
   Pipelines (`##vso[codecoverage.publish]`), and a table of line and branch coverage per assembly
-  on a GitHub Actions run's summary page. Every run logs the totals. `minimumCoverage` fails the
-  step when line coverage is below it. `WorkflowContext.PublishCiCoverage(file)` publishes a
-  report of your own.
-- `WorkflowContext.AppendCiSummary` works in Azure Pipelines too: the run's markdown is uploaded
-  when the run finishes (`##vso[task.uploadsummary]`), failed or not, and appears on the run's
-  Extensions tab. So `dotnet-test`'s results and coverage tables show there as well.
-- Fixed: markdown added with `AppendCiSummary` now has secret values redacted, as the log does.
-- Every run under CI adds a table to the run's summary page when it finishes, failed or not: the
-  targets that ran, each one's result and time, and the steps that failed (and failed but were
-  allowed to) with their errors. `--no-ci-summary`, `.CiSummary(false)` or `"ciSummary": false`
-  leaves it out. In Azure Pipelines the summary needs an agent to upload to, so `--ci azure` on
+  on the run's summary page. Every run logs the totals. `minimumCoverage` fails the step when line
+  coverage is below it.
+- The run's summary page works in both CI systems: GitHub Actions' job summary, and in Azure
+  Pipelines a `Loom.md` uploaded when the run finishes (`##vso[task.uploadsummary]`), failed or
+  not, shown on the run's Extensions tab. Azure's needs an agent to upload to, so `--ci azure` on
   a developer's machine writes none.
+- Every run under CI adds its own table to that summary when it finishes: the targets that ran,
+  each one's result and time, and the steps that failed (and failed but were allowed to) with
+  their errors. `--no-ci-summary`, `.CiSummary(false)` or `"ciSummary": false` leaves it out.
 - `ci-build-tag` tags the Azure Pipelines run (`##vso[build.addbuildtag]`), e.g. with the version
   or `release`, to filter runs and trigger release pipelines. Elsewhere it logs why it did nothing.
-  `WorkflowContext.AddCiBuildTag(tag)` does the same for a task of your own.
+- Tasks of your own can do all of this through `WorkflowContext`: `PublishCiTestResults(files,
+  title)`, `PublishCiCoverage(file)`, `AppendCiSummary(markdown)` and `AddCiBuildTag(tag)`. Each
+  returns false when the CI system has nowhere to put it.
+- A new sample,
+  [`samples/azure-devops`](https://github.com/putridparrot/loom/tree/main/samples/azure-devops):
+  an Azure DevOps pipeline and the workflow it runs, which versions, builds and tests a solution,
+  publishing its results and coverage, then pushes an image to Azure Container Registry as a
+  service principal, with a build secret from Key Vault.
+- Fixed: markdown added with `AppendCiSummary` now has secret values redacted, as the log does.
 
 ## 0.7.0
 
