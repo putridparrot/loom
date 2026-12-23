@@ -62,6 +62,9 @@ public sealed class LoomCondition
 /// <summary>A named group of steps in a <c>*.loom.json</c> project, as <see cref="Workflow.Target"/> is in C#.</summary>
 public sealed class LoomTarget
 {
+    /// <summary>The file the target came from, for an error naming it; set by <see cref="LoomProjectLoader"/>.</summary>
+    internal string? Source { get; set; }
+
     /// <summary>A one-line summary shown by <c>--list</c>.</summary>
     public string? Description { get; set; }
 
@@ -150,6 +153,12 @@ public sealed class LoomParameter
 public sealed class LoomProject
 {
     public string? Name { get; set; }
+
+    /// <summary>
+    /// Other files, relative to this one, whose variables, secrets, parameters and targets this
+    /// project takes in. <see cref="LoomProjectLoader"/> merges them, so after loading it's empty.
+    /// </summary>
+    public List<string> Include { get; set; } = new();
 
     /// <summary>Default variable values; a CLI <c>--set</c>/<c>--environment</c> override of the same key wins.</summary>
     public Dictionary<string, string> Variables { get; set; } = new(StringComparer.OrdinalIgnoreCase);

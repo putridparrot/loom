@@ -17,6 +17,11 @@
   and a `test` target that runs them all. The combinations run at the same time; `.Exclude(...)`
   leaves some out. In JSON, a target's `"matrix"` lists the axes and an optional `"exclude"`, and
   `$(matrix.framework)` is each combination's value anywhere in the target.
+- `"include": ["../shared/dotnet.loom.json"]` in a JSON project takes in another file's variables,
+  secrets, parameters and targets, so projects can share targets. Paths are relative to the
+  including file, and includes can nest. The including file's variables and parameters win; a
+  target defined twice, a missing file or an include that leads back to itself is an error. The
+  README shows the C# equivalent, an extension method in a shared library.
 
 ## 0.9.0
 

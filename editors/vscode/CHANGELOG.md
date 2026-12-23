@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Editing one `*.loom.json` file refreshes the targets of every JSON project, since one can now
+  `include` another.
+
 ## 0.1.9
 
 - Completion and hover for Loom 0.9.0's new inputs and tasks, from its schema: a target's

@@ -10,6 +10,14 @@
       "description": "The project's name.",
       "type": "string"
     },
+    "include": {
+      "description": "Other files, relative to this one, whose variables, secrets, parameters and targets this project takes in. An included file can hold only include, variables, secrets, parameters and targets. This file's variables and parameters win over an included file's, and a later include's over an earlier one's; a target defined twice is an error.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/stringList"
+        }
+      ]
+    },
     "variables": {
       "description": "Default variable values; --set and --environment override them.",
       "type": "object",
@@ -99,6 +107,21 @@
     {
       "required": [
         "targets"
+      ]
+    },
+    {
+      "required": [
+        "include"
+      ]
+    },
+    {
+      "required": [
+        "variables"
+      ]
+    },
+    {
+      "required": [
+        "parameters"
       ]
     }
   ],

@@ -2015,6 +2015,67 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
   which runs all three. `$(matrix.axis)` naming an axis the matrix doesn't have, or used in a
   target with no `matrix`, is an error when the project loads.
 
+### Sharing targets between projects: `include`
+
+`"include"` takes in other files' variables, secrets, parameters and targets, so several
+projects can share one set of targets:
+
+```json
+{
+  "include": [ "../shared/dotnet.loom.json" ],
+  "variables": { "solution": "MyApp.slnx" },
+  "targets": {
+    "all": { "dependsOn": [ "test", "docker" ] },
+    "docker": { "dependsOn": [ "build" ], "steps": [ { "task": "docker-build", "inputs": { "tag": "myapp:$(version)" } } ] }
+  }
+}
+```
+
+```json
+// ../shared/dotnet.loom.json
+{
+  "variables": { "configuration": "Release" },
+  "targets": {
+    "build": { "steps": [ { "task": "dotnet-build", "inputs": { "project": "$(solution)", "configuration": "$(configuration)" } } ] },
+    "test": { "dependsOn": [ "build" ], "steps": [ { "task": "dotnet-test", "inputs": { "project": "$(solution)", "noBuild": true } } ] }
+  }
+}
+```
+
+- An include's path is relative to the file that includes it. Included files can include others;
+  a file reached twice is taken in once, and a file that leads back to itself is an error.
+- An included file holds only `include`, `variables`, `secrets`, `parameters` and `targets`.
+  Settings for the whole run, such as `defaultTarget`, `maxParallel` and top-level `steps`, stay in
+  the main project file.
+- The including file's variables and parameters win over an included file's, so it can change
+  their defaults; a later include's win over an earlier one's. A target defined in two files is an
+  error naming both.
+- Paths inside an included file's steps, such as a `project` input, are relative to the working
+  directory, as every other path is (by default the main project file's folder), not to the
+  included file. Use variables, as above, for what differs between projects.
+- Naming a shared file `*.loom.json` gets it the schema's completion in VS Code.
+
+In C#, a workflow is code, so share targets with an extension method in a class library that
+each `*.loom.cs` references with `#:project` (or `#:package`, once it's on a feed):
+
+```csharp
+public static class DotNetTargets
+{
+    public static Workflow AddDotNetTargets(this Workflow workflow, string solution) => workflow
+        .WithVariable("configuration", "Release")
+        .Target("build", t => t.Step("Build", new DotNetBuildTask { Project = solution, Configuration = "$(configuration)" }))
+        .Target("test", t => t.DependsOn("build").Step("Test", new DotNetTestTask { Projects = [solution], NoBuild = true }));
+}
+```
+
+```csharp
+#:project ../shared/BuildTargets/BuildTargets.csproj
+return await new Workflow("MyApp")
+    .AddDotNetTargets("MyApp.slnx")
+    .Target("all", t => t.DependsOn("test"))
+    .RunAsync(args);
+```
+
 ### Parameters and finally steps
 
 `"parameters"` declares the values a run needs, as `.WithParameter(...)` does in C#, and
