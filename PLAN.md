@@ -438,7 +438,7 @@ JSON string is still a one-item list.
 - [ ] At the 0.9.0 release: `samples/consumer`, the README's copy of it and the site use
   `Overlays`, once they reference 0.9.0.
 
-## 22. Build images in Azure Container Registry
+## 22. Build images in Azure Container Registry, and clean up old tags
 
 Written 2026-12-23. **Decided:** `acr-build` takes the same inputs as `docker-build` where `az acr
 build` has them, so moving a build into ACR is a change of task name and a `Registry`. A tag may
@@ -449,7 +449,12 @@ output, which can hold a token.
 - [x] `acr-build`: `registry`, `tag`, `dockerfile`, `context`, `target`, `platform`, `buildArgs`,
   `secretBuildArgs`, `noCache`, `noPush`, `environmentVariables`. A secret in a plain build
   argument is warned about, pointing to `secretBuildArgs`.
-- [ ] At the 0.9.0 release: an `acr-build` chip on the site, and a mention in
+- [x] `acr-clean-tags`: `registry`, `repository`, `keep`, `olderThanDays`, `keepTags`,
+  `deleteImages`, `dryRun`, `environmentVariables`. **Decided:** it runs from the agent with
+  `az acr repository` rather than as an `acr purge` ACR task, so it needs only `AcrPull` and `AcrDelete`, and
+  `dryRun` can show exactly what it will do. One of `keep` and `olderThanDays` is required. It
+  untags by default; `deleteImages` deletes an image only when none of its tags is kept.
+- [ ] At the 0.9.0 release: `acr-build` and `acr-clean-tags` chips on the site, and a mention in
   `samples/azure-devops` as the way to build without Docker on the agent.
 
 ## Suggested first session

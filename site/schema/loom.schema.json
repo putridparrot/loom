@@ -319,6 +319,7 @@
             {
               "enum": [
                 "acr-build",
+                "acr-clean-tags",
                 "acr-login",
                 "azure-keyvault-secret",
                 "azure-login",
@@ -364,6 +365,7 @@
               ],
               "enumDescriptions": [
                 "Builds an image in an Azure Container Registry and pushes it there (az acr build), so the agent needs no Docker daemon. Runs as the Azure CLI's signed-in identity and streams ACR's build log.",
+                "Deletes old tags from Azure Container Registry repositories: keeps the newest n and any matching keepTags, and deletes the rest that are older than olderThanDays. Untags by default; deleteImages also deletes images left with no tag. dryRun only lists them.",
                 "Logs Docker in to an Azure Container Registry with a short-lived token from the Azure CLI's signed-in identity (az acr login --expose-token), so no registry password is stored; the token never reaches the log or a command line.",
                 "Reads a secret from Azure Key Vault into a variable (az keyvault secret show), as whoever az is signed in as. The variable is made a secret, so its value is redacted wherever Loom logs.",
                 "Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it.",
@@ -481,6 +483,31 @@
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-acr-build"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "acr-clean-tags"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Deletes old tags from Azure Container Registry repositories: keeps the newest n and any matching keepTags, and deletes the rest that are older than olderThanDays. Untags by default; deleteImages also deletes images left with no tag. dryRun only lists them."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-acr-clean-tags"
               }
             },
             "required": [
@@ -1608,6 +1635,80 @@
       "required": [
         "registry",
         "tag"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-acr-clean-tags": {
+      "type": "object",
+      "properties": {
+        "registry": {
+          "description": "The registry's name, e.g. myregistry, or its login server, myregistry.azurecr.io.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "repository": {
+          "description": "The repositories to clean, e.g. myapp or team/myapp.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "keep": {
+          "description": "How many of each repository's newest tags, by when each was last pushed, are always kept. This, olderThanDays or both is required.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/number"
+            }
+          ]
+        },
+        "olderThanDays": {
+          "description": "Only delete tags last pushed more than this many days ago. This, keep or both is required.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/number"
+            }
+          ]
+        },
+        "keepTags": {
+          "description": "Tags never deleted, as patterns where * is any text and ? is one character, e.g. latest or v*.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "deleteImages": {
+          "description": "Delete an image whose tags are all being deleted, freeing its storage, instead of only removing the tags. An image that keeps a tag is never deleted. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "dryRun": {
+          "description": "Only log what would be deleted, changing nothing. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "environmentVariables": {
+          "description": "KEY=VALUE items to set as environment variables for az, e.g. AZURE_CONFIG_DIR.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        }
+      },
+      "required": [
+        "registry",
+        "repository"
       ],
       "additionalProperties": false
     },

@@ -24,6 +24,11 @@
   takes tags, the Dockerfile, build arguments, a target and a platform as `docker-build` does,
   plus `secretBuildArgs`, which ACR keeps out of its build log, and `noPush` to only check that
   the image builds. ACR's build log is streamed into the step's.
+- `acr-clean-tags` (in `LoomRunner.Tasks.Azure`) deletes old tags from ACR repositories: it keeps
+  the newest `keep` and any matching `keepTags` (such as `latest` or `v*`), and deletes the rest
+  that are older than `olderThanDays`. It removes tags by default; `deleteImages` also deletes an
+  image once all its tags are going, never one with a tag being kept. `dryRun` lists what would
+  go without changing anything.
 
 ## 0.8.0
 
