@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Settings per environment: when the run has an environment (`--environment staging`, or the
+  workflow's own `environment` variable or parameter), Loom reads `loom.staging.json` or
+  `loom.staging.env` from the working directory if one is there, in the same formats as
+  `--variables`. `--set` and `--variables` win over it; it wins over user secrets, environment
+  variables and defaults. The log and `--dry-run` say which file was read.
+
 ## 0.8.0
 
 Reporting in CI: test results, coverage and the run itself, where Azure Pipelines and GitHub

@@ -395,10 +395,23 @@ tab; GitHub Actions has none, so its job summary), and the log gets the counts e
   local `--ci azure` run leaves no files behind.
 - [x] `ci-build-tag`: tags the Azure Pipelines run (`##vso[build.addbuildtag]`); elsewhere it
   says why it did nothing, as `ci-build-number` does.
-- [ ] Release `v0.8.0`, with `vscode-v0.1.8` for the new inputs' completion. The Azure DevOps
+- [x] Release `v0.8.0` (#50), with `vscode-v0.1.8` for the new inputs' completion. The Azure DevOps
   sample moves to 0.8.0 with it: `PublishResults`, `PublishCoverage` and `ci-build-tag` replace
   its `PublishTestResults@2` step. Before tagging: run the release target dry, and check the
   sample against packages packed locally.
+
+## 19. Settings per environment
+
+Written 2026-12-23. **Decided:** a run's environment picks a variables file by name,
+`loom.<environment>.json` or `.env` in the working directory, rather than a list of files
+configured in the workflow: no set-up, and the same name in every repository.
+
+- [x] Read `loom.<environment>.json` or `loom.<environment>.env` for the run's environment:
+  `--environment`, `--set` or `--variables`, else the workflow's own `environment` variable, else a
+  parameter named `environment` (its environment variable or default). **Decided:** it sits
+  under `--set` and `--variables` and over user secrets; both files for one environment is an
+  error; only a plain name picks a file, so `eu/west` or a `$(...)` template loads nothing. The
+  log and `--dry-run` name the file.
 
 ## Suggested first session
 

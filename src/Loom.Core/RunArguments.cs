@@ -64,7 +64,8 @@ public sealed record RunArguments
           --skip <name>                Leave this target out; what depends on it still runs (repeatable)
           --no-deps                    Run only the requested targets, not what they depend on
           --step <name>                Run only steps with this display name or task name
-          --environment <name>         Shorthand for --set environment=<name>
+          --environment <name>         Shorthand for --set environment=<name>; also reads loom.<name>.json
+                                       or loom.<name>.env, if there
           --set <name=value>           Set a variable or parameter (repeatable)
           --variables <file>           Set variables and parameters from a .json or .env file (repeatable;
                                        --set wins, then the later file)
