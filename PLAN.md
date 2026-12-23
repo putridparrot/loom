@@ -338,7 +338,7 @@ to run portably from a shell, or is something `*.loom.json` users need.
   shallow clone is an error unless `allowShallow`.
 - [x] The `pack` target versions builds with `git-version` (#38), so builds between releases are
   `0.6.1-alpha.N` rather than the last release's number; the CI `pack` job fetches full history.
-- [ ] Release `v0.6.0`, with a GitHub release made by a new `release` target (`release-notes` and
+- [x] Release `v0.6.0` (#39), with a GitHub release made by a new `release` target (`release-notes` and
   `github-release`, the first real run of `github-release`), run by CI after the nuget.org
   publish. Bump the samples, the template default and the `#:package` lines. With it,
   `vscode-v0.1.6` for the new tasks' completion.

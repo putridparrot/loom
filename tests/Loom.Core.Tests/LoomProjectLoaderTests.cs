@@ -145,6 +145,19 @@ public sealed class LoomProjectLoaderTests : IDisposable
     }
 
     [Fact]
+    public void Load_ReadsUserSecretsId()
+    {
+        var project = Load("""
+            {
+              "userSecretsId": "loom-sample",
+              "steps": [ { "task": "exec", "inputs": { "command": "dotnet" } } ]
+            }
+            """);
+
+        Assert.Equal("loom-sample", project.UserSecretsId);
+    }
+
+    [Fact]
     public void Load_ThrowsWhenTheFileIsMissing() =>
         Assert.Throws<LoomException>(() => LoomProjectLoader.Load(_path + ".missing"));
 

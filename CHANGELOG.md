@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Secrets can stay off the command line. `--variables <file>` sets variables and parameters from
+  a `.json` file or `.env` lines, as `--set` would (repeatable; `--set` wins, then the later
+  file). `.WithUserSecrets(id)`, or `"userSecretsId"` in JSON, reads the values that
+  `dotnet user-secrets set <name> <value> --id <id>` stores in your user profile; they are always
+  redacted, and win over a parameter's environment variable and default but not over `--set` or
+  `--variables`.
+
 ## 0.6.0
 
 - `xml-peek` reads one value from an XML file by XPath into a variable (an element's text, an

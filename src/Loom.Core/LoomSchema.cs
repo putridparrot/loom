@@ -62,6 +62,7 @@ public static class LoomSchema
                     ["type"] = "object",
                     ["additionalProperties"] = Ref("parameter"),
                 },
+                ["userSecretsId"] = Described("string", "Read values from the .NET user secrets with this id (dotnet user-secrets set <name> <value> --id <id>). --set and --variables win over them; they win over a parameter's environment variable and default, and are redacted wherever Loom logs."),
                 ["steps"] = Described(Ref("steps"), "Steps outside any target, which form a target named \"default\"."),
                 ["targets"] = new JsonObject
                 {
