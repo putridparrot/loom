@@ -363,9 +363,22 @@ Azure SDK, so Loom takes no new dependency, and they work with whatever `az` is 
   command line; the ACR token goes to `docker login` on standard input.
 - [x] `azure-keyvault-secret`, and `WorkflowContext.SetSecret` for any task that fetches a secret
   (#43). The variable is made a secret whether or not the workflow declared it.
-- [ ] Release `v0.7.0`, with `vscode-v0.1.7` for the new tasks' completion. Before tagging: run the
-  Azure tasks once against a real service principal, registry and vault, and check nuget.org
-  trusted publishing for the new `LoomRunner.Tasks.Azure` package ID.
+- [x] Release `v0.7.0` (#44), with `vscode-v0.1.7` for the new tasks' completion. The new
+  `LoomRunner.Tasks.Azure` package published through trusted publishing with no extra set-up.
+- [ ] Run the Azure tasks once against a real service principal, registry and vault. They were
+  released tested with fakes, and against the real `az` only for failures.
+
+## 18. Reporting in CI
+
+Written 2026-12-23. **Decided:** results go where each CI system shows them (Azure Pipelines' Tests
+tab; GitHub Actions has none, so its job summary), and the log gets the counts everywhere.
+
+- [x] `dotnet-test`'s `publishResults`: `.trx` results to the Tests tab (`##vso[results.publish]`)
+  and a table per project on GitHub's job summary, failed tests or not. **Decided:** opt-in, so a
+  pipeline that already has a `PublishTestResults` step doesn't publish twice; by default each
+  project writes to a folder of its own, since a project's results are the `.trx` files that are
+  new in its folder and concurrent steps would otherwise mix them. This repo's `test` target uses it.
+- [ ] Publish code coverage (Cobertura from `XPlat Code Coverage`) alongside the results.
 
 ## Suggested first session
 

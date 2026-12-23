@@ -65,6 +65,15 @@ internal abstract class CiReporter
     /// <summary>Sets the CI run's build number. Returns false when this CI system has none to set.</summary>
     public virtual bool SetBuildNumber(string number) => false;
 
+    /// <summary>
+    /// Publishes VSTest (<c>.trx</c>) result files to the CI system's own test reporting, as a run titled
+    /// <paramref name="title"/>. Returns false when this CI system has none to publish to.
+    /// </summary>
+    public virtual bool PublishTestResults(IReadOnlyList<string> resultFiles, string title) => false;
+
+    /// <summary>Adds markdown to the CI run's summary page. Returns false when this CI system has none.</summary>
+    public virtual bool AppendSummary(string markdown) => false;
+
     /// <summary>A group name must stay on one line.</summary>
     protected static string OneLine(string value) => value.ReplaceLineEndings(" ");
 
@@ -120,6 +129,20 @@ internal abstract class CiReporter
             ConsoleOutput.WriteLine($"##vso[build.updatebuildnumber]{AzureDevOpsLogging.EscapeData(number)}");
             return true;
         }
+
+        // The Tests tab: the agent reads the files and uploads them, as the PublishTestResults task does.
+        public override bool PublishTestResults(IReadOnlyList<string> resultFiles, string title)
+        {
+            if (resultFiles.Count == 0)
+            {
+                return false;
+            }
+
+            var files = string.Join(',', resultFiles.Select(AzureDevOpsLogging.EscapeProperty));
+            ConsoleOutput.WriteLine(
+                $"##vso[results.publish type=VSTest;runTitle={AzureDevOpsLogging.EscapeProperty(OneLine(title))};publishRunAttachments=true;resultFiles={files};]");
+            return true;
+        }
     }
 
     private sealed class GitHubActionsReporter : CiReporter
@@ -156,6 +179,25 @@ internal abstract class CiReporter
             File.AppendAllText(path, $"{name}<<{delimiter}\n{value}\n{delimiter}\n");
             return true;
         }
+
+        // The job's summary page. Steps can run at once, so one writes at a time.
+        public override bool AppendSummary(string markdown)
+        {
+            var path = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            lock (SummaryLock)
+            {
+                File.AppendAllText(path, markdown.ReplaceLineEndings("\n").TrimEnd('\n') + "\n\n");
+            }
+
+            return true;
+        }
+
+        private static readonly object SummaryLock = new();
 
         // https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts (escapeData)
         private static string Escape(string value) => value

@@ -101,6 +101,8 @@ return await new Workflow("Loom self-build")
                 // "build" already built everything; without this, the concurrent test runs would
                 // each rebuild Loom.Core into the same output folder.
                 NoBuild = true,
+                // A table of each project's results on the GitHub Actions run's summary page.
+                PublishResults = true,
             }))
     .Target("package", t => t
         .Description("Zip dist/ into dist.zip")

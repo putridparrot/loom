@@ -19,6 +19,9 @@ public static class AzureDevOpsLogging
         .Replace("\r", "%0D", StringComparison.Ordinal)
         .Replace("\n", "%0A", StringComparison.Ordinal);
 
+    /// <summary>Escapes a property's value (before the <c>]</c>), which also mustn't hold <c>;</c> or <c>]</c>.</summary>
+    internal static string EscapeProperty(string value) => Escape(value);
+
     private static string Escape(string value) => value
         .Replace("%", "%AZP25", StringComparison.Ordinal)
         .Replace("\r", "%0D", StringComparison.Ordinal)
