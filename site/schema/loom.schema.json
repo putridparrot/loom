@@ -325,6 +325,7 @@
                 "git-push",
                 "git-tag",
                 "github-release",
+                "http-request",
                 "json-peek",
                 "json-poke",
                 "nuget-push",
@@ -362,6 +363,7 @@
                 "Runs git push, using the credentials git is already configured with.",
                 "Runs git tag to tag a commit; annotated when a message is given. Push it with git-push.",
                 "Creates a GitHub release for a tag and uploads files as its assets. In GitHub Actions, the repository and token default to the run's own. An existing release for the tag is an error unless allowExisting.",
+                "Sends an HTTP request, such as a Slack or Teams webhook or a call to a deployment API, and fails unless the status is the one expected. The response's body and status can be captured into variables.",
                 "Reads one value from a JSON file into a variable, e.g. the version in package.json or a setting in appsettings.json. Fails when the path matches nothing, unless default is given.",
                 "Sets one value in a JSON file, e.g. the version in package.json, changing only that value's text so comments and layout are kept. By default it fails when the path matches nothing.",
                 "Runs dotnet nuget push for each package.",
@@ -978,6 +980,31 @@
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-github-release"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "http-request"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Sends an HTTP request, such as a Slack or Teams webhook or a call to a deployment API, and fails unless the status is the one expected. The response's body and status can be captured into variables."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-http-request"
               }
             },
             "required": [
@@ -2509,6 +2536,95 @@
       },
       "required": [
         "tag"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-http-request": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "description": "The http or https URL. A webhook URL is a credential, so give it from a secret, e.g. $(slack_webhook).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "method": {
+          "description": "The method, e.g. PUT or DELETE. Defaults to POST when there's a body, else GET.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "headers": {
+          "description": "Request headers as Name: value items, e.g. Authorization: Bearer $(token).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "body": {
+          "description": "The request body, e.g. a JSON message such as {\"text\": \"Released $(release_version)\"}. Not with bodyFile.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "bodyFile": {
+          "description": "A file to send as the body, unchanged, relative to the working directory. Not with body.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "contentType": {
+          "description": "The body's content type. Defaults to application/json.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "expectedStatus": {
+          "description": "Status codes that count as success. Defaults to any 2xx.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/numberList"
+            }
+          ]
+        },
+        "captureBodyAs": {
+          "description": "A variable to store the response body in. If it is a secret, the body isn't logged or quoted in an error.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "captureStatusAs": {
+          "description": "A variable to store the status code in, e.g. 201.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "timeoutSeconds": {
+          "description": "How long the request may take, in seconds. Defaults to 100.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/number"
+            }
+          ]
+        }
+      },
+      "required": [
+        "url"
       ],
       "additionalProperties": false
     },

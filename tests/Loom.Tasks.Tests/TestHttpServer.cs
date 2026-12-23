@@ -27,6 +27,9 @@ internal sealed class TestHttpServer : IDisposable
     /// <summary>The value of each request's <c>Authorization</c> header, in order.</summary>
     public List<string?> Authorization { get; } = [];
 
+    /// <summary>Each request in full, in order.</summary>
+    public List<ReceivedRequest> Received { get; } = [];
+
     public static int FreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -43,9 +46,20 @@ internal sealed class TestHttpServer : IDisposable
             while (_listener.IsListening)
             {
                 var context = await _listener.GetContextAsync();
+                string requestBody;
+                using (var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8))
+                {
+                    requestBody = await reader.ReadToEndAsync();
+                }
+
                 lock (Authorization)
                 {
                     Authorization.Add(context.Request.Headers["Authorization"]);
+                    Received.Add(new ReceivedRequest(
+                        context.Request.HttpMethod,
+                        context.Request.Url!.PathAndQuery,
+                        context.Request.Headers.AllKeys.Where(key => key is not null).ToDictionary(key => key!, key => context.Request.Headers[key]!, StringComparer.OrdinalIgnoreCase),
+                        requestBody));
                 }
 
                 var (status, body) = _respond(Interlocked.Increment(ref _requests));
@@ -62,3 +76,5 @@ internal sealed class TestHttpServer : IDisposable
         }
     }
 }
+
+internal sealed record ReceivedRequest(string Method, string PathAndQuery, IReadOnlyDictionary<string, string> Headers, string Body);
