@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9
+
+- Completion and hover for Loom 0.9.0's new inputs and tasks, from its schema: a target's
+  `exclusive`, `transform-config`'s `overlay` as a list with `optionalOverlays` and `keyPaths`,
+  `acr-build` and `acr-clean-tags`.
+
 ## 0.1.8
 
 - Completion and hover for Loom 0.8.0's new inputs and task, from its schema: `dotnet-test`'s

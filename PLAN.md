@@ -438,7 +438,7 @@ JSON string is still a one-item list.
 - [x] `transform-config`: `overlay` takes several files, merged in order; `optionalOverlays` skips
   one that isn't there; `keyPaths` reads `"A:B"` overlay keys as paths, making missing objects and
   rejecting a path through a value or an array.
-- [ ] At the 0.9.0 release: `samples/consumer`, the README's copy of it and the site use
+- [x] At the 0.9.0 release: `samples/consumer`, the README's copy of it and the site use
   `Overlays`, once they reference 0.9.0.
 
 ## 22. Build images in Azure Container Registry, and clean up old tags
@@ -457,8 +457,11 @@ output, which can hold a token.
   `az acr repository` rather than as an `acr purge` ACR task, so it needs only `AcrPull` and `AcrDelete`, and
   `dryRun` can show exactly what it will do. One of `keep` and `olderThanDays` is required. It
   untags by default; `deleteImages` deletes an image only when none of its tags is kept.
-- [ ] At the 0.9.0 release: `acr-build` and `acr-clean-tags` chips on the site, and a mention in
+- [x] At the 0.9.0 release: `acr-build` and `acr-clean-tags` chips on the site, and a mention in
   `samples/azure-devops` as the way to build without Docker on the agent.
+- [x] Release `v0.9.0`, with `vscode-v0.1.9` for the new inputs' completion: settings per
+  environment (phase 19), exclusive targets (phase 20), config overlays (phase 21) and the ACR
+  tasks (this phase).
 
 ## Suggested first session
 

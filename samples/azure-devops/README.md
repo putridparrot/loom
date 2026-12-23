@@ -83,6 +83,46 @@ variable reaches a script only when mapped into its environment:
 })
 ```
 
+## Building the image in ACR: no Docker on the agent
+
+`acr-build` uploads the build context and has ACR build and push the image, so the agent needs no
+Docker daemon and no `acr-login`. It replaces the "Log in", "Build the image" and "Push the image"
+steps:
+
+```csharp
+.Step("Build and push in $(acr_name)", new AcrBuildTask
+{
+    Registry = "$(acr_name)",
+    Tags = [Image + ":$(build_version)", Image + ":latest"],
+    BuildArgs = ["VERSION=$(build_version)"],
+    SecretBuildArgs = ["FEED_TOKEN=$(feed_token)"],   // kept out of ACR's build log
+})
+```
+
+ACR's builds don't take build secrets, so the Dockerfile reads the token as a build argument
+instead: `ARG FEED_TOKEN` in the `build` stage, and `RUN dotnet publish ...` without the mount. The
+final stage starts from a fresh `aspnet` image and copies only `/app`, so the token isn't in the
+image that's pushed. The SPN also needs to run ACR tasks on the registry, which `AcrPush` doesn't
+allow: give it `Contributor` on the registry, or a narrower role that can.
+
+## Cleaning up old images
+
+Every run pushes a new tag. `acr-clean-tags` at the end of `image` keeps the registry tidy; try it
+with `DryRun = true` first, which lists what would go:
+
+```csharp
+.Step("Clean up old images", new AcrCleanTagsTask
+{
+    Registry = "$(acr_name)",
+    Repositories = [Image],
+    Keep = 20,
+    KeepTags = ["latest"],
+    DeleteImages = true,
+})
+```
+
+It needs the `AcrPull` and `AcrDelete` roles on the registry as well as `AcrPush`.
+
 ## Pushing packages to Azure Artifacts
 
 Add Microsoft's `NuGetAuthenticate@1` step before the Loom step: it lets `dotnet nuget push` use the
