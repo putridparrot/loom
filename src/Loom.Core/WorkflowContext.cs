@@ -53,6 +53,19 @@ public sealed class WorkflowContext
     public bool SetCiBuildNumber(string number) => Ci.SetBuildNumber(number);
 
     /// <summary>
+    /// Publishes VSTest (<c>.trx</c>) result files, given as full paths, to the CI system's test
+    /// reporting: in Azure Pipelines the run's Tests tab, as a test run titled <paramref name="title"/>.
+    /// Returns false when there is none to publish to; GitHub Actions has none (see <see cref="AppendCiSummary"/>).
+    /// </summary>
+    public bool PublishCiTestResults(IReadOnlyList<string> resultFiles, string title) => Ci.PublishTestResults(resultFiles, title);
+
+    /// <summary>
+    /// Adds markdown to the CI run's summary page: in GitHub Actions the job summary. Returns false
+    /// when there is none; Azure Pipelines isn't supported yet.
+    /// </summary>
+    public bool AppendCiSummary(string markdown) => Ci.AppendSummary(markdown);
+
+    /// <summary>
     /// Whether a variable was declared secret, so its value is redacted from logs. A task about to
     /// produce such a value should check this and not log it: redaction only starts once the value
     /// is in <see cref="Variables"/>.

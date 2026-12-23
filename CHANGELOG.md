@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `dotnet-test` with `publishResults` publishes each project's results to the CI system, failed
+  or not: the Tests tab in Azure Pipelines (`##vso[results.publish]`), and a table of passed,
+  failed and skipped tests, naming the failures, on a GitHub Actions run's summary page. Every
+  run, CI or not, logs the counts. It adds a `trx` logger unless one is given, and by default
+  writes each project's results to a folder of its own under `TestResults`.
+- `WorkflowContext.PublishCiTestResults(files, title)` and `WorkflowContext.AppendCiSummary(markdown)`
+  do the same for a task of your own.
+
 ## 0.7.0
 
 - Secrets can stay off the command line. `--variables <file>` sets variables and parameters from

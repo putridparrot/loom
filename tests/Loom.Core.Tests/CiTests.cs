@@ -207,6 +207,65 @@ public class CiTests
         Assert.DoesNotContain("1.2.3", output);
     }
 
+    [Fact]
+    public async Task Azure_PublishesTestResults_WithTheTitleAndFilesEscaped()
+    {
+        bool? published = null;
+        bool? summarised = null;
+        var workflow = new Workflow("test").Step("Test", context =>
+        {
+            published = context.Workflow.PublishCiTestResults(["/r/a.trx", "/r/b;c.trx"], "Unit tests [fast]");
+            summarised = context.Workflow.AppendCiSummary("### hi");
+        });
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "azure"])));
+
+        Assert.True(published);
+        Assert.False(summarised);
+        Assert.Contains("##vso[results.publish type=VSTest;runTitle=Unit tests [fast%5D;publishRunAttachments=true;resultFiles=/r/a.trx,/r/b%3Bc.trx;]", Lines(output));
+    }
+
+    [Fact]
+    public async Task GitHub_AppendsToTheJobSummary_AndHasNoTestsTab()
+    {
+        var summary = Path.GetTempFileName();
+        Environment.SetEnvironmentVariable("GITHUB_STEP_SUMMARY", summary);
+        try
+        {
+            bool? published = null;
+            var workflow = new Workflow("test").Step("Test", context =>
+            {
+                published = context.Workflow.PublishCiTestResults(["/r/a.trx"], "Unit tests");
+                Assert.True(context.Workflow.AppendCiSummary("### one\r\n"));
+                Assert.True(context.Workflow.AppendCiSummary("### two"));
+            });
+
+            await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "github"])));
+
+            Assert.False(published);
+            Assert.Equal("### one\n\n### two\n\n", File.ReadAllText(summary));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GITHUB_STEP_SUMMARY", null);
+            File.Delete(summary);
+        }
+    }
+
+    [Fact]
+    public async Task NoCi_PublishesNothing()
+    {
+        var workflow = new Workflow("test").Step("Test", context =>
+        {
+            Assert.False(context.Workflow.PublishCiTestResults(["/r/a.trx"], "Unit tests"));
+            Assert.False(context.Workflow.AppendCiSummary("### hi"));
+        });
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "none"])));
+
+        Assert.DoesNotContain("results.publish", output);
+    }
+
     private static List<string> Lines(string output) =>
         output.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).ToList();
 

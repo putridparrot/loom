@@ -971,6 +971,28 @@ already in the environment, or one in the step's `EnvironmentVariables`, takes p
 })
 ```
 
+`PublishResults = true` (`"publishResults": true`) publishes the results to the CI system, failed
+or not, so you don't need a separate step to do it:
+
+```csharp
+.Step("Unit tests", new DotNetTestTask { Projects = ["tests/A.Tests/A.Tests.csproj", "tests/B.Tests/B.Tests.csproj"], PublishResults = true })
+```
+
+- In **Azure Pipelines**, each project's results appear in the run's **Tests** tab, as a test run
+  named after the step (and the project, when there are several), as Microsoft's
+  `PublishTestResults@2` task would publish them.
+- In **GitHub Actions**, which has no Tests tab, each project gets a table of passed, failed and
+  skipped tests on the run's summary page, naming up to 20 failed tests.
+- Everywhere, including your own machine, the log gets a line per project such as
+  `Tests in 'tests/A.Tests/A.Tests.csproj': 120 passed, 2 failed, 3 skipped (125 in all).`
+
+It adds a `trx` logger unless one is given, and writes results to `ResultsDirectory`, by default
+a folder per project under `TestResults` (add `TestResults/` to `.gitignore`). A project's results
+are the `.trx` files that are new in its folder after it runs, so give `dotnet-test` steps that
+run at the same time folders of their own if you set `ResultsDirectory`; the default already does.
+This works with the VSTest runner, which `dotnet test` uses unless the solution opts in to
+Microsoft.Testing.Platform. Coverage isn't published yet.
+
 **`dotnet-format`** with `VerifyNoChanges = true` is a formatting gate: it changes nothing, and
 fails with "some files aren't formatted" when `dotnet format` would. Without it, it formats the
 files. `Severity` (`error`, `warn` or `info`) sets which analyzer diagnostics to fix.
@@ -1774,7 +1796,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `azure-keyvault-secret` | `vault`, `secret` (`SecretName`), `variable`, `version`, `environmentVariables` (*list*) |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
-| `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*) |
+| `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*), `publishResults` |
 | `dotnet-format` | `project`, `verifyNoChanges`, `severity` |
 | `dotnet-tool-restore` | `toolManifest` |
 | `dotnet-pack` | `project`, `configuration`, `output`, `version`, `includeSymbols`, `noBuild`, `noRestore` |
@@ -2060,8 +2082,18 @@ metadata, is fine. A task of your own can do the same with
 `context.Workflow.SetCiBuildNumber(number)`, which returns false when there's no build number to
 set; `context.Workflow.CiSystem` says which CI system the run reports to.
 
+#### Test results
+
+`dotnet-test` with `PublishResults = true` puts each project's results in Azure Pipelines' Tests
+tab, and a table of them on a GitHub Actions run's summary page; see
+[.NET](#net-restore-build-test-pack-publish-and-push). A task of your own can do the same:
+`context.Workflow.PublishCiTestResults(files, title)` publishes `.trx` files to the Tests tab, and
+`context.Workflow.AppendCiSummary(markdown)` adds to GitHub's job summary. Each returns false
+when the CI system has nowhere to put them.
+
 This repo's own [CI](.github/workflows/ci.yml) works this way: each job runs a target of
-`workflow.loom.cs` (`test` on Windows and Linux, then `pack`, then `publish` for a `v*` tag).
+`workflow.loom.cs` (`test` on Windows and Linux, with a results table per test project on the
+run's summary page, then `pack`, then `publish` for a `v*` tag).
 
 ## Packaging and using Loom from another repo
 

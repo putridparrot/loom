@@ -1,11 +1,20 @@
+using System.Xml;
 using Loom.Core;
+using Microsoft.Extensions.Logging;
 
 namespace Loom.Tasks.DotNet;
 
-/// <summary>Runs <c>dotnet test</c> against one or more projects or solutions, one after another, reporting every failure together.</summary>
-[TaskDescription("Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together.")]
+/// <summary>
+/// Runs <c>dotnet test</c> against one or more projects or solutions, one after another, reporting
+/// every failure together. With <see cref="PublishResults"/>, each project's results are counted in
+/// the log and published to the CI system, failed or not: the Tests tab in Azure Pipelines, the job
+/// summary in GitHub Actions.
+/// </summary>
+[TaskDescription("Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, the job summary in GitHub Actions).")]
 public sealed class DotNetTestTask : ITask
 {
+    private const string DefaultResultsDirectory = "TestResults";
+
     public string Name => "dotnet-test";
 
     /// <summary>The projects or solutions to test. Required. The input is named <c>project</c>.</summary>
@@ -48,13 +57,28 @@ public sealed class DotNetTestTask : ITask
     [TaskInput(Description = "KEY=VALUE items to set as environment variables for dotnet.")]
     public IReadOnlyList<InputString>? EnvironmentVariables { get; init; }
 
+    /// <summary>
+    /// Count each project's results in the log and publish them to the CI system, failed or not:
+    /// the Tests tab in Azure Pipelines, the job summary in GitHub Actions. Adds a <c>trx</c> logger
+    /// unless one is given, and writes results to <see cref="ResultsDirectory"/>, by default a folder
+    /// per project, <c>TestResults/&lt;project name&gt;</c>, so steps running at once keep theirs
+    /// apart. Defaults to false.
+    /// </summary>
+    [TaskInput(Description = "Count each project's results in the log and publish them to the CI system, failed or not: the Tests tab in Azure Pipelines, the job summary in GitHub Actions. Adds a trx logger unless one is given; results go to resultsDirectory, by default a folder per project under TestResults, so steps running at once keep theirs apart. Defaults to false.")]
+    public bool? PublishResults { get; init; }
+
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
         var failures = new List<string>();
-        var runOptions = new ProcessRunOptions { EnvironmentVariables = DotNetCli.WithDefaults(Options(context).GetEnvironment("environmentVariables", EnvironmentVariables)) };
+        var options = Options(context);
+        var runOptions = new ProcessRunOptions { EnvironmentVariables = DotNetCli.WithDefaults(options.GetEnvironment("environmentVariables", EnvironmentVariables)) };
+        var publish = options.GetBool("publishResults", PublishResults);
 
-        foreach (var (project, arguments) in BuildCommands(context))
+        var commands = BuildCommands(context);
+        foreach (var (project, arguments) in commands)
         {
+            var resultsPath = ResultsPath(context, arguments);
+            var before = publish ? TrxFiles(resultsPath) : null;
             var exitCode = await ProcessRunner.RunAsync(
                 context,
                 "dotnet",
@@ -65,6 +89,12 @@ public sealed class DotNetTestTask : ITask
             if (exitCode != 0)
             {
                 failures.Add($"'{project}' exited with code {exitCode}");
+            }
+
+            if (before is not null)
+            {
+                var title = commands.Count > 1 ? $"{context.DisplayName}: {Path.GetFileName(project)}" : context.DisplayName;
+                Publish(context, project, title, resultsPath, NewFiles(before, TrxFiles(resultsPath)));
             }
         }
 
@@ -89,8 +119,19 @@ public sealed class DotNetTestTask : ITask
         var resultsDirectory = options.GetOptional("resultsDirectory", ResultsDirectory);
         var collectors = options.GetList("collect", Collect);
 
+        var publish = options.GetBool("publishResults", PublishResults);
+        if (publish && !loggers.Any(IsTrxLogger))
+        {
+            loggers = [.. loggers, "trx"];
+        }
+
         return projects.Select(project =>
         {
+            // Publishing finds a project's results as the .trx files that are new in its folder, so by
+            // default each project gets a folder of its own: steps running at once then don't mix them.
+            var projectResults = resultsDirectory
+                ?? (publish ? Path.Combine(DefaultResultsDirectory, Path.GetFileNameWithoutExtension(project)) : null);
+
             var arguments = new List<string> { "test", project, "--configuration", configuration };
 
             if (noBuild)
@@ -106,7 +147,7 @@ public sealed class DotNetTestTask : ITask
             DotNetCli.AddOption(arguments, "--framework", framework);
             DotNetCli.AddOption(arguments, "--filter", filter);
             DotNetCli.AddEach(arguments, "--logger", loggers);
-            DotNetCli.AddOption(arguments, "--results-directory", resultsDirectory);
+            DotNetCli.AddOption(arguments, "--results-directory", projectResults);
             DotNetCli.AddEach(arguments, "--collect", collectors);
 
             return (project, arguments);
@@ -114,5 +155,74 @@ public sealed class DotNetTestTask : ITask
     }
 
     private static TaskOptions Options(StepContext context) =>
-        new(context, "project", "configuration", "noBuild", "filter", "noRestore", "framework", "logger", "resultsDirectory", "collect", "environmentVariables");
+        new(context, "project", "configuration", "noBuild", "filter", "noRestore", "framework", "logger", "resultsDirectory", "collect", "environmentVariables", "publishResults");
+
+    /// <summary>The full path of the <c>--results-directory</c> in <paramref name="arguments"/>.</summary>
+    private static string ResultsPath(StepContext context, List<string> arguments)
+    {
+        var index = arguments.IndexOf("--results-directory");
+        return Path.GetFullPath(Path.Combine(context.Workflow.WorkingDirectory, index >= 0 ? arguments[index + 1] : DefaultResultsDirectory));
+    }
+
+    /// <summary><c>trx</c>, or <c>trx;LogFileName=...</c>, ignoring case.</summary>
+    private static bool IsTrxLogger(string logger) =>
+        logger.StartsWith("trx", StringComparison.OrdinalIgnoreCase) && (logger.Length == 3 || logger[3] == ';');
+
+    /// <summary>The <c>.trx</c> files in <paramref name="directory"/> and when each was last written.</summary>
+    private static Dictionary<string, DateTime> TrxFiles(string directory) =>
+        Directory.Exists(directory)
+            ? new DirectoryInfo(directory).EnumerateFiles("*.trx").ToDictionary(file => file.FullName, file => file.LastWriteTimeUtc)
+            : [];
+
+    /// <summary>The files that are new, or were written again, since <paramref name="before"/>.</summary>
+    private static List<string> NewFiles(Dictionary<string, DateTime> before, Dictionary<string, DateTime> after) =>
+        after.Where(file => !before.TryGetValue(file.Key, out var written) || written != file.Value)
+            .Select(file => file.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+    private static void Publish(StepContext context, string project, string title, string resultsPath, List<string> files)
+    {
+        var logger = context.Workflow.Logger;
+        if (files.Count == 0)
+        {
+            logger.LogWarning("No test results from '{Project}' in {Directory}, so none were published.", project, resultsPath);
+            return;
+        }
+
+        var results = TrxResults.Empty;
+        foreach (var file in files)
+        {
+            try
+            {
+                results = results.Add(TrxResults.Read(file));
+            }
+            catch (Exception ex) when (ex is XmlException or IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning("Couldn't read the test results '{File}': {Message}", file, ex.Message);
+            }
+        }
+
+        logger.LogInformation("Tests in '{Project}': {Results}.", project, results.Describe());
+
+        var published = new List<string>();
+        if (context.Workflow.PublishCiTestResults(files, title))
+        {
+            published.Add("the Tests tab");
+        }
+
+        if (context.Workflow.AppendCiSummary(results.ToMarkdown(title)))
+        {
+            published.Add("the job summary");
+        }
+
+        if (published.Count > 0)
+        {
+            logger.LogInformation("Published {Count} result file(s) to {Where}.", files.Count, string.Join(" and ", published));
+        }
+        else
+        {
+            logger.LogDebug("Not published: no CI system to publish to ({Files}).", string.Join(", ", files));
+        }
+    }
 }

@@ -14,3 +14,6 @@ artifacts/
 .loom/
 samples/plugin/loom-plugins/
 /BACKLOG.md
+
+# dotnet-test publishResults
+TestResults/
