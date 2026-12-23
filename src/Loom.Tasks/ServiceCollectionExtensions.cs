@@ -21,6 +21,8 @@ public static class ServiceCollectionExtensions
         .AddSingleton<ITask, DockerPushTask>()
         .AddSingleton<ITask, DockerLoginTask>()
         .AddSingleton<ITask, ReplaceInFileTask>()
+        .AddSingleton<ITask, XmlPeekTask>()
+        .AddSingleton<ITask, XmlPokeTask>()
         .AddSingleton<ITask, UnzipTask>()
         .AddSingleton<ITask, WaitForHttpTask>()
         .AddSingleton<ITask, ExecTask>()

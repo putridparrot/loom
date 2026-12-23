@@ -330,6 +330,8 @@
                 "transform-config",
                 "unzip",
                 "wait-for-http",
+                "xml-peek",
+                "xml-poke",
                 "zip"
               ],
               "enumDescriptions": [
@@ -361,6 +363,8 @@
                 "Merges an environment's JSON overlay (e.g. appsettings.staging.json) onto a base JSON file and writes the result. Objects merge and keys match ignoring case; an overlay array replaces the base array.",
                 "Extracts a .zip, .tar, .tar.gz or .tgz archive into a directory, which is created if needed.",
                 "Requests a URL until it answers as expected, or fails when the timeout runs out: a health check after a deploy, or a wait for a container to start.",
+                "Reads one value from an XML file by XPath into a variable, e.g. the version in Directory.Build.props. Fails when the XPath matches more than one node, or none unless default is given.",
+                "Sets the value of every node an XPath matches in an XML file, e.g. a version in a .csproj or a setting in web.config, keeping the file's layout and encoding. By default it fails when nothing matches.",
                 "Creates a zip file from the files matching glob patterns, keeping their folders. An existing zip file is replaced."
               ]
             },
@@ -1091,6 +1095,56 @@
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-wait-for-http"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "xml-peek"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Reads one value from an XML file by XPath into a variable, e.g. the version in Directory.Build.props. Fails when the XPath matches more than one node, or none unless default is given."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-xml-peek"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "xml-poke"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Sets the value of every node an XPath matches in an XML file, e.g. a version in a .csproj or a setting in web.config, keeping the file's layout and encoding. By default it fails when nothing matches."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-xml-poke"
               }
             },
             "required": [
@@ -2481,6 +2535,107 @@
       },
       "required": [
         "url"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-xml-peek": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "The XML file, relative to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "xpath": {
+          "description": "The XPath of the value, e.g. /Project/PropertyGroup/Version or //add[@key='Mode']/@value.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "namespaces": {
+          "description": "prefix=uri items, for an XPath into a file that uses XML namespaces; the XPath then uses the prefix, even for a default namespace.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "variable": {
+          "description": "The variable to store the value in. If it is a secret, the value isn't logged.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "default": {
+          "description": "The value to use when the XPath matches nothing; it may be empty. Without it, no match fails the step.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "xpath",
+        "variable"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-xml-poke": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "The XML file, relative to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "xpath": {
+          "description": "The XPath of the nodes to set, e.g. /Project/PropertyGroup/Version or //add[@key='Mode']/@value.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "namespaces": {
+          "description": "prefix=uri items, for an XPath into a file that uses XML namespaces; the XPath then uses the prefix, even for a default namespace.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "value": {
+          "description": "The value to set. Must be given, but may be empty, which empties the nodes. An element's content is replaced by it as text.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "failIfNotFound": {
+          "description": "Fail when the XPath matches nothing. Defaults to true.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "xpath"
       ],
       "additionalProperties": false
     },

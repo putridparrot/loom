@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `xml-peek` reads one value from an XML file by XPath into a variable (an element's text, an
+  attribute, or a computed value such as `count(...)`). It fails when the XPath matches more than
+  one node, or none unless `default` is given.
+- `xml-poke` sets every node an XPath matches, keeping the file's whitespace, line endings,
+  encoding and byte order mark; it fails when nothing matches unless `failIfNotFound` is false.
+  Both take `namespaces` as `prefix=uri` items, and refuse a file with a DTD.
+
 - The website, and the JSON schema with it, moved to https://loomrunner.com: point `$schema` at
   `https://loomrunner.com/schema/loom.schema.json`. The old `putridparrot.github.io/loom` address
   redirects there. The packages' project URL is the website now.
