@@ -318,6 +318,7 @@
           "anyOf": [
             {
               "enum": [
+                "acr-build",
                 "acr-login",
                 "azure-keyvault-secret",
                 "azure-login",
@@ -362,6 +363,7 @@
                 "zip"
               ],
               "enumDescriptions": [
+                "Builds an image in an Azure Container Registry and pushes it there (az acr build), so the agent needs no Docker daemon. Runs as the Azure CLI's signed-in identity and streams ACR's build log.",
                 "Logs Docker in to an Azure Container Registry with a short-lived token from the Azure CLI's signed-in identity (az acr login --expose-token), so no registry password is stored; the token never reaches the log or a command line.",
                 "Reads a secret from Azure Key Vault into a variable (az keyvault secret show), as whoever az is signed in as. The variable is made a secret, so its value is redacted wherever Loom logs.",
                 "Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it.",
@@ -461,6 +463,31 @@
       ],
       "additionalProperties": false,
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "acr-build"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Builds an image in an Azure Container Registry and pushes it there (az acr build), so the agent needs no Docker daemon. Runs as the Azure CLI's signed-in identity and streams ACR's build log."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-acr-build"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
         {
           "if": {
             "properties": {
@@ -1485,6 +1512,104 @@
           }
         }
       ]
+    },
+    "inputs-acr-build": {
+      "type": "object",
+      "properties": {
+        "registry": {
+          "description": "The registry's name, e.g. myregistry, or its login server, myregistry.azurecr.io.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "tag": {
+          "description": "The image names and tags, one --image each, e.g. app:1.2. A name may start with the registry's login server (myregistry.azurecr.io/app:1.2), as for docker-build.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "dockerfile": {
+          "description": "The Dockerfile. Defaults to Dockerfile in the build context.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "context": {
+          "description": "The build context directory, uploaded to ACR; its .dockerignore is honoured. Defaults to the working directory (.).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "target": {
+          "description": "The stage to build in a multi-stage Dockerfile.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "platform": {
+          "description": "The platform to build for, e.g. linux/amd64 or linux/arm64.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "buildArgs": {
+          "description": "KEY=VALUE items, one --build-arg each.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "secretBuildArgs": {
+          "description": "KEY=VALUE items, one --secret-build-arg each: ACR keeps their values out of its build log.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "noCache": {
+          "description": "Build without using cached layers. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "noPush": {
+          "description": "Build without pushing the image, e.g. to check that a pull request still builds. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "environmentVariables": {
+          "description": "KEY=VALUE items to set as environment variables for az, e.g. AZURE_CONFIG_DIR.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        }
+      },
+      "required": [
+        "registry",
+        "tag"
+      ],
+      "additionalProperties": false
     },
     "inputs-acr-login": {
       "type": "object",

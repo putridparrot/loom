@@ -19,6 +19,11 @@
   **Breaking, C# only:** the property is now `Overlays`, a list:
   `Overlays = ["appsettings.$(environment).json"]` in place of `Overlay = "..."`. In JSON,
   `"overlay"` still takes one file as a string, or several as an array.
+- `acr-build` (in `LoomRunner.Tasks.Azure`) builds an image in an Azure Container Registry and
+  pushes it there (`az acr build`), so the agent needs no Docker daemon and no `acr-login`. It
+  takes tags, the Dockerfile, build arguments, a target and a platform as `docker-build` does,
+  plus `secretBuildArgs`, which ACR keeps out of its build log, and `noPush` to only check that
+  the image builds. ACR's build log is streamed into the step's.
 
 ## 0.8.0
 
