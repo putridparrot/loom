@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - `xml-peek` reads one value from an XML file by XPath into a variable (an element's text, an
   attribute, or a computed value such as `count(...)`). It fails when the XPath matches more than
@@ -33,10 +33,13 @@
   `build_version`, `build_version_core`, `build_prerelease`, `build_height` and `build_tag`, with
   optional `buildMetadata` and `prereleaseLabel`. A shallow clone is an error unless
   `allowShallow`, since the commit count would be wrong.
-
 - The website, and the JSON schema with it, moved to https://loomrunner.com: point `$schema` at
   `https://loomrunner.com/schema/loom.schema.json`. The old `putridparrot.github.io/loom` address
   redirects there. The packages' project URL is the website now.
+- Each release now has a GitHub release with its notes from this changelog and the packages
+  attached, made by Loom's own `release-notes` and `github-release` tasks. Builds between
+  releases are packed as pre-releases (`0.6.1-alpha.N`) by `git-version`, so they can't be
+  mistaken for a release.
 
 ## 0.5.0
 

@@ -217,10 +217,13 @@ public class ReleaseNotesTaskTests : IDisposable
     [Fact]
     public void Parse_ReadsThisRepositorysChangelog()
     {
+        // The "release" target in workflow.loom.cs reads this file, so it must keep parsing, whether
+        // or not it currently starts with an Unreleased section.
         var sections = ReleaseNotesTask.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "CHANGELOG.md")));
 
-        Assert.True(sections[0].IsUnreleased);
         Assert.Contains(sections, section => section.Version == "0.5.0" && section.Notes.Contains("IProcessRunner", StringComparison.Ordinal));
+        Assert.Contains(sections, section => section.Version == "0.2.0" && section.Notes.Contains("### Tasks", StringComparison.Ordinal));
+        Assert.All(sections, section => Assert.False(string.IsNullOrWhiteSpace(section.Notes), $"{section.Version} has no notes"));
     }
 
     private static string RepositoryRoot()

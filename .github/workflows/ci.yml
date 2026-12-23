@@ -187,3 +187,30 @@ jobs:
         run: dotnet run workflow.loom.cs -- --target publish
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+
+  github-release:
+    # After the packages are on nuget.org: the GitHub release for the v* tag, made by Loom's own
+    # "release" target (release-notes and github-release), with that version's CHANGELOG.md notes
+    # and the packages attached. It fails if CHANGELOG.md has no section for the version.
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref, 'refs/tags/vscode-v')
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # git-version needs the tags and history.
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Create the GitHub release
+        run: dotnet run workflow.loom.cs -- --target release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

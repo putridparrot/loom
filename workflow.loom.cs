@@ -9,11 +9,13 @@
 #:project src/Loom.Tasks/Loom.Tasks.csproj
 #:project src/Loom.Tasks.DotNet/Loom.Tasks.DotNet.csproj
 #:project src/Loom.Tasks.Git/Loom.Tasks.Git.csproj
+#:project src/Loom.Tasks.GitHub/Loom.Tasks.GitHub.csproj
 
 using Loom.Core;
 using Loom.Tasks;
 using Loom.Tasks.DotNet;
 using Loom.Tasks.Git;
+using Loom.Tasks.GitHub;
 
 return await new Workflow("Loom self-build")
     // Parameters are the values a run is given: --set, else the environment variable, else the
@@ -25,6 +27,8 @@ return await new Workflow("Loom self-build")
 
     // Required, but only when "publish" is in the run: see .Requires below.
     .WithParameter("nuget_api_key", "nuget.org API key for publish", fromEnvironment: "NUGET_API_KEY", secret: true)
+    // Required only when "release" is in the run; GitHub Actions gives each run one.
+    .WithParameter("github_token", "GitHub token for release, allowed to write the repository's contents", fromEnvironment: "GITHUB_TOKEN", secret: true)
     .WithSecret("connection_string", "Server=localhost;Database=SampleApp;Trusted_Connection=True;")
     .WithVariable("allowed_hosts", "app.example.com,admin.example.com")
     .Target("transform", t => t
@@ -128,6 +132,36 @@ return await new Workflow("Loom self-build")
             ApiKey = "$(nuget_api_key)",
             SkipDuplicate = true,
         }))
+    // The GitHub release for a v* tag, with that version's notes from CHANGELOG.md and the packages
+    // "pack" made. CI runs it after "publish". It fails for a commit that isn't tagged, and for a
+    // version CHANGELOG.md has no section for, so a release can't go out without its notes.
+    .Target("release", t => t
+        .Description("Create the GitHub release for a v* tag, with its CHANGELOG.md notes and the packages (needs GITHUB_TOKEN)")
+        .Requires("github_token")
+        .Step("Work out the version", new GitVersionTask())
+        .Step("Check the commit is a release", context =>
+        {
+            var variables = context.Workflow.Variables;
+            if (variables["build_height"] != "0" || variables["build_tag"].Length == 0)
+            {
+                throw new LoomTaskException(
+                    $"Step '{context.DisplayName}': 'release' needs a commit tagged v*, such as v{variables["build_version_core"]}; this one is {variables["build_version"]}.");
+            }
+
+            variables["release_is_prerelease"] = variables["build_prerelease"].Length > 0 ? "true" : "false";
+        })
+        .Step("Read the notes for $(build_version)", new ReleaseNotesTask { Version = "$(build_version)", NotesFile = "artifacts/release-notes.md" })
+        .Step("Create the GitHub release $(build_tag)", new GitHubReleaseTask
+        {
+            Tag = "$(build_tag)",
+            Title = "Loom $(build_version)",
+            NotesFile = "artifacts/release-notes.md",
+            From = "artifacts/packages",
+            Files = ["*.nupkg"],
+            Token = "$(github_token)",
+            // A re-run after a partial failure updates the release rather than failing.
+            AllowExisting = true,
+        }, s => s.Input("prerelease", "$(release_is_prerelease)")))
     // "docker" and "helm" aren't part of "all" - not every machine running this workflow has
     // docker or helm installed, so these only run when asked for by name.
     .Target("docker", t => t
