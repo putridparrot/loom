@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Loom.Core;
 
 public sealed partial class Workflow
@@ -56,6 +58,21 @@ public sealed partial class Workflow
                 t.DependsOn([.. target.DependsOn]);
                 t.Requires([.. target.Requires]);
                 t.Exclusive([.. target.Exclusive]);
+
+                switch (target.Confirm)
+                {
+                    case null:
+                    case { ValueKind: JsonValueKind.False or JsonValueKind.Null }:
+                        break;
+                    case { ValueKind: JsonValueKind.True }:
+                        t.RequireConfirmation();
+                        break;
+                    case { ValueKind: JsonValueKind.String } message:
+                        t.RequireConfirmation(message.GetString());
+                        break;
+                    default:
+                        throw new LoomException($"Target '{name}': 'confirm' must be true, false or the question to ask.");
+                }
 
                 if (target.Parallel)
                 {

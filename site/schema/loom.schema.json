@@ -287,6 +287,13 @@
             }
           ]
         },
+        "confirm": {
+          "description": "Ask before running the target: true, or the question to show, e.g. \"Deploy $(version) to production?\". Where nobody can answer, as in CI, the run fails unless given --yes.",
+          "type": [
+            "boolean",
+            "string"
+          ]
+        },
         "incremental": {
           "$ref": "#/definitions/incremental"
         },

@@ -463,6 +463,18 @@ output, which can hold a token.
   environment (phase 19), exclusive targets (phase 20), config overlays (phase 21) and the ACR
   tasks (this phase).
 
+## 23. Targets that ask first
+
+Written 2026-12-23. **Decided:** Loom asks about every such target in the run before anything
+starts, rather than as each is reached, so a "no" leaves nothing half done and a long run never
+stops partway for an answer. Whether anyone can answer comes from the real environment (a CI
+system detected, or input redirected), not `--ci`, which only picks the output format. A "no" is
+exit code 130, like Ctrl+C; nobody to answer is 1.
+
+- [x] `.RequireConfirmation(message)` and `"confirm"` (`true` or the question), `--yes`/`-y`, the
+  question expanded and redacted, `[asks first]` in `--list`, `"confirm"` in `--list --json`, and
+  the targets that ask in `--dry-run`.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.
