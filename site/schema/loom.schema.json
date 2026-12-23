@@ -324,6 +324,8 @@
                 "git-info",
                 "git-push",
                 "git-tag",
+                "json-peek",
+                "json-poke",
                 "nuget-push",
                 "render-template",
                 "replace-in-file",
@@ -357,6 +359,8 @@
                 "Sets variables describing the current commit, for versions, image tags and labels: git_commit, git_short_commit, git_branch, git_tag, git_version and git_dirty.",
                 "Runs git push, using the credentials git is already configured with.",
                 "Runs git tag to tag a commit; annotated when a message is given. Push it with git-push.",
+                "Reads one value from a JSON file into a variable, e.g. the version in package.json or a setting in appsettings.json. Fails when the path matches nothing, unless default is given.",
+                "Sets one value in a JSON file, e.g. the version in package.json, changing only that value's text so comments and layout are kept. By default it fails when the path matches nothing.",
                 "Runs dotnet nuget push for each package.",
                 "Renders a Scriban template with the workflow's variables (loops, conditionals, any text) and writes the result to a file.",
                 "Replaces text in the files matching glob patterns, e.g. to stamp a version, keeping each file's encoding and line endings. By default it fails when the text isn't found.",
@@ -945,6 +949,56 @@
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-git-tag"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "json-peek"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Reads one value from a JSON file into a variable, e.g. the version in package.json or a setting in appsettings.json. Fails when the path matches nothing, unless default is given."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-json-peek"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "json-poke"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Sets one value in a JSON file, e.g. the version in package.json, changing only that value's text so comments and layout are kept. By default it fails when the path matches nothing."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-json-poke"
               }
             },
             "required": [
@@ -2275,6 +2329,99 @@
       },
       "required": [
         "tag"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-json-peek": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "The JSON file, relative to the working directory. Comments and trailing commas are allowed.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "path": {
+          "description": "The path of the value, e.g. version, Logging.LogLevel.Default, items[0].name or ['key.with.dots']. A key differing only in case matches when there's no exact one.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "variable": {
+          "description": "The variable to store the value in. If it is a secret, the value isn't logged.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "default": {
+          "description": "The value to use when the path matches nothing; it may be empty. Without it, no match fails the step.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "path",
+        "variable"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-json-poke": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "The JSON file, relative to the working directory. Comments and trailing commas are allowed.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "path": {
+          "description": "The path of the value, e.g. version, Logging.LogLevel.Default, items[0].name or ['key.with.dots']. A key differing only in case matches when there's no exact one.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "value": {
+          "description": "The value to set; it may be empty. Written as a string, except that a number or true/false stays one when the new value is one too.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "asJson": {
+          "description": "Write value as JSON (a number, true, null, an object or array) rather than as a string. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "failIfNotFound": {
+          "description": "Fail when the path matches nothing. Defaults to true.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "path"
       ],
       "additionalProperties": false
     },

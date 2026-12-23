@@ -46,7 +46,7 @@ public sealed class XmlPeekTask : ITask, ISetsVariables
         var xpath = options.GetRequired("xpath", XPath);
         var variable = options.GetRequired("variable", Variable);
         var namespaces = options.GetList("namespaces", Namespaces);
-        var fallback = XmlFile.GetAllowingEmpty(context, options, "default", Default);
+        var fallback = options.GetAllowingEmpty(context, "default", Default);
 
         var document = (await XmlFile.LoadAsync(context, file, cancellationToken).ConfigureAwait(false)).Document;
         var resolver = XmlFile.Namespaces(context, document, namespaces);
@@ -159,7 +159,7 @@ public sealed class XmlPokeTask : ITask
         var file = options.GetRequired("file", File);
         var xpath = options.GetRequired("xpath", XPath);
         var namespaces = options.GetList("namespaces", Namespaces);
-        var value = XmlFile.GetAllowingEmpty(context, options, "value", Value)
+        var value = options.GetAllowingEmpty(context, "value", Value)
             ?? throw new LoomTaskException($"Step '{context.DisplayName}' is missing required input 'value' (an empty value empties the nodes).");
 
         var loaded = await XmlFile.LoadAsync(context, file, cancellationToken).ConfigureAwait(false);
@@ -261,25 +261,6 @@ internal static class XmlFile
         }
 
         await System.IO.File.WriteAllBytesAsync(loaded.Path, buffer.ToArray(), cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// An option that may be set to an empty value, unlike <see cref="TaskOptions.GetOptional"/>,
-    /// which treats empty as unset. Null only when it isn't given at all.
-    /// </summary>
-    public static string? GetAllowingEmpty(StepContext context, TaskOptions options, string name, InputString property)
-    {
-        if (options.GetOptional(name, property) is { } value)
-        {
-            return value;
-        }
-
-        if (property.Template is not null)
-        {
-            return VariableExpander.Expand(property.Template, context.Workflow.Variables);
-        }
-
-        return context.Inputs.TryGetValue(name, out var input) ? input : null;
     }
 
     public static XmlNamespaceManager Namespaces(StepContext context, XmlDocument document, IReadOnlyList<string> items)
