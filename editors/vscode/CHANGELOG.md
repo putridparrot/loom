@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.10
 
+- Completion and hover for Loom 0.10.0's new properties, from its schema: a target's `confirm` and
+  `matrix`, and a project's `include` and `groupOutput`.
 - Editing one `*.loom.json` file refreshes the targets of every JSON project, since one can now
   `include` another.
 
