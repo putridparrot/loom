@@ -106,15 +106,16 @@ return await new Workflow("Loom self-build")
     .Target("pack", t => t
         .Description("Pack the LoomRunner.* NuGet packages into artifacts/packages")
         .Step("Clean artifacts/packages", new CleanDirectoryTask { Directories = ["artifacts/packages"] })
-        // A v1.2.3 tag on this commit sets git_version to 1.2.3. Without one it's empty, which keeps
-        // the version in Directory.Build.props; "--set git_version=1.2.3-local" picks one by hand.
-        .Step("Read git info", new GitInfoTask())
-        .Step("Pack Loom.slnx", new DotNetPackTask
+        // A v1.2.3 tag on this commit gives 1.2.3; three commits after it, 1.2.4-alpha.3, so a build
+        // between releases never looks like a release. It needs the history: CI checks out with
+        // fetch-depth: 0. "--set build_version=1.2.3-local" picks a version by hand.
+        .Step("Work out the version", new GitVersionTask())
+        .Step("Pack Loom.slnx $(build_version)", new DotNetPackTask
         {
             Project = "Loom.slnx",
             Configuration = "Release",
             Output = "artifacts/packages",
-            Version = "$(git_version)",
+            Version = "$(build_version)",
         }))
     // Pushes what "pack" made; run "pack" first. CI packs in one job and publishes in another.
     .Target("publish", t => t

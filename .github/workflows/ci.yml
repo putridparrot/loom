@@ -140,11 +140,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # git-version needs the tags and the history to count commits since the last release.
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Pack
-        # A v1.2.3 tag packs version 1.2.3 (git-info reads it); any other build keeps the version in Directory.Build.props.
+        # git-version: a v1.2.3 tag packs version 1.2.3; a later commit packs 1.2.4-alpha.N.
         run: dotnet run workflow.loom.cs -- --target pack
       - uses: actions/upload-artifact@v7
         with:
