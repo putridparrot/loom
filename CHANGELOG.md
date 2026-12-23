@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
+
+Settings per environment, targets that take turns, layered config, and building and cleaning up
+images in Azure Container Registry. One breaking change, for C# workflows only: `transform-config`'s
+`Overlay` is now `Overlays`, a list.
 
 - Settings per environment: when the run has an environment (`--environment staging`, or the
   workflow's own `environment` variable or parameter), Loom reads `loom.staging.json` or
