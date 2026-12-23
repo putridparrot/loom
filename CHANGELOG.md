@@ -8,6 +8,12 @@
   or a command line. `azure-login` signs `az` in as a service principal with a client secret, a
   certificate or a federated token (workload identity federation), passing a secret or token to
   `az` in a temporary file rather than on the command line.
+- `azure-keyvault-secret`, also in `LoomRunner.Tasks.Azure`, reads a secret from Azure Key Vault
+  into a variable as whoever `az` is signed in as. The variable is made a secret, declared or not,
+  so the value is redacted from before it is set.
+- `WorkflowContext.SetSecret(name, value)` sets a variable and makes it a secret, for a task that
+  fetches one. `TaskHarness.IsSecret(name)` says whether a variable is a secret, including one the
+  task made. A variable made secret during the run is exported to CI as a secret.
 - Secrets can stay off the command line. `--variables <file>` sets variables and parameters from
   a `.json` file or `.env` lines, as `--set` would (repeatable; `--set` wins, then the later
   file). `.WithUserSecrets(id)`, or `"userSecretsId"` in JSON, reads the values that

@@ -62,6 +62,24 @@ public class TaskHarnessTests
     }
 
     [Fact]
+    public async Task ASecretTheTaskMakes_IsRememberedAndRedacted()
+    {
+        var harness = new TaskHarness().WithSecret("given");
+
+        await harness.RunAsync(new InlineTask(context =>
+        {
+            context.Workflow.SetSecret("fetched", "vault-value-7");
+            context.Workflow.Logger.LogInformation("Got vault-value-7");
+        }));
+
+        Assert.Equal(["Got ***"], harness.Logger.Messages);
+        Assert.Equal("vault-value-7", harness.Variables["fetched"]);
+        Assert.True(harness.IsSecret("fetched"));
+        Assert.True(harness.IsSecret("given"));
+        Assert.False(harness.IsSecret("other"));
+    }
+
+    [Fact]
     public async Task ProcessesTheTaskStarts_GoToTheFake()
     {
         var harness = new TaskHarness().InDirectory(Path.GetTempPath());

@@ -7,7 +7,7 @@
   <PropertyGroup>
     <RootNamespace>Loom.Tasks.Azure</RootNamespace>
     <PackageId>LoomRunner.Tasks.Azure</PackageId>
-    <Description>Loom tasks for Azure, run through the Azure CLI: azure-login, which signs in as a service principal, and acr-login, which logs Docker in to Azure Container Registry with a short-lived token.</Description>
+    <Description>Loom tasks for Azure, run through the Azure CLI: azure-login, which signs in as a service principal, acr-login, which logs Docker in to Azure Container Registry with a short-lived token, and azure-keyvault-secret, which reads a Key Vault secret into a redacted variable.</Description>
   </PropertyGroup>
 
   <ItemGroup>
