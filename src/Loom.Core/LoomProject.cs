@@ -179,6 +179,9 @@ public sealed class LoomProject
     /// <summary>Add a table of the run's targets to the CI run's summary page, as <see cref="Workflow.CiSummary"/>. Defaults to true; <c>--no-ci-summary</c> overrides it.</summary>
     public bool CiSummary { get; set; } = true;
 
+    /// <summary>Print each target's log as one block when it finishes, as <see cref="Workflow.GroupOutput"/>. Defaults to false; <c>--group-output</c> and <c>--no-group-output</c> override it.</summary>
+    public bool GroupOutput { get; set; }
+
     /// <summary>Properties that match nothing above; <see cref="LoomProjectLoader"/> rejects them.</summary>
     [JsonInclude, JsonExtensionData]
     internal Dictionary<string, JsonElement>? UnknownProperties { get; set; }

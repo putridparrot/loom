@@ -55,6 +55,7 @@ public sealed partial class Workflow(string name)
     private string? _defaultTargetName;
     private bool _continueOnError;
     private bool _ciSummary = true;
+    private bool _groupOutput;
     private IProcessRunner _processes = SystemProcessRunner.Instance;
 
     public string Name { get; } = name;
@@ -355,6 +356,19 @@ public sealed partial class Workflow(string name)
     }
 
     /// <summary>
+    /// Whether to hold each target's log lines while it runs and print them as one block when it
+    /// finishes, so targets running side by side don't interleave; in CI each block is a log group
+    /// named after the target. Lines are then seen when a target finishes rather than as they
+    /// happen, so it only takes effect when two targets could run at once. Off by default;
+    /// <c>--group-output</c> and <c>--no-group-output</c> choose for a run.
+    /// </summary>
+    public Workflow GroupOutput(bool enabled = true)
+    {
+        _groupOutput = enabled;
+        return this;
+    }
+
+    /// <summary>
     /// At most this many steps run at once, across all targets and within <see cref="TargetBuilder.Parallel"/>
     /// targets. Unlimited by default. Overridable per run with <c>--max-parallel</c>.
     /// </summary>
@@ -598,6 +612,14 @@ public sealed partial class Workflow(string name)
         }
 
         var ci = CiReporter.For(options.Ci ?? CiEnvironment.Detect());
+
+        // Holding lines back only pays when two targets could run at once; otherwise they stream.
+        var held = (options.GroupOutput ?? _groupOutput) && waves.Any(wave => wave.Count > 1) ? new HeldOutput(logger, ci) : null;
+        if (held is not null)
+        {
+            logger = held.Live;
+        }
+
         var workflowContext = new WorkflowContext
         {
             WorkingDirectory = options.WorkingDirectory ?? Directory.GetCurrentDirectory(),
@@ -812,7 +834,7 @@ public sealed partial class Workflow(string name)
             // Its exclusive resources, one at a time in a fixed order, so two targets can never each
             // hold one the other is waiting for. Waiting holds no --max-parallel slot, and the
             // target's time starts once it has them.
-            var held = new List<string>();
+            var heldResources = new List<string>();
             try
             {
                 foreach (var resource in _targets[targetName].ExclusiveResources.Order(StringComparer.OrdinalIgnoreCase))
@@ -825,12 +847,12 @@ public sealed partial class Workflow(string name)
                             resource,
                             holder),
                         cancellation.Token).ConfigureAwait(false);
-                    held.Add(resource);
+                    heldResources.Add(resource);
                 }
             }
             catch (OperationCanceledException)
             {
-                ReleaseResources(held);
+                ReleaseResources(heldResources);
                 outcomes[targetName] = new TargetOutcome(TargetStatus.Cancelled, null);
                 return false;
             }
@@ -846,13 +868,16 @@ public sealed partial class Workflow(string name)
             }
             finally
             {
-                ReleaseResources(held);
+                ReleaseResources(heldResources);
+
+                // Its lines as one block, now that it's finished (with --group-output).
+                held?.Release(targetName);
             }
         }
 
-        void ReleaseResources(List<string> held)
+        void ReleaseResources(List<string> resources)
         {
-            foreach (var resource in held)
+            foreach (var resource in resources)
             {
                 resourceGates[resource].Exit();
             }
@@ -866,7 +891,7 @@ public sealed partial class Workflow(string name)
             {
                 if (target.Condition is not null && !target.Condition(workflowContext))
                 {
-                    logger.LogInformation("Skipping target '{Target}': condition not met.", targetName);
+                    TargetLogger(targetName).LogInformation("Skipping target '{Target}': condition not met.", targetName);
                     return TargetStatus.SkippedCondition;
                 }
             }
@@ -888,7 +913,7 @@ public sealed partial class Workflow(string name)
                     fingerprint = incremental.Value.Fingerprint(spec, target.Steps.Concat(target.FinallySteps), variables);
                     if (!options.Force && incremental.Value.IsUpToDate(targetName, fingerprint, spec, variables))
                     {
-                        logger.LogInformation("Skipping target '{Target}': up to date.", targetName);
+                        TargetLogger(targetName).LogInformation("Skipping target '{Target}': up to date.", targetName);
                         return TargetStatus.UpToDate;
                     }
                 }
@@ -953,7 +978,7 @@ public sealed partial class Workflow(string name)
                     }
                     else if (!incremental.Value.Record(targetName, fingerprint, target.IncrementalSpec!, variables))
                     {
-                        logger.LogWarning("Target '{Target}' succeeded, but its outputs match no files, so it will run again next time.", targetName);
+                        TargetLogger(targetName).LogWarning("Target '{Target}' succeeded, but its outputs match no files, so it will run again next time.", targetName);
                     }
                 }
                 catch (Exception ex)
@@ -984,7 +1009,7 @@ public sealed partial class Workflow(string name)
             }
             else
             {
-                logger.LogInformation("Running finally steps for target '{Target}'.", targetName);
+                TargetLogger(targetName).LogInformation("Running finally steps for target '{Target}'.", targetName);
             }
 
             var ok = true;
@@ -1029,7 +1054,7 @@ public sealed partial class Workflow(string name)
 
                 if (!run)
                 {
-                    logger.LogInformation("Skipping step '{DisplayName}': condition not met.", displayName);
+                    TargetLogger(targetName).LogInformation("Skipping step '{DisplayName}': condition not met.", displayName);
                     RecordStep(targetName, displayName, teardown, "skipped-condition", 0, TimeSpan.Zero, null);
                     return true;
                 }
@@ -1054,11 +1079,13 @@ public sealed partial class Workflow(string name)
 
             // Labelled when its lines could interleave with another step's; tasks log through stepWorkflow.
             var label = StepLabel(targetName, displayName, parallel);
-            var stepLogger = label is null ? logger : new LabelLogger(logger, label);
-            var stepWorkflow = label is null ? workflowContext : workflowContext.WithLogger(stepLogger);
+            var targetLogger = TargetLogger(targetName);
+            var stepLogger = label is null ? targetLogger : new LabelLogger(targetLogger, label);
+            var stepWorkflow = label is null && held is null ? workflowContext : workflowContext.WithLogger(stepLogger);
 
-            // Disposed on return, closing the step's CI log group.
-            using var group = stepGroups.Begin(redactor.Redact(displayName));
+            // Disposed on return, closing the step's CI log group. With --group-output the target's
+            // whole block is one group instead, printed when it finishes.
+            using var group = held is null ? stepGroups.Begin(redactor.Redact(displayName)) : null;
 
             var stopwatch = Stopwatch.StartNew();
             var attempts = Math.Max(1, step.Retries + 1);
@@ -1153,6 +1180,11 @@ public sealed partial class Workflow(string name)
             }
         }
 
+        // Where a target's lines go: held until it finishes with --group-output, else straight out.
+        // The workflow's own finally steps run after every target, so they're never held.
+        ILogger TargetLogger(string targetName) =>
+            held is null || targetName == FinallyLabel ? logger : held.For(targetName);
+
         // No label when nothing could run alongside: one target at a time, and steps in order.
         string? StepLabel(string targetName, string displayName, bool parallel) =>
             parallel ? (labelTargets ? $"{targetName}/{displayName}" : displayName)
@@ -1176,7 +1208,7 @@ public sealed partial class Workflow(string name)
             }
 
             // A LoomException's message is the whole story; anything else is a bug worth a stack trace.
-            logger.LogError(error is LoomException ? null : error, "Step '{DisplayName}' failed: {Message}", stepName, error.Message);
+            TargetLogger(targetName).LogError(error is LoomException ? null : error, "Step '{DisplayName}' failed: {Message}", stepName, error.Message);
             ci.Error(redactor.Redact($"{stepName}: {error.Message}"));
 
             if (!continueOnError)

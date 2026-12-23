@@ -475,6 +475,17 @@ exit code 130, like Ctrl+C; nobody to answer is 1.
   question expanded and redacted, `[asks first]` in `--list`, `"confirm"` in `--list --json`, and
   the targets that ask in `--dry-run`.
 
+## 24. One block per target
+
+Written 2026-12-23. **Decided:** opt-in (`--group-output`), since live output is better for a long
+target; and only in effect when two targets could run at once, so a sequential run still streams
+and keeps a CI log group per step. Lines are held per target, formatted as logged and redacted
+when printed; a block prints under one lock, so no other line lands inside it. In CI a block of
+more than one line is a log group named after the target.
+
+- [x] `--group-output` / `--no-group-output`, `.GroupOutput()` and `"groupOutput"`; a step's
+  failure is the last line of its target's block.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.
