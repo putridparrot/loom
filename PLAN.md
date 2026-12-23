@@ -438,6 +438,20 @@ JSON string is still a one-item list.
 - [ ] At the 0.9.0 release: `samples/consumer`, the README's copy of it and the site use
   `Overlays`, once they reference 0.9.0.
 
+## 22. Build images in Azure Container Registry
+
+Written 2026-12-23. **Decided:** `acr-build` takes the same inputs as `docker-build` where `az acr
+build` has them, so moving a build into ACR is a change of task name and a `Registry`. A tag may
+keep the registry's login server, which is dropped, since ACR names images within the registry;
+another registry's login server is an error. ACR's build log is streamed, unlike `az`'s other
+output, which can hold a token.
+
+- [x] `acr-build`: `registry`, `tag`, `dockerfile`, `context`, `target`, `platform`, `buildArgs`,
+  `secretBuildArgs`, `noCache`, `noPush`, `environmentVariables`. A secret in a plain build
+  argument is warned about, pointing to `secretBuildArgs`.
+- [ ] At the 0.9.0 release: an `acr-build` chip on the site, and a mention in
+  `samples/azure-devops` as the way to build without Docker on the agent.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.

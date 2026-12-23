@@ -51,7 +51,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
-| `LoomRunner.Tasks.Azure` | Azure, through the Azure CLI: `azure-login` (signs in as a service principal) `acr-login` (logs Docker in to Azure Container Registry with a short-lived token) and `azure-keyvault-secret` (reads a Key Vault secret into a redacted variable). | A workflow pushes images to ACR, reads secrets from Key Vault, or runs `az` as a build service principal. |
+| `LoomRunner.Tasks.Azure` | Azure, through the Azure CLI: `azure-login` (signs in as a service principal) `acr-login` (logs Docker in to Azure Container Registry with a short-lived token), `acr-build` (builds and pushes an image in ACR, with no Docker on the agent) and `azure-keyvault-secret` (reads a Key Vault secret into a redacted variable). | A workflow builds or pushes images in ACR, reads secrets from Key Vault, or runs `az` as a build service principal. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
 | `LoomRunner.Templates` | `dotnet new loom`, which writes a starter `workflow.loom.cs` with build, test and pack targets. | You're starting a new C# workflow. |
 | `LoomRunner.Testing` | Helpers for testing a task: `TaskHarness` gives it a `StepContext` with inputs, variables and secrets, records what it logs, and fakes the programs it runs. Works with any test framework. | You write a plugin task, or your own `ITask`, and want unit tests for it. |
@@ -92,7 +92,7 @@ src/
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push
   Loom.Tasks.GitHub/  github-release
-  Loom.Tasks.Azure/   azure-login, acr-login, azure-keyvault-secret
+  Loom.Tasks.Azure/   azure-login, acr-login, acr-build, azure-keyvault-secret
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
   Loom.Testing/   TaskHarness, RecordingLogger and FakeProcessRunner for testing tasks (packs as LoomRunner.Testing)
 templates/
@@ -1408,6 +1408,27 @@ reaches the log or a command line. `docker-build` and `docker-push` then work ag
 
 The identity needs the `AcrPush` role on the registry (`AcrPull` to pull only).
 
+**`acr-build`** builds the image in the registry instead (`az acr build`): it uploads the build
+context (honouring `.dockerignore`), ACR runs the build and pushes the image, and the build's log
+is streamed into the step's. The agent needs no Docker daemon and no `acr-login`, so it works on
+a hosted agent without Docker, or in a container. It takes `Tags`, `Dockerfile`, `Context`,
+`Target`, `Platform`, `BuildArgs` and `NoCache` as `docker-build` does; a tag may start with the
+registry's login server or leave it out. `SecretBuildArgs` keeps a value out of ACR's build log,
+and `NoPush = true` only checks that the image builds, for example on a pull request:
+
+```csharp
+.Step("Build in ACR", new AcrBuildTask
+{
+    Registry = "myregistry",
+    Tags = ["myapp:$(build_version)", "myapp:latest"],
+    BuildArgs = ["VERSION=$(build_version)"],
+    SecretBuildArgs = ["NUGET_TOKEN=$(nuget_token)"],
+})
+```
+
+The identity needs permission to run ACR tasks on the registry as well as push, such as the
+`Contributor` role on it; `AcrPush` alone isn't enough.
+
 **`azure-login`** signs `az` in as a service principal, such as a build SPN, with exactly one
 credential: `ClientSecret`, `CertificateFile` (a PEM file with the private key), `FederatedToken`
 (an OIDC token for workload identity federation) or `FederatedTokenFile`. A secret or token never
@@ -1457,8 +1478,9 @@ Which to use in Azure Pipelines:
 `az` keeps its sign-in in its profile (`~/.azure`), so `azure-login` replaces any sign-in already
 there. On your own machine, or a self-hosted agent shared between pipelines, keep the build's
 sign-in apart with a folder of its own, `EnvironmentVariables = ["AZURE_CONFIG_DIR=/full/path/to/folder"]`, giving
-the same to `acr-login` (or set `AZURE_CONFIG_DIR` for the whole run). `az`'s error is quoted in
-the step's failure; its normal output is kept out of the log, since it can hold a token.
+the same to `acr-login` and `acr-build` (or set `AZURE_CONFIG_DIR` for the whole run). `az`'s error is quoted in
+the step's failure; its normal output is kept out of the log, since it can hold a token (`acr-build`'s
+build log is the exception: it holds no token, and it's what you need to see).
 
 **`azure-keyvault-secret`** reads a secret from Azure Key Vault into a variable, as whoever `az`
 is signed in as. The variable is made a secret whether or not the workflow declared it, so the
@@ -1921,6 +1943,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `github-release` | `tag`, `target`, `title`, `notes`, `notesFile`, `generateNotes`, `draft`, `prerelease`, `from`, `files` (*list*), `allowExisting`, `repository`, `token`, `apiUrl`, `captureUrlAs` |
 | `azure-login` | `clientId`, `tenantId`, `clientSecret`, `certificateFile`, `federatedToken`, `federatedTokenFile`, `subscription`, `allowNoSubscriptions`, `environmentVariables` (*list*) |
 | `acr-login` | `registry`, `environmentVariables` (*list*) |
+| `acr-build` | `registry`, `tag` (*list*, `Tags`), `dockerfile`, `context`, `target`, `platform`, `buildArgs` (*list*), `secretBuildArgs` (*list*), `noCache`, `noPush`, `environmentVariables` (*list*) |
 | `azure-keyvault-secret` | `vault`, `secret` (`SecretName`), `variable`, `version`, `environmentVariables` (*list*) |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
