@@ -425,6 +425,19 @@ with, so a new target only has to say what it uses.
   holder, holds no `--max-parallel` slot and isn't counted in the target's time; in fail-fast
   mode a failure cancels the wait. `--list`, `--list --json` and `--dry-run` show the resources.
 
+## 21. Several config overlays
+
+Written 2026-12-23. **Decided:** arrays are still replaced as a whole, and `"A:B"` keys are only
+paths when asked (`keyPaths`), since keys such as URLs can hold a colon. The C# property is now
+`Overlays` (a list), like `docker-build`'s `Tags`: a breaking change for C# workflows only, as a
+JSON string is still a one-item list.
+
+- [x] `transform-config`: `overlay` takes several files, merged in order; `optionalOverlays` skips
+  one that isn't there; `keyPaths` reads `"A:B"` overlay keys as paths, making missing objects and
+  rejecting a path through a value or an array.
+- [ ] At the 0.9.0 release: `samples/consumer`, the README's copy of it and the site use
+  `Overlays`, once they reference 0.9.0.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.
