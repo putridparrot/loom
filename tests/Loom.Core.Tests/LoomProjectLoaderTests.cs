@@ -107,7 +107,7 @@ public sealed class LoomProjectLoaderTests : IDisposable
     [InlineData("""{ "steps": [ { "task": "x" } ], "finally": [ { "task": "y", "retry": 1 } ] }""", "finally: step 'y' has unknown properties: retry.")]
     [InlineData("""{ "targets": { "a": { "steps": [], "finally": [ { "task": "y", "timeoutSeconds": -1 } ] } } }""", "target 'a': finally: step 'y' has timeoutSeconds -1")]
     [InlineData("""{ "steps": [ { "task": "x" } ], "parameters": { "v": { "required": true } } }""", "parameter 'v' has unknown properties: required.")]
-    [InlineData("""{ "targets": { "a": { "summary": "x" } } }""", "Valid properties: description, dependsOn, parallel, when, requires, incremental, steps, finally.")]
+    [InlineData("""{ "targets": { "a": { "summary": "x" } } }""", "Valid properties: description, dependsOn, parallel, when, requires, exclusive, incremental, steps, finally.")]
     public void Load_RejectsABadTarget(string json, string expected) =>
         Assert.Contains(expected, Assert.Throws<LoomException>(() => Load(json)).Message);
 

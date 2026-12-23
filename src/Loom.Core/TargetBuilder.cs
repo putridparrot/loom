@@ -24,6 +24,9 @@ public sealed class TargetBuilder(string name)
 
     internal List<string> RequiredParameters { get; } = [];
 
+    /// <summary>The shared resources this target uses alone; see <see cref="Exclusive"/>.</summary>
+    internal List<string> ExclusiveResources { get; } = [];
+
     internal static TargetBuilder ForFinally(string name) => new(name) { _finallyOnly = true };
 
     /// <summary>A one-line summary of what the target does, shown by <c>--list</c> and <c>--help</c>.</summary>
@@ -73,6 +76,34 @@ public sealed class TargetBuilder(string name)
     {
         RejectInFinally(nameof(Requires));
         RequiredParameters.AddRange(parameterNames);
+        return this;
+    }
+
+    /// <summary>
+    /// Shared resources this target needs to itself, such as an output folder, a test database or
+    /// a port: no two targets that name the same resource run at the same time, though each still
+    /// runs alongside everything else. Use it for targets that would otherwise run concurrently
+    /// and get in each other's way, instead of a <see cref="DependsOn"/> that isn't really there or
+    /// <c>--max-parallel 1</c>. A target takes its resources once its dependencies have finished,
+    /// and holds them until its finally steps have run. For example:
+    /// <c>.Target("integration-tests", t =&gt; t.Exclusive("database").Step(...))</c>.
+    /// </summary>
+    public TargetBuilder Exclusive(params string[] resources)
+    {
+        RejectInFinally(nameof(Exclusive));
+        foreach (var resource in resources)
+        {
+            if (string.IsNullOrWhiteSpace(resource))
+            {
+                throw new ArgumentException($"Target '{Name}': an exclusive resource needs a name.");
+            }
+
+            if (!ExclusiveResources.Contains(resource.Trim(), StringComparer.OrdinalIgnoreCase))
+            {
+                ExclusiveResources.Add(resource.Trim());
+            }
+        }
+
         return this;
     }
 

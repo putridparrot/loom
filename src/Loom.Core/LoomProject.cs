@@ -82,6 +82,9 @@ public sealed class LoomTarget
     /// <summary>Parameters this target needs, so they're required only when it runs. See <see cref="TargetBuilder.Requires"/>.</summary>
     public List<string> Requires { get; set; } = new();
 
+    /// <summary>Shared resources this target needs to itself: targets naming the same one never run at once. See <see cref="TargetBuilder.Exclusive"/>.</summary>
+    public List<string> Exclusive { get; set; } = new();
+
     /// <summary>Skip the target when its inputs, outputs, variables and steps are unchanged since its last successful run. See <see cref="TargetBuilder.Incremental"/>.</summary>
     public LoomIncremental? Incremental { get; set; }
 

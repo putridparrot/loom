@@ -279,6 +279,14 @@
             }
           ]
         },
+        "exclusive": {
+          "description": "Shared resources this target needs to itself, such as an output folder or a test database: targets that name the same one never run at the same time.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/stringList"
+            }
+          ]
+        },
         "incremental": {
           "$ref": "#/definitions/incremental"
         },
