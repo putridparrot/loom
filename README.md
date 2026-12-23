@@ -991,7 +991,39 @@ a folder per project under `TestResults` (add `TestResults/` to `.gitignore`). A
 are the `.trx` files that are new in its folder after it runs, so give `dotnet-test` steps that
 run at the same time folders of their own if you set `ResultsDirectory`; the default already does.
 This works with the VSTest runner, which `dotnet test` uses unless the solution opts in to
-Microsoft.Testing.Platform. Coverage isn't published yet.
+Microsoft.Testing.Platform.
+
+`PublishCoverage = true` (`"publishCoverage": true`) does the same for code coverage, and
+`MinimumCoverage` makes it a gate:
+
+```csharp
+.Step("Unit tests", new DotNetTestTask
+{
+    Projects = ["tests/A.Tests/A.Tests.csproj", "tests/B.Tests/B.Tests.csproj"],
+    PublishResults = true,
+    PublishCoverage = true,
+    MinimumCoverage = "80",               // optional: fail below 80% of lines; implies PublishCoverage
+})
+```
+
+- It collects coverage with Coverlet's `XPlat Code Coverage`, which needs the `coverlet.collector`
+  package in each test project (the `dotnet new` test templates include it). To use Microsoft's
+  collector instead, which comes with `Microsoft.NET.Test.Sdk`, set
+  `Collect = ["Code Coverage;Format=cobertura"]`; it counts the test assemblies too.
+- Every project's Cobertura files are merged, line by line, into one report, `CoverageReport`
+  (by default `coverage.cobertura.xml` in `ResultsDirectory`, or for one project in its own
+  results folder). Two test projects that both run a line count it once, covered if either did.
+- In **Azure Pipelines**, the report goes to the run's **Code Coverage** tab and summary
+  (`##vso[codecoverage.publish]`). A job shows one coverage report, the last one published, so
+  test every project in one `dotnet-test` step, or Loom warns that a second report replaced the
+  first. For coverage per file and line, point `PublishCodeCoverageResults@2` at the report.
+- In **GitHub Actions**, the run's summary page gets a table of line and branch coverage per
+  assembly, with the total.
+- Everywhere, the log gets a line such as
+  `Coverage: 85.2% of lines (1234 of 1448), 70.1% of branches (310 of 442).` Percentages are
+  rounded down, so 100% means every line.
+- With `MinimumCoverage`, line coverage below it fails the step after the report is published, as
+  does collecting no coverage at all. Failing tests are still the step's failure first.
 
 **`dotnet-format`** with `VerifyNoChanges = true` is a formatting gate: it changes nothing, and
 fails with "some files aren't formatted" when `dotnet format` would. Without it, it formats the
@@ -1796,7 +1828,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `azure-keyvault-secret` | `vault`, `secret` (`SecretName`), `variable`, `version`, `environmentVariables` (*list*) |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
-| `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*), `publishResults` |
+| `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*), `publishResults`, `publishCoverage`, `coverageReport`, `minimumCoverage` |
 | `dotnet-format` | `project`, `verifyNoChanges`, `severity` |
 | `dotnet-tool-restore` | `toolManifest` |
 | `dotnet-pack` | `project`, `configuration`, `output`, `version`, `includeSymbols`, `noBuild`, `noRestore` |
@@ -2090,6 +2122,11 @@ tab, and a table of them on a GitHub Actions run's summary page; see
 `context.Workflow.PublishCiTestResults(files, title)` publishes `.trx` files to the Tests tab, and
 `context.Workflow.AppendCiSummary(markdown)` adds to GitHub's job summary. Each returns false
 when the CI system has nowhere to put them.
+
+`PublishCoverage = true` does the same for code coverage: one merged Cobertura report in Azure
+Pipelines' Code Coverage tab, and a table per assembly on GitHub's summary page.
+`context.Workflow.PublishCiCoverage(coberturaFile)` publishes a report of your own to the Code
+Coverage tab.
 
 This repo's own [CI](.github/workflows/ci.yml) works this way: each job runs a target of
 `workflow.loom.cs` (`test` on Windows and Linux, with a results table per test project on the

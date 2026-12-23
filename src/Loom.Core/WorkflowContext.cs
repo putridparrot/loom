@@ -60,6 +60,15 @@ public sealed class WorkflowContext
     public bool PublishCiTestResults(IReadOnlyList<string> resultFiles, string title) => Ci.PublishTestResults(resultFiles, title);
 
     /// <summary>
+    /// Publishes a Cobertura coverage report, given as a full path, to the CI system's coverage
+    /// reporting: in Azure Pipelines the run's Code Coverage tab and summary. A job there shows only
+    /// the last report published, so publishing a second one logs a warning. Returns false when
+    /// there is none to publish to; GitHub Actions has none (see <see cref="AppendCiSummary"/>).
+    /// </summary>
+    public bool PublishCiCoverage(string coberturaFile) =>
+        Ci.PublishCoverage(coberturaFile, message => Logger.LogWarning("{Message}", message));
+
+    /// <summary>
     /// Adds markdown to the CI run's summary page: in GitHub Actions the job summary. Returns false
     /// when there is none; Azure Pipelines isn't supported yet.
     /// </summary>
