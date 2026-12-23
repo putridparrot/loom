@@ -5,11 +5,12 @@ namespace Loom.Tasks.Git;
 
 public static class ServiceCollectionExtensions
 {
-    /// <summary>Registers Loom's git tasks: git-clone, git-checkout, git-info, git-tag, git-push.</summary>
+    /// <summary>Registers Loom's git tasks: git-clone, git-checkout, git-info, git-version, git-tag, git-push.</summary>
     public static IServiceCollection AddGitTasks(this IServiceCollection services) => services
         .AddSingleton<ITask, GitCloneTask>()
         .AddSingleton<ITask, GitCheckoutTask>()
         .AddSingleton<ITask, GitInfoTask>()
+        .AddSingleton<ITask, GitVersionTask>()
         .AddSingleton<ITask, GitTagTask>()
         .AddSingleton<ITask, GitPushTask>();
 }
