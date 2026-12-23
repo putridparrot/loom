@@ -112,6 +112,8 @@ samples/consumer/   a separate mini-workflow using #:package instead of #:projec
 samples/plugin/   a real plugin task (LoomSamplePlugin.csproj, references only the LoomRunner.Core
                   package) plus a demo.loom.json that runs it via loom's default plugin folder
 samples/plugin-tests/   the plugin's tests, using the LoomRunner.Testing package
+samples/azure-devops/   an Azure DevOps pipeline (azure-pipelines.yml) and its workflow: version, build,
+                        test, then an image pushed to Azure Container Registry as a service principal
 local-packages/   packed .nupkg output for the samples (contents gitignored; recreated by `dotnet pack`)
 artifacts/packages/   what the "pack" target makes, and "publish" pushes (gitignored)
 workflow.loom.cs   example workflow (also used to build/test/package Loom itself)
@@ -1311,6 +1313,8 @@ new Workflow("MyApp")
         .Step(...))
 ```
 
+[samples/azure-devops](samples/azure-devops/README.md) puts these together in a working pipeline.
+
 Which to use in Azure Pipelines:
 
 - **Run Loom inside an `AzureCLI@2` step** with your service connection: `az` is already signed
@@ -2001,7 +2005,9 @@ better than an invisible reflection lookup by string name when you're already wr
 
 ## Using in CI: Azure Pipelines and GitHub Actions
 
-Loom needs no special pipeline task or action — call it like any other CLI step. Azure Pipelines:
+Loom needs no special pipeline task or action — call it like any other CLI step. For a complete
+Azure DevOps pipeline that versions, builds, tests and pushes an image to Azure Container Registry
+as a service principal, see [samples/azure-devops](samples/azure-devops/README.md). Azure Pipelines:
 
 ```yaml
 steps:
