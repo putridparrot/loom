@@ -43,7 +43,7 @@ return await new Workflow("Loom self-build")
         .Step("Switch appsettings to $(environment)", new TransformConfigTask
         {
             Source = "samples/appsettings.json",
-            Overlay = "samples/appsettings.$(environment).json",
+            Overlays = ["samples/appsettings.$(environment).json"],
             Output = "samples/appsettings.generated.json",
         })
         .Step("Copy generated config into dist/", ctx =>

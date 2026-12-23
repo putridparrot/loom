@@ -12,6 +12,13 @@
   everything else still runs alongside. A target holds its resources from when its dependencies
   finish until its finally steps have run; waiting is logged, and `--list` and `--dry-run` show
   who shares what.
+- `transform-config` takes several overlays, merged in order so a later one wins: for example the
+  environment's settings, then a developer's own. `optionalOverlays` skips one that isn't there.
+  `keyPaths` reads an overlay key such as `"Logging:LogLevel:Default"` as a path into nested
+  objects, as ASP.NET Core does; it's off by default, since keys such as URLs can hold a colon.
+  **Breaking, C# only:** the property is now `Overlays`, a list:
+  `Overlays = ["appsettings.$(environment).json"]` in place of `Overlay = "..."`. In JSON,
+  `"overlay"` still takes one file as a string, or several as an array.
 
 ## 0.8.0
 

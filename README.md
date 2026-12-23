@@ -149,7 +149,7 @@ return await new Workflow("MyApp")
     .Target("transform", t => t.Step("Switch appsettings to $(environment)", new TransformConfigTask
     {
         Source = "src/MyApp/appsettings.json",
-        Overlay = "src/MyApp/appsettings.$(environment).json",
+        Overlays = ["src/MyApp/appsettings.$(environment).json"],
         Output = "dist/appsettings.json",
     }))
     .Target("build", t => t.Step("Build", new DotNetBuildTask { Project = "src/MyApp/MyApp.csproj" }))
@@ -958,6 +958,23 @@ public Task ExecuteAsync(StepContext context, CancellationToken cancellationToke
   leave one environment's values behind when you switch to another. Best when
   the file is JSON and the per-environment change is "only override these few keys" —
   `appsettings.json` / `local.settings.json`.
+
+  `overlay` is a list (`Overlays` in C#), merged in order, so a later file wins over an earlier
+  one: the environment's settings, then a developer's own. `optionalOverlays` skips one that
+  isn't there instead of failing, and the log says so. `keyPaths` reads an overlay key such as
+  `"Logging:LogLevel:Default"` as a path into nested objects, as ASP.NET Core does; it's off by
+  default, since keys such as URLs can hold a colon.
+
+  ```csharp
+  .Step("Settings for $(environment)", new TransformConfigTask
+  {
+      Source = "src/MyApp/appsettings.json",
+      Overlays = ["src/MyApp/appsettings.$(environment).json", "src/MyApp/appsettings.local.json"],
+      OptionalOverlays = true,   // appsettings.local.json is only on a developer's machine
+      KeyPaths = true,           // { "Logging:LogLevel:Default": "Debug" } in an overlay
+      Output = "dist/appsettings.json",
+  })
+  ```
 - **`render-template`** renders a [Scriban](https://github.com/scriban/scriban) template
   (`{{ variable }}`, `{{ if }}`/`{{ else }}`, `{{ for }}` loops, string/array functions)
   against every variable the workflow knows about — every `.WithVariable(...)` default and
@@ -1877,7 +1894,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 
 | Task | Inputs (C# property where the name differs) |
 |---|---|
-| `transform-config` | `source`, `overlay`, `output` |
+| `transform-config` | `source`, `overlay` (*list*, `Overlays`), `output`, `optionalOverlays`, `keyPaths` |
 | `render-template` | `template`, `output`, `allowUndefined` |
 | `exec` | `command`, `arguments` (*list*; a string is split like a shell), `workingDirectory`, `captureStdoutAs`, `captureStderrAs`, `logOutput`, `standardInput`, `successExitCodes` (*list* of numbers), `captureExitCodeAs` |
 | `docker-build` | `dockerfile`, `context`, `tag` (*list*, `Tags`), `target`, `platform`, `buildArgs` (*list*), `secrets` (*list*), `noCache` |
