@@ -45,6 +45,9 @@ internal abstract class CiReporter
         _ => new NoCiReporter(),
     };
 
+    /// <summary>Which CI system this writes for.</summary>
+    public abstract CiSystem System { get; }
+
     public abstract void Error(string message);
 
     public abstract void Warning(string message);
@@ -59,11 +62,16 @@ internal abstract class CiReporter
     /// </summary>
     public abstract bool SetOutput(string name, string value, bool secret);
 
+    /// <summary>Sets the CI run's build number. Returns false when this CI system has none to set.</summary>
+    public virtual bool SetBuildNumber(string number) => false;
+
     /// <summary>A group name must stay on one line.</summary>
     protected static string OneLine(string value) => value.ReplaceLineEndings(" ");
 
     private sealed class NoCiReporter : CiReporter
     {
+        public override CiSystem System => CiSystem.None;
+
         public override bool SetOutput(string name, string value, bool secret) => false;
 
         public override void Error(string message)
@@ -85,6 +93,8 @@ internal abstract class CiReporter
 
     private sealed class AzurePipelinesReporter : CiReporter
     {
+        public override CiSystem System => CiSystem.AzurePipelines;
+
         public override void Error(string message) => AzureDevOpsLogging.LogIssue("error", message);
 
         public override void Warning(string message) => AzureDevOpsLogging.LogIssue("warning", message);
@@ -103,10 +113,19 @@ internal abstract class CiReporter
             ConsoleOutput.WriteLine($"##vso[task.setvariable variable={name};isoutput=true{flags}]{data}");
             return true;
         }
+
+        // Shown as the run's name, and $(Build.BuildNumber) in later steps and jobs.
+        public override bool SetBuildNumber(string number)
+        {
+            ConsoleOutput.WriteLine($"##vso[build.updatebuildnumber]{AzureDevOpsLogging.EscapeData(number)}");
+            return true;
+        }
     }
 
     private sealed class GitHubActionsReporter : CiReporter
     {
+        public override CiSystem System => CiSystem.GitHubActions;
+
         public override void Error(string message) => ConsoleOutput.WriteLine($"::error::{Escape(message)}");
 
         public override void Warning(string message) => ConsoleOutput.WriteLine($"::warning::{Escape(message)}");
