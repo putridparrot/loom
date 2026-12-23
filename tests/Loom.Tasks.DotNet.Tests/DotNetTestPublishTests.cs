@@ -4,11 +4,18 @@ using Loom.Testing;
 namespace Loom.Tasks.DotNet.Tests;
 
 /// <summary><c>dotnet-test</c>'s <c>publishResults</c>: count each project's results and publish them to the CI system.</summary>
+[Collection(CiEnvironmentCollection.Name)]
 public sealed class DotNetTestPublishTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("loom-test-results-").FullName;
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public DotNetTestPublishTests() => Environment.SetEnvironmentVariable("AGENT_TEMPDIRECTORY", _root);
+
+    public void Dispose()
+    {
+        Environment.SetEnvironmentVariable("AGENT_TEMPDIRECTORY", null);
+        Directory.Delete(_root, recursive: true);
+    }
 
     private static string Trx(int passed, int failed, int skipped, params string[] failedTests) => $"""
         <?xml version="1.0" encoding="utf-8"?>
@@ -114,7 +121,7 @@ public sealed class DotNetTestPublishTests : IDisposable
 
         Assert.Equal(0, await workflow.RunAsync(new RunArguments { WorkingDirectory = _root, Ci = CiSystem.AzurePipelines }, logger));
 
-        Assert.Equal(2, logger.Messages.Count(m => m.Contains("Published 1 result file(s) to the Tests tab.")));
+        Assert.Equal(2, logger.Messages.Count(m => m.Contains("Published 1 result file(s) to the Tests tab and the run summary.")));
     }
 
     [Fact]
@@ -147,7 +154,7 @@ public sealed class DotNetTestPublishTests : IDisposable
 
                 """.ReplaceLineEndings("\n"),
                 File.ReadAllText(summary));
-            Assert.Contains(logger.Messages, m => m.Contains("Published 1 result file(s) to the job summary."));
+            Assert.Contains(logger.Messages, m => m.Contains("Published 1 result file(s) to the run summary."));
         }
         finally
         {

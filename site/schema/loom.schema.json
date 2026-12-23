@@ -366,7 +366,7 @@
                 "Runs dotnet pack to produce NuGet packages.",
                 "Runs dotnet publish to produce an app ready to deploy.",
                 "Runs dotnet restore, typically once before builds and tests that set noRestore.",
-                "Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, the job summary in GitHub Actions); with publishCoverage, merges the code coverage into one Cobertura report and publishes that too.",
+                "Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, and a table on the run summary in both Azure Pipelines and GitHub Actions); with publishCoverage, merges the code coverage into one Cobertura report and publishes that too.",
                 "Runs dotnet tool restore, installing the local tools in the repository's tool manifest; usually a build's first step.",
                 "Downloads a URL to a file. The file only appears once the download is complete and, when a hash is given, matches it.",
                 "Runs any external program: the escape hatch for tools without a task of their own, such as helm, kubectl, az or a deploy script.",
@@ -874,7 +874,7 @@
           "then": {
             "properties": {
               "task": {
-                "description": "Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, the job summary in GitHub Actions); with publishCoverage, merges the code coverage into one Cobertura report and publishes that too."
+                "description": "Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, and a table on the run summary in both Azure Pipelines and GitHub Actions); with publishCoverage, merges the code coverage into one Cobertura report and publishes that too."
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-dotnet-test"
@@ -2307,7 +2307,7 @@
           ]
         },
         "publishResults": {
-          "description": "Count each project's results in the log and publish them to the CI system, failed or not: the Tests tab in Azure Pipelines, the job summary in GitHub Actions. Adds a trx logger unless one is given; results go to resultsDirectory, by default a folder per project under TestResults, so steps running at once keep theirs apart. Defaults to false.",
+          "description": "Count each project's results in the log and publish them to the CI system, failed or not: the Tests tab in Azure Pipelines, and a table on the run summary in Azure Pipelines and GitHub Actions. Adds a trx logger unless one is given; results go to resultsDirectory, by default a folder per project under TestResults, so steps running at once keep theirs apart. Defaults to false.",
           "allOf": [
             {
               "$ref": "#/definitions/flag"
@@ -2315,7 +2315,7 @@
           ]
         },
         "publishCoverage": {
-          "description": "Collect code coverage, merge every project's into one Cobertura report, coverageReport, and publish it to the CI system, failed or not: the Code Coverage tab in Azure Pipelines, the job summary in GitHub Actions. Adds Coverlet's XPlat Code Coverage collector, which needs the coverlet.collector package, unless collect names a coverage collector, such as Code Coverage;Format=cobertura. Defaults to false.",
+          "description": "Collect code coverage, merge every project's into one Cobertura report, coverageReport, and publish it to the CI system, failed or not: the Code Coverage tab in Azure Pipelines, and a table on the run summary in Azure Pipelines and GitHub Actions. Adds Coverlet's XPlat Code Coverage collector, which needs the coverlet.collector package, unless collect names a coverage collector, such as Code Coverage;Format=cobertura. Defaults to false.",
           "allOf": [
             {
               "$ref": "#/definitions/flag"

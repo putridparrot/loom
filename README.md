@@ -981,8 +981,9 @@ or not, so you don't need a separate step to do it:
 - In **Azure Pipelines**, each project's results appear in the run's **Tests** tab, as a test run
   named after the step (and the project, when there are several), as Microsoft's
   `PublishTestResults@2` task would publish them.
-- In **GitHub Actions**, which has no Tests tab, each project gets a table of passed, failed and
-  skipped tests on the run's summary page, naming up to 20 failed tests.
+- In **Azure Pipelines** and **GitHub Actions**, each project gets a table of passed, failed and
+  skipped tests on the run's summary (the Extensions tab in Azure Pipelines), naming up to 20
+  failed tests. GitHub Actions has no Tests tab, so there this is where the results go.
 - Everywhere, including your own machine, the log gets a line per project such as
   `Tests in 'tests/A.Tests/A.Tests.csproj': 120 passed, 2 failed, 3 skipped (125 in all).`
 
@@ -1017,8 +1018,8 @@ Microsoft.Testing.Platform.
   (`##vso[codecoverage.publish]`). A job shows one coverage report, the last one published, so
   test every project in one `dotnet-test` step, or Loom warns that a second report replaced the
   first. For coverage per file and line, point `PublishCodeCoverageResults@2` at the report.
-- In **GitHub Actions**, the run's summary page gets a table of line and branch coverage per
-  assembly, with the total.
+- In **Azure Pipelines** and **GitHub Actions**, the run's summary (the Extensions tab in Azure
+  Pipelines) gets a table of line and branch coverage per assembly, with the total.
 - Everywhere, the log gets a line such as
   `Coverage: 85.2% of lines (1234 of 1448), 70.1% of branches (310 of 442).` Percentages are
   rounded down, so 100% means every line.
@@ -2117,14 +2118,19 @@ set; `context.Workflow.CiSystem` says which CI system the run reports to.
 #### Test results
 
 `dotnet-test` with `PublishResults = true` puts each project's results in Azure Pipelines' Tests
-tab, and a table of them on a GitHub Actions run's summary page; see
+tab, and a table of them on the run's summary in Azure Pipelines and GitHub Actions; see
 [.NET](#net-restore-build-test-pack-publish-and-push). A task of your own can do the same:
 `context.Workflow.PublishCiTestResults(files, title)` publishes `.trx` files to the Tests tab, and
-`context.Workflow.AppendCiSummary(markdown)` adds to GitHub's job summary. Each returns false
-when the CI system has nowhere to put them.
+`context.Workflow.AppendCiSummary(markdown)` adds markdown to the run's summary. Each
+returns false when the CI system has nowhere to put them.
+
+The summary has secret values redacted, like the log. In GitHub Actions it is the job summary,
+written as the run goes. In Azure Pipelines, which takes a summary as a whole markdown file, the
+run's markdown collects in a `Loom.md` file in `$(Agent.TempDirectory)`, uploaded when the run
+finishes (`##vso[task.uploadsummary]`), failed or not; it appears on the run's Extensions tab.
 
 `PublishCoverage = true` does the same for code coverage: one merged Cobertura report in Azure
-Pipelines' Code Coverage tab, and a table per assembly on GitHub's summary page.
+Pipelines' Code Coverage tab, and a table per assembly on the run's summary.
 `context.Workflow.PublishCiCoverage(coberturaFile)` publishes a report of your own to the Code
 Coverage tab.
 

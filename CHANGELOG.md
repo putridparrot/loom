@@ -16,6 +16,10 @@
   on a GitHub Actions run's summary page. Every run logs the totals. `minimumCoverage` fails the
   step when line coverage is below it. `WorkflowContext.PublishCiCoverage(file)` publishes a
   report of your own.
+- `WorkflowContext.AppendCiSummary` works in Azure Pipelines too: the run's markdown is uploaded
+  when the run finishes (`##vso[task.uploadsummary]`), failed or not, and appears on the run's
+  Extensions tab. So `dotnet-test`'s results and coverage tables show there as well.
+- Fixed: markdown added with `AppendCiSummary` now has secret values redacted, as the log does.
 
 ## 0.7.0
 
