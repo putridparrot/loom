@@ -197,7 +197,8 @@ dotnet run workflow.loom.cs -- --target build
   display name or underlying task name — useful for running just one step locally.
 - Exit code is `0` on success, `1` if every failure was a recognized `LoomException`
   (bad arguments, an unknown target, a dependency cycle, a task failure), `2` if anything
-  unexpected failed (its stack trace is logged), `130` if the run was cancelled (Ctrl+C) —
+  unexpected failed (its stack trace is logged), `130` if the run was cancelled (Ctrl+C, or
+  a [target that asks first](#targets-that-ask-first-requireconfirmation) wasn't confirmed) —
   safe to use directly as a CI gate.
 
 ### Parallelism
@@ -333,6 +334,36 @@ without listing its steps. For a single step, see [Conditional steps and allowed
 `Workflow.When(...)` sets a condition on the implicit "default" target the same way, for
 workflows with no named targets. JSON targets have a simpler `"when"` (see
 [Targets](#targets)).
+
+### Targets that ask first: `.RequireConfirmation(...)`
+
+For a target that changes something hard to undo, such as a production deploy or a database
+migration, `.RequireConfirmation(...)` makes Loom ask before running it. `$(name)` in the
+question is expanded, and secrets in it are redacted:
+
+```csharp
+.Target("deploy-production", t => t
+    .DependsOn("test")
+    .RequireConfirmation("Deploy $(build_version) to production?")
+    .Step(...))
+```
+
+```text
+$ dotnet run workflow.loom.cs -- --target deploy-production
+Deploy 1.4.0 to production? Run 'deploy-production'? [y/N]
+```
+
+- Loom asks once the plan is known and **before anything runs**, so answering no leaves nothing
+  half done: not even `test`, which `deploy-production` depends on, runs. Only `y` or `yes` goes
+  ahead. Anything else ends the run with exit code `130`, as Ctrl+C does.
+- Only targets in the run ask: `--target test` doesn't. Several targets ask one after the other.
+- **Where nobody can answer** (in Azure Pipelines or GitHub Actions, or with input redirected
+  from a file or pipe), the run fails at once with exit code `1`, naming the targets, rather than
+  waiting for an answer that never comes.
+- **`--yes`** (or `-y`) runs them without asking, which is how CI runs a target that asks. The log
+  says each was confirmed with `--yes`, so the decision is on record.
+- `--dry-run` doesn't ask but lists which targets would, and `--list` marks them `[asks first]`.
+- In a JSON project: `"confirm": true`, or the question itself, `"confirm": "Deploy to production?"`.
 
 ### Error handling: fail-fast vs. continue-on-error
 
@@ -749,8 +780,8 @@ Parameters (set with --set <name>=<value>):
   "workflow": "Loom self-build",
   "defaultTarget": "all",
   "targets": [
-    { "name": "test", "description": "Run every test project, in parallel", "default": false, "dependsOn": ["build"], "requires": [], "exclusive": [] },
-    { "name": "publish", "description": "Push artifacts/packages to nuget.org (needs NUGET_API_KEY)", "default": false, "dependsOn": [], "requires": ["nuget_api_key"], "exclusive": [] }
+    { "name": "test", "description": "Run every test project, in parallel", "default": false, "dependsOn": ["build"], "requires": [], "exclusive": [], "confirm": false },
+    { "name": "publish", "description": "Push artifacts/packages to nuget.org (needs NUGET_API_KEY)", "default": false, "dependsOn": [], "requires": ["nuget_api_key"], "exclusive": [], "confirm": false }
   ],
   "parameters": [
     { "name": "nuget_api_key", "description": "nuget.org API key for publish", "required": true, "requiredBy": ["publish"], "secret": true, "default": null, "fromEnvironment": "NUGET_API_KEY" }
@@ -1883,6 +1914,9 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
   top-level `maxParallel` works like `.MaxParallel(n)`.
 - `exclusive` lists shared resources the target needs to itself, as `.Exclusive(...)` does in C#:
   targets naming the same one never run at the same time (see [Parallelism](#parallelism)).
+- `confirm` makes the target ask before the run starts, as `.RequireConfirmation(...)` does in C#:
+  `true`, or the question to show, such as `"Deploy $(version) to production?"` (see
+  [Targets that ask first](#targets-that-ask-first-requireconfirmation)).
 - `incremental` works like `.Incremental(...)`:
   `"incremental": { "inputs": ["src/**/*.cs"], "outputs": ["dist/**"], "variables": ["configuration"] }`.
   `variables` is optional.
@@ -1959,6 +1993,7 @@ Options for 'run':
                                Which CI system's annotations and log groups to emit (default: auto, which
                                detects Azure Pipelines and GitHub Actions)
   --no-ci-summary              Don't add a table of the run's targets to the CI run's summary page
+  --yes, -y                    Run targets that need confirmation without asking (for CI)
   --help, -h                   Show this help
   --plugins <dir>              Extra directory to scan for plugin task assemblies (repeatable).
                                "loom-plugins" next to the project file is always scanned too.

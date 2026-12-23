@@ -27,7 +27,24 @@ public sealed class TargetBuilder(string name)
     /// <summary>The shared resources this target uses alone; see <see cref="Exclusive"/>.</summary>
     internal List<string> ExclusiveResources { get; } = [];
 
+    /// <summary>Null when the target runs without asking; otherwise what to show when asking ("" for no message). See <see cref="RequireConfirmation"/>.</summary>
+    internal string? ConfirmationMessage { get; private set; }
+
     internal static TargetBuilder ForFinally(string name) => new(name) { _finallyOnly = true };
+
+    /// <summary>
+    /// Asks before running this target, for one that changes something hard to undo, such as a
+    /// production deploy. Before anything in the run starts, Loom shows <paramref name="message"/>
+    /// (with <c>$(name)</c> expanded, e.g. <c>"Deploy $(version) to production?"</c>) and runs only
+    /// if the answer is yes. Where nobody can answer, in CI or with input redirected, the run fails
+    /// straight away instead of waiting; <c>--yes</c> confirms every such target.
+    /// </summary>
+    public TargetBuilder RequireConfirmation(string? message = null)
+    {
+        RejectInFinally(nameof(RequireConfirmation));
+        ConfirmationMessage = message?.Trim() ?? "";
+        return this;
+    }
 
     /// <summary>A one-line summary of what the target does, shown by <c>--list</c> and <c>--help</c>.</summary>
     public TargetBuilder Description(string description)

@@ -42,6 +42,7 @@ public sealed partial class Workflow
                 WriteStrings(json, "dependsOn", target.Dependencies);
                 WriteStrings(json, "requires", target.RequiredParameters);
                 WriteStrings(json, "exclusive", target.ExclusiveResources);
+                json.WriteBoolean("confirm", target.ConfirmationMessage is not null);
                 json.WriteEndObject();
             }
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `.RequireConfirmation("Deploy $(version) to production?")` on a target, or `"confirm"` in JSON,
+  makes Loom ask before running it. It asks before anything in the run starts, so answering no
+  leaves nothing half done (exit code 130). Where nobody can answer, in CI or with input
+  redirected, the run fails at once instead of waiting; `--yes` (`-y`) runs such targets without
+  asking and logs that it did. `--list` marks them `[asks first]`, and `--dry-run` lists them.
+
 ## 0.9.0
 
 Settings per environment, targets that take turns, layered config, and building and cleaning up

@@ -59,6 +59,9 @@ public sealed partial class Workflow(string name)
 
     public string Name { get; } = name;
 
+    /// <summary>Where targets that need confirmation ask; a test replaces the console.</summary>
+    internal IConfirmationPrompt ConfirmationPrompt { get; set; } = ConsoleConfirmationPrompt.Instance;
+
     /// <summary>
     /// Starts the run's processes with <paramref name="processes"/> instead of real ones, so a test can
     /// run a whole workflow and check the commands its steps would run. See <see cref="WorkflowContext.Processes"/>.
@@ -554,6 +557,13 @@ public sealed partial class Workflow(string name)
             return PrintDryRun(options, waves, variables, redactor, environmentFile is null ? null : $"{Path.GetFileName(environmentFile)} ({environmentFileCount} variable(s))") ? 0 : 1;
         }
 
+        // Before anything runs, so declining leaves nothing half done.
+        var toConfirm = waves.SelectMany(wave => wave).Where(name => _targets[name].ConfirmationMessage is not null).ToList();
+        if (!options.Yes && Confirm(toConfirm, variables, redactor) is { } notConfirmed)
+        {
+            return notConfirmed;
+        }
+
         // The file gets everything, debug included, whatever the console shows; both are redacted.
         FileLineLogger? logFile;
         try
@@ -577,6 +587,14 @@ public sealed partial class Workflow(string name)
                 environmentFileCount,
                 variables.TryGetValue("environment", out var environmentName) ? environmentName : "",
                 Path.GetFileName(environmentFile));
+        }
+
+        if (options.Yes)
+        {
+            foreach (var name in toConfirm)
+            {
+                logger.LogInformation("Target '{Target}' needs confirmation: --yes confirmed it.", _targets[name].Name);
+            }
         }
 
         var ci = CiReporter.For(options.Ci ?? CiEnvironment.Detect());
@@ -1431,6 +1449,11 @@ public sealed partial class Workflow(string name)
                 details.Add($"[exclusive: {string.Join(", ", target.ExclusiveResources)}]");
             }
 
+            if (target.ConfirmationMessage is not null)
+            {
+                details.Add("[asks first]");
+            }
+
             return string.Join(" ", details);
         }
 
@@ -1471,6 +1494,46 @@ public sealed partial class Workflow(string name)
         }
     }
 
+    /// <summary>
+    /// Asks about each target in <paramref name="targets"/> in turn; null when every one was
+    /// confirmed, else the exit code to stop with: 1 when nobody can answer here (CI, or input
+    /// redirected), <see cref="CancelledExitCode"/> when an answer wasn't yes.
+    /// </summary>
+    private int? Confirm(List<string> targets, IReadOnlyDictionary<string, string> variables, SecretRedactor redactor)
+    {
+        if (targets.Count == 0)
+        {
+            return null;
+        }
+
+        var names = string.Join(", ", targets.Select(name => $"'{_targets[name].Name}'"));
+        var ci = CiEnvironment.Detect();
+        if (ci != CiSystem.None || !ConfirmationPrompt.CanAsk)
+        {
+            var where = ci != CiSystem.None ? "this is a CI run" : "input isn't a console";
+            Console.Error.WriteLine(
+                $"loom: {names} need{(targets.Count == 1 ? "s" : "")} confirmation, and nobody can answer here ({where}). " +
+                $"Pass --yes to run {(targets.Count == 1 ? "it" : "them")}.");
+            return 1;
+        }
+
+        foreach (var name in targets)
+        {
+            var target = _targets[name];
+            var message = target.ConfirmationMessage is { Length: > 0 } text
+                ? redactor.Redact(VariableExpander.ExpandOrDefault(text, variables)) + " "
+                : "";
+            var answer = ConfirmationPrompt.Ask($"{message}Run '{target.Name}'? [y/N] ")?.Trim();
+            if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.Error.WriteLine($"loom: '{target.Name}' wasn't confirmed, so nothing ran.");
+                return CancelledExitCode;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Prints the plan, then what it found wrong with it; false when it found a problem a real run would fail on.</summary>
     private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor, string? environmentFile = null)
     {
@@ -1485,6 +1548,12 @@ public sealed partial class Workflow(string name)
         if (environmentFile is not null)
         {
             Console.WriteLine($"Variables for the '{(variables.TryGetValue("environment", out var environment) ? environment : "")}' environment from {environmentFile}");
+        }
+
+        var asking = waves.SelectMany(wave => wave).Where(name => _targets[name].ConfirmationMessage is not null).Select(name => $"'{_targets[name].Name}'").ToList();
+        if (asking.Count > 0)
+        {
+            Console.WriteLine($"Asks before running: {string.Join(", ", asking)} (--yes runs them without asking)");
         }
 
         Console.WriteLine();
