@@ -49,7 +49,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
 | `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`), `wait-for-http` and `http-request`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
-| `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
+| `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
 | `LoomRunner.Templates` | `dotnet new loom`, which writes a starter `workflow.loom.cs` with build, test and pack targets. | You're starting a new C# workflow. |
@@ -88,7 +88,7 @@ src/
                       xml-peek, xml-poke, json-peek, json-poke, release-notes
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
-  Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
+  Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push
   Loom.Tasks.GitHub/  github-release
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
   Loom.Testing/   TaskHarness, RecordingLogger and FakeProcessRunner for testing tasks (packs as LoomRunner.Testing)
@@ -1024,7 +1024,7 @@ downloaded by an earlier step:
 Existing files are replaced unless `Overwrite = false`, which makes one an error. An entry
 that would land outside `To` (`../evil`) fails the step.
 
-### Git: clone, checkout, commit info, tag and push
+### Git: clone, checkout, commit info, versions, tag and push
 
 **`git-clone`** (from `Loom.Tasks.Git`) runs `git clone`:
 
@@ -1075,6 +1075,37 @@ CI usually checks out a commit rather than a branch, so `git-info` then takes th
 tag a shallow clone can't see, from GitHub Actions' or Azure Pipelines' own variables. A
 variable given with `--set` isn't overwritten: `--set git_version=1.2.3-rc1` picks a version by
 hand. `workflow.loom.cs`'s `pack` target versions the packages this way.
+
+**`git-version`** works out a version for any commit, not only a tagged one, from the nearest
+release tag, so builds between releases get versions that sort correctly:
+
+| The commit | `build_version` |
+|---|---|
+| tagged `v1.2.0` | `1.2.0` |
+| 3 commits after `v1.2.0` | `1.2.1-alpha.3` |
+| 2 commits after `v2.0.0-rc.1` | `2.0.0-rc.1.2` |
+| no `v` tag before it, 5 commits in all | `0.0.1-alpha.5` |
+
+```csharp
+.Step("Version", new GitVersionTask
+{
+    Increment = "minor",                  // optional: patch (default), minor or major; 1.2.0 then gives 1.3.0-alpha.3
+    PrereleaseLabel = "preview",          // optional, default alpha
+    BuildMetadata = "$(build_number)",    // optional: 1.3.0-preview.3+42
+})
+.Step("Pack", new DotNetPackTask { Project = "MyApp.slnx", Version = "$(build_version)" })
+```
+
+It sets `build_version`, `build_version_core` (just `1.3.0`, e.g. for an assembly version),
+`build_prerelease` (`preview.3`, empty for a release), `build_height` (commits since the tag) and
+`build_tag` (the tag it started from, empty if none); `VariablePrefix` changes `build_`.
+`TagPrefix` (default `v`) picks which tags count, so `vscode-v0.1.0` doesn't; the nearest
+matching tag must be a version such as `v1.2.0`, `v1.2` or `v1.2.0-rc.1`. When a commit has
+several, the highest wins, a release over its pre-releases.
+
+The commit count needs the history, so a shallow clone is an error unless `AllowShallow = true`;
+in GitHub Actions, check out with `fetch-depth: 0`. A variable given with `--set` isn't
+overwritten. `git-info`'s `git_version` is still the tag's version alone, empty between releases.
 
 **`git-tag`** and **`git-push`** make and push a release tag:
 
@@ -1588,6 +1619,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `git-clone` | `repository`, `destination`, `branch`, `depth`, `submodules` |
 | `git-checkout` | `directory`, `ref`, `createBranch` |
 | `git-info` | `directory`, `tagPrefix`, `variablePrefix` |
+| `git-version` | `directory`, `tagPrefix`, `increment`, `prereleaseLabel`, `buildMetadata`, `variablePrefix`, `allowShallow` |
 | `git-tag` | `directory`, `tag`, `message`, `commit`, `force` |
 | `git-push` | `directory`, `remote`, `ref` (*list*, `Refs`), `tags`, `forceWithLease` |
 

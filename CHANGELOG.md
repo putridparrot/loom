@@ -27,6 +27,12 @@
   body, GET without), `headers`, `body` or `bodyFile` and `contentType`, and captures the response
   with `captureBodyAs` and `captureStatusAs`. A failure quotes the start of the response unless
   it's captured into a secret, and never quotes a header's value.
+- `git-version` works out a SemVer version for any commit from the nearest release tag: a tagged
+  commit gets the tag's version, and commits after `v1.2.0` get `1.2.1-alpha.N` (or `1.3.0-...`
+  with `increment: minor`); after a pre-release tag such as `v2.0.0-rc.1`, `2.0.0-rc.1.N`. It sets
+  `build_version`, `build_version_core`, `build_prerelease`, `build_height` and `build_tag`, with
+  optional `buildMetadata` and `prereleaseLabel`. A shallow clone is an error unless
+  `allowShallow`, since the commit count would be wrong.
 
 - The website, and the JSON schema with it, moved to https://loomrunner.com: point `$schema` at
   `https://loomrunner.com/schema/loom.schema.json`. The old `putridparrot.github.io/loom` address
