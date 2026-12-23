@@ -84,6 +84,7 @@ return await new Workflow("Loom self-build")
                 "tests/Loom.Tasks.Tests/Loom.Tasks.Tests.csproj",
                 "tests/Loom.Tasks.DotNet.Tests/Loom.Tasks.DotNet.Tests.csproj",
                 "tests/Loom.Tasks.Git.Tests/Loom.Tasks.Git.Tests.csproj",
+                "tests/Loom.Tasks.GitHub.Tests/Loom.Tasks.GitHub.Tests.csproj",
                 "tests/Loom.Testing.Tests/Loom.Testing.Tests.csproj",
             ],
             project => $"Test {Path.GetFileNameWithoutExtension(project)}",

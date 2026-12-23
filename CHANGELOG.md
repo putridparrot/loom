@@ -16,6 +16,12 @@
   `release_version`, `release_date` and `release_notes`, optionally writing the notes to a file
   (`notesFile`). Without `version` it reads the latest release; with one, such as
   `$(git_version)`, it fails when the changelog has no section for it.
+- A new package, `LoomRunner.Tasks.GitHub`, with `github-release`: creates a GitHub release for a
+  tag (title, notes or a notes file, GitHub's generated notes, draft, pre-release) and uploads
+  files matching glob patterns as its assets. In GitHub Actions the repository, token and API
+  address default to the run's own. Inputs and files are checked before anything is sent; an
+  existing release for the tag is an error unless `allowExisting`, which updates it and replaces
+  assets with the same names. Built into the `loom` CLI.
 
 - The website, and the JSON schema with it, moved to https://loomrunner.com: point `$schema` at
   `https://loomrunner.com/schema/loom.schema.json`. The old `putridparrot.github.io/loom` address

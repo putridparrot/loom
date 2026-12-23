@@ -23,7 +23,7 @@ copying/deleting/zipping files by glob pattern, cloning/checking out git repos, 
 and pushing Docker images. For anything without a dedicated task yet (helm, kubectl, az, a deploy script),
 `exec` runs it directly as a plain external command — the same escape hatch an inline step
 is, just for a whole external program instead of C#. Tasks are grouped by domain into their
-own project — `Loom.Tasks.DotNet`, `Loom.Tasks.Git` — rather than piled into one, so "every
+own project — `Loom.Tasks.DotNet`, `Loom.Tasks.Git`, `Loom.Tasks.GitHub` — rather than piled into one, so "every
 git task" (or every .NET task, or every domain you add later) lives in exactly one place.
 
 Beyond running steps, Loom handles the things a real CI pipeline needs: independent
@@ -40,7 +40,7 @@ in the Explorer, and a VS Code task for each target. Its source is in `editors/v
 
 ## Packages
 
-Loom is published on nuget.org as seven packages. Their IDs start with `LoomRunner.` because
+Loom is published on nuget.org as eight packages. Their IDs start with `LoomRunner.` because
 `Loom.Core` was already taken; the namespaces are still `Loom.Core`, `Loom.Tasks` and so on.
 Which ones you need depends on how you write your workflows.
 
@@ -50,6 +50,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
+| `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
 | `LoomRunner.Templates` | `dotnet new loom`, which writes a starter `workflow.loom.cs` with build, test and pack targets. | You're starting a new C# workflow. |
 | `LoomRunner.Testing` | Helpers for testing a task: `TaskHarness` gives it a `StepContext` with inputs, variables and secrets, records what it logs, and fakes the programs it runs. Works with any test framework. | You write a plugin task, or your own `ITask`, and want unit tests for it. |
@@ -88,6 +89,7 @@ src/
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
+  Loom.Tasks.GitHub/  github-release
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
   Loom.Testing/   TaskHarness, RecordingLogger and FakeProcessRunner for testing tasks (packs as LoomRunner.Testing)
 templates/
@@ -98,6 +100,7 @@ tests/
   Loom.Tasks.Tests/
   Loom.Tasks.DotNet.Tests/
   Loom.Tasks.Git.Tests/
+  Loom.Tasks.GitHub.Tests/
   Loom.Testing.Tests/   also runs the sample plugin's tests against this repo's source
 samples/         appsettings files, a Scriban template, a demo Dockerfile, and a scaffolded
                  Helm chart, all used by workflow.loom.cs
@@ -1114,6 +1117,39 @@ other subheadings are part of the notes. Headings inside code blocks don't count
 definitions at the end of a Keep a Changelog file aren't part of the last section. As with
 `git-info`, a variable given with `--set` isn't overwritten.
 
+### GitHub releases
+
+**`github-release`** (from `Loom.Tasks.GitHub`) creates a GitHub release for a tag and uploads
+files to it as assets, through GitHub's REST API:
+
+```csharp
+.Step("Read git info", new GitInfoTask())
+.Step("Release notes", new ReleaseNotesTask { Version = "$(git_version)" })
+.Step("GitHub release", new GitHubReleaseTask
+{
+    Tag = "v$(release_version)",
+    Notes = "$(release_notes)",          // or NotesFile; GenerateNotes = true has GitHub add its own
+    From = "artifacts",
+    Files = ["*.zip", "*.nupkg"],        // each asset is named by its file name
+    Prerelease = false,                  // and Draft; Title defaults to the tag
+    CaptureUrlAs = "release_url",
+})
+```
+
+In GitHub Actions, `Repository` (`owner/name`), `Token` and `ApiUrl` default to the run's own:
+`GITHUB_REPOSITORY`, the `GITHUB_TOKEN` environment variable (then `GH_TOKEN`), and
+`GITHUB_API_URL`, so GitHub Enterprise Server works too. The job needs
+`permissions: contents: write`, and `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in the step's
+`env`. Elsewhere, give `Repository`, and `Token` as a secret: `Token = "$(github_token)"`.
+
+GitHub creates the tag when it doesn't exist yet, at `Target` (a commit or branch; by default the
+repository's default branch). Everything is checked before anything is sent: the inputs, that
+`Files` match something, and that no two assets share a name. A release that already exists for
+the tag is an error, unless `AllowExisting = true`, which updates it (title, notes, and `Draft` and
+`Prerelease` when given) and replaces assets with the same names, so a run that failed partway
+can be run again. An error from GitHub is quoted in the step's failure, with a hint when it's
+about the token or its permissions.
+
 ### Building a Docker image, and running tools that don't have a task yet
 
 **`docker-build`** runs `docker build` with a familiar shape:
@@ -1509,6 +1545,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `json-peek` | `file`, `path`, `variable`, `default` |
 | `json-poke` | `file`, `path`, `value`, `asJson`, `failIfNotFound` |
 | `release-notes` | `file`, `version`, `variablePrefix`, `notesFile` |
+| `github-release` | `tag`, `target`, `title`, `notes`, `notesFile`, `generateNotes`, `draft`, `prerelease`, `from`, `files` (*list*), `allowExisting`, `repository`, `token`, `apiUrl`, `captureUrlAs` |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
 | `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*) |
@@ -1532,9 +1569,9 @@ In C# you can still give string inputs with `.Step(name, task, s => s.Input("key
 `s.Input("noCache", "$(no_cache)")`. Setting the same option both ways is an error.
 
 Built-in tasks are added by implementing `ITask` in whichever domain project it belongs
-to — `Loom.Tasks`, `Loom.Tasks.DotNet`, `Loom.Tasks.Git`, or a new one for a new domain —
-and registering it in that project's own `AddXyzTasks()` extension method; `Loom.Cli`
-calls all of them (`AddLoomBuiltInTasks().AddDotNetTasks().AddGitTasks()`), so every
+to — `Loom.Tasks`, `Loom.Tasks.DotNet`, `Loom.Tasks.Git`, `Loom.Tasks.GitHub`, or a new one
+for a new domain — and registering it in that project's own `AddXyzTasks()` extension method;
+`Loom.Cli` calls all of them (`AddLoomBuiltInTasks().AddDotNetTasks().AddGitTasks().AddGitHubTasks()`), so every
 domain's tasks are still available out of the box, just organized by project instead of
 piled into one. Adding a task this way requires Loom's own source, though. For a task you
 want to add *without* it, see plugins, next.

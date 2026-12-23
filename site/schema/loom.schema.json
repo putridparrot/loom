@@ -324,6 +324,7 @@
                 "git-info",
                 "git-push",
                 "git-tag",
+                "github-release",
                 "json-peek",
                 "json-poke",
                 "nuget-push",
@@ -360,6 +361,7 @@
                 "Sets variables describing the current commit, for versions, image tags and labels: git_commit, git_short_commit, git_branch, git_tag, git_version and git_dirty.",
                 "Runs git push, using the credentials git is already configured with.",
                 "Runs git tag to tag a commit; annotated when a message is given. Push it with git-push.",
+                "Creates a GitHub release for a tag and uploads files as its assets. In GitHub Actions, the repository and token default to the run's own. An existing release for the tag is an error unless allowExisting.",
                 "Reads one value from a JSON file into a variable, e.g. the version in package.json or a setting in appsettings.json. Fails when the path matches nothing, unless default is given.",
                 "Sets one value in a JSON file, e.g. the version in package.json, changing only that value's text so comments and layout are kept. By default it fails when the path matches nothing.",
                 "Runs dotnet nuget push for each package.",
@@ -951,6 +953,31 @@
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-git-tag"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "github-release"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Creates a GitHub release for a tag and uploads files as its assets. In GitHub Actions, the repository and token default to the run's own. An existing release for the tag is an error unless allowExisting."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-github-release"
               }
             },
             "required": [
@@ -2347,6 +2374,135 @@
           "allOf": [
             {
               "$ref": "#/definitions/list"
+            }
+          ]
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-github-release": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "description": "The release's tag, e.g. v$(release_version). GitHub creates the tag, at target, when it doesn't exist yet.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "target": {
+          "description": "The commit or branch a new tag is made at, e.g. $(git_commit). Defaults to the repository's default branch; ignored when the tag exists.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "title": {
+          "description": "The release's title. Defaults to the tag.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "notes": {
+          "description": "The release's description, in Markdown, e.g. $(release_notes). Not with notesFile.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "notesFile": {
+          "description": "A file holding the release's description, relative to the working directory, e.g. the notesFile of release-notes. Not with notes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "generateNotes": {
+          "description": "Have GitHub write release notes from the pull requests since the previous release, after any notes given. Only when the release is created.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "draft": {
+          "description": "Make the release a draft. Defaults to false; when updating an existing release, unset leaves it as it is.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "prerelease": {
+          "description": "Mark the release as a pre-release. Defaults to false; when updating an existing release, unset leaves it as it is.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "from": {
+          "description": "The directory the file patterns are relative to. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "files": {
+          "description": "Glob patterns for files to upload as assets, each named by its file name; a pattern starting with ! excludes. Patterns that match nothing are an error.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "allowExisting": {
+          "description": "Update a release that already exists for the tag, replacing assets with the same names, rather than fail. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "repository": {
+          "description": "The repository, as owner/name. Defaults to GITHUB_REPOSITORY, which GitHub Actions sets.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "token": {
+          "description": "A token allowed to write the repository's contents; use a secret. Defaults to the GITHUB_TOKEN environment variable, then GH_TOKEN.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "apiUrl": {
+          "description": "The REST API's address, for GitHub Enterprise Server. Defaults to GITHUB_API_URL, which GitHub Actions sets, then https://api.github.com.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "captureUrlAs": {
+          "description": "A variable to store the release's web address in, e.g. for a notification.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
             }
           ]
         }

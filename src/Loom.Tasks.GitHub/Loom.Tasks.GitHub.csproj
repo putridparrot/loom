@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Loom.Core\Loom.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <RootNamespace>Loom.Tasks.GitHub</RootNamespace>
+    <PackageId>LoomRunner.Tasks.GitHub</PackageId>
+    <Description>Loom tasks for GitHub: github-release, which creates a release for a tag and uploads its assets.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Loom.Tasks.GitHub.Tests" />
+  </ItemGroup>
+
+</Project>
