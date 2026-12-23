@@ -308,6 +308,7 @@
               "enum": [
                 "acr-login",
                 "azure-login",
+                "ci-build-number",
                 "clean-directory",
                 "copy-files",
                 "delete-files",
@@ -349,6 +350,7 @@
               "enumDescriptions": [
                 "Logs Docker in to an Azure Container Registry with a short-lived token from the Azure CLI's signed-in identity (az acr login --expose-token), so no registry password is stored; the token never reaches the log or a command line.",
                 "Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it.",
+                "Sets the CI run's build number, e.g. to $(build_version) from git-version: in Azure Pipelines the run's name and $(Build.BuildNumber). Does nothing outside Azure Pipelines.",
                 "Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused.",
                 "Copies the files matching glob patterns into a directory, keeping their folders unless flattened.",
                 "Deletes the files matching glob patterns. Matching nothing is fine.",
@@ -486,6 +488,31 @@
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-azure-login"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "ci-build-number"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Sets the CI run's build number, e.g. to $(build_version) from git-version: in Azure Pipelines the run's name and $(Build.BuildNumber). Does nothing outside Azure Pipelines."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-ci-build-number"
               }
             },
             "required": [
@@ -1497,6 +1524,23 @@
       "required": [
         "clientId",
         "tenantId"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-ci-build-number": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "description": "The build number, e.g. $(build_version). At most 255 characters, no quotes, slashes, colons, angle brackets, pipes, question marks, @ or *, and not ending with '.'.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        }
+      },
+      "required": [
+        "number"
       ],
       "additionalProperties": false
     },

@@ -14,6 +14,11 @@
   `dotnet user-secrets set <name> <value> --id <id>` stores in your user profile; they are always
   redacted, and win over a parameter's environment variable and default but not over `--set` or
   `--variables`.
+- `ci-build-number` sets the pipeline run's build number, e.g. to `$(build_version)` from
+  `git-version`: in Azure Pipelines the run's name and `$(Build.BuildNumber)`. Elsewhere it logs
+  that there is nothing to set. The number is checked against Azure Pipelines' rules wherever it
+  runs. Tasks can do the same with `WorkflowContext.SetCiBuildNumber`, and read
+  `WorkflowContext.CiSystem`.
 
 ## 0.6.0
 
