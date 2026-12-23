@@ -40,6 +40,18 @@ public sealed class WorkflowContext
 
     internal SecretRedactor Redactor { get; init; } = new([]);
 
+    /// <summary>The CI system's logging commands for this run; none in a dry run or a test harness.</summary>
+    internal CiReporter Ci { get; init; } = CiReporter.For(CiSystem.None);
+
+    /// <summary>The CI system this run reports to (<c>--ci</c>, else detected), or <see cref="CiSystem.None"/>.</summary>
+    public CiSystem CiSystem => Ci.System;
+
+    /// <summary>
+    /// Sets the CI run's build number: in Azure Pipelines the run's name and <c>$(Build.BuildNumber)</c>.
+    /// Returns false when the run isn't under a CI system that has one to set; GitHub Actions doesn't.
+    /// </summary>
+    public bool SetCiBuildNumber(string number) => Ci.SetBuildNumber(number);
+
     /// <summary>
     /// Whether a variable was declared secret, so its value is redacted from logs. A task about to
     /// produce such a value should check this and not log it: redaction only starts once the value
@@ -55,6 +67,7 @@ public sealed class WorkflowContext
         VariableOverrides = VariableOverrides,
         Variables = Variables,
         Redactor = Redactor,
+        Ci = Ci,
         Processes = Processes,
     };
 }

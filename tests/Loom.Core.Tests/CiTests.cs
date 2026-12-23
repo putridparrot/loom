@@ -169,12 +169,52 @@ public class CiTests
         Assert.Matches(@"^\d\d:\d\d:\d\d warn: careful x$", line);
     }
 
+    [Fact]
+    public async Task Azure_SetsTheBuildNumber()
+    {
+        bool? set = null;
+        CiSystem? system = null;
+        var workflow = new Workflow("test").Step("Number", context =>
+        {
+            system = context.Workflow.CiSystem;
+            set = context.Workflow.SetCiBuildNumber("1.2.3-alpha.4 100%");
+        });
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "azure"])));
+
+        Assert.True(set);
+        Assert.Equal(CiSystem.AzurePipelines, system);
+        Assert.Contains("##vso[build.updatebuildnumber]1.2.3-alpha.4 100%AZP25", Lines(output));
+    }
+
+    [Theory]
+    [InlineData("github", CiSystem.GitHubActions)]
+    [InlineData("none", CiSystem.None)]
+    public async Task OtherCiSystems_HaveNoBuildNumber(string ci, CiSystem expected)
+    {
+        bool? set = null;
+        CiSystem? system = null;
+        var workflow = new Workflow("test").Step("Number", context =>
+        {
+            system = context.Workflow.CiSystem;
+            set = context.Workflow.SetCiBuildNumber("1.2.3");
+        });
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", ci])));
+
+        Assert.False(set);
+        Assert.Equal(expected, system);
+        Assert.DoesNotContain("1.2.3", output);
+    }
+
     private static List<string> Lines(string output) =>
         output.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).ToList();
 
     private sealed class RecordingReporter : CiReporter
     {
         public List<string> Calls { get; } = [];
+
+        public override CiSystem System => CiSystem.None;
 
         public override void Error(string message) => Calls.Add($"error {message}");
 

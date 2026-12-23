@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
         .AddSingleton<ITask, JsonPeekTask>()
         .AddSingleton<ITask, JsonPokeTask>()
         .AddSingleton<ITask, ReleaseNotesTask>()
+        .AddSingleton<ITask, CiBuildNumberTask>()
         .AddSingleton<ITask, UnzipTask>()
         .AddSingleton<ITask, WaitForHttpTask>()
         .AddSingleton<ITask, HttpRequestTask>()
