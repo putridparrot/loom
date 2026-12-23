@@ -1,0 +1,47 @@
+# An Azure DevOps pipeline that runs workflow.loom.cs: build, test, then build the Docker image
+# and push it to Azure Container Registry. The names marked "yours" need changing; README.md
+# beside this file covers the service connection and permissions.
+
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest   # has the .NET SDK, Docker and the Azure CLI
+
+variables:
+  ACR_NAME: myregistry       # yours: the registry's name, without .azurecr.io
+  KEY_VAULT_NAME: my-vault   # yours
+
+steps:
+  # git-version reads the version from the nearest v* tag, so it needs the history and the tags,
+  # which Azure Pipelines doesn't fetch by default.
+  - checkout: self
+    fetchDepth: 0
+    fetchTags: true
+
+  - task: UseDotNet@2
+    displayName: Use .NET 10
+    inputs:
+      packageType: sdk
+      version: 10.x
+
+  # AzureCLI@2 signs az in as the service connection's service principal for the script, so
+  # Loom's acr-login and azure-keyvault-secret act as it: no password or secret in the pipeline.
+  # Loom sees TF_BUILD and writes Azure Pipelines' log groups, errors and build number.
+  - task: AzureCLI@2
+    displayName: Build, test and push with Loom
+    inputs:
+      azureSubscription: my-build-service-connection   # yours
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: dotnet run workflow.loom.cs -- --target ci
+
+  # The test results, failed tests or not. From Loom 0.8.0, dotnet-test's PublishResults = true
+  # does this itself, and this step can go.
+  - task: PublishTestResults@2
+    displayName: Publish test results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: artifacts/test-results/*.trx
