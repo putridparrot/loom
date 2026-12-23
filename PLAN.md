@@ -378,7 +378,12 @@ tab; GitHub Actions has none, so its job summary), and the log gets the counts e
   pipeline that already has a `PublishTestResults` step doesn't publish twice; by default each
   project writes to a folder of its own, since a project's results are the `.trx` files that are
   new in its folder and concurrent steps would otherwise mix them. This repo's `test` target uses it.
-- [ ] Publish code coverage (Cobertura from `XPlat Code Coverage`) alongside the results.
+- [x] `dotnet-test`'s `publishCoverage`: Coverlet's collector unless one is given, every project's
+  Cobertura merged line by line into one report (`##vso[codecoverage.publish]`, and a table per
+  assembly on GitHub's job summary), and `minimumCoverage` as a gate. **Decided:** merged per step,
+  since summing files double-counts code that several test projects run; Azure shows one report per
+  job, so a second one published logs a warning. This repo's `test` target doesn't use it: its one
+  step per project would give eight partial tables.
 
 ## Suggested first session
 

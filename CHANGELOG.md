@@ -9,6 +9,13 @@
   writes each project's results to a folder of its own under `TestResults`.
 - `WorkflowContext.PublishCiTestResults(files, title)` and `WorkflowContext.AppendCiSummary(markdown)`
   do the same for a task of your own.
+- `dotnet-test` with `publishCoverage` collects code coverage (Coverlet's `XPlat Code Coverage`
+  unless `collect` names a coverage collector), merges every project's Cobertura files line by
+  line into one report, `coverageReport`, and publishes it: the Code Coverage tab in Azure
+  Pipelines (`##vso[codecoverage.publish]`), and a table of line and branch coverage per assembly
+  on a GitHub Actions run's summary page. Every run logs the totals. `minimumCoverage` fails the
+  step when line coverage is below it. `WorkflowContext.PublishCiCoverage(file)` publishes a
+  report of your own.
 
 ## 0.7.0
 

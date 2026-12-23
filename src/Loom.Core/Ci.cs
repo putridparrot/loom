@@ -71,6 +71,12 @@ internal abstract class CiReporter
     /// </summary>
     public virtual bool PublishTestResults(IReadOnlyList<string> resultFiles, string title) => false;
 
+    /// <summary>
+    /// Publishes a Cobertura coverage report to the CI system's own coverage reporting. Returns
+    /// false when this CI system has none to publish to.
+    /// </summary>
+    public virtual bool PublishCoverage(string coberturaFile, Action<string> warn) => false;
+
     /// <summary>Adds markdown to the CI run's summary page. Returns false when this CI system has none.</summary>
     public virtual bool AppendSummary(string markdown) => false;
 
@@ -141,6 +147,28 @@ internal abstract class CiReporter
             var files = string.Join(',', resultFiles.Select(AzureDevOpsLogging.EscapeProperty));
             ConsoleOutput.WriteLine(
                 $"##vso[results.publish type=VSTest;runTitle={AzureDevOpsLogging.EscapeProperty(OneLine(title))};publishRunAttachments=true;resultFiles={files};]");
+            return true;
+        }
+
+        private readonly object _coverageLock = new();
+        private string? _coveragePublished;
+
+        // The Code Coverage tab and the run's summary. A job shows one coverage report, the last
+        // published, so a second one in the same run is worth a warning: it hides the first.
+        public override bool PublishCoverage(string coberturaFile, Action<string> warn)
+        {
+            lock (_coverageLock)
+            {
+                if (_coveragePublished is not null && !string.Equals(_coveragePublished, coberturaFile, StringComparison.Ordinal))
+                {
+                    warn($"Azure Pipelines shows one coverage report per job, so '{coberturaFile}' replaces '{_coveragePublished}'. To show them together, test the projects in one dotnet-test step, or publish every report with PublishCodeCoverageResults@2.");
+                }
+
+                _coveragePublished = coberturaFile;
+                ConsoleOutput.WriteLine(
+                    $"##vso[codecoverage.publish codecoveragetool=Cobertura;summaryfile={AzureDevOpsLogging.EscapeProperty(coberturaFile)};]");
+            }
+
             return true;
         }
     }

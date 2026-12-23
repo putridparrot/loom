@@ -1,3 +1,6 @@
+using Loom.Testing;
+using Microsoft.Extensions.Logging;
+
 namespace Loom.Core.Tests;
 
 public class CiTests
@@ -223,6 +226,41 @@ public class CiTests
         Assert.True(published);
         Assert.False(summarised);
         Assert.Contains("##vso[results.publish type=VSTest;runTitle=Unit tests [fast%5D;publishRunAttachments=true;resultFiles=/r/a.trx,/r/b%3Bc.trx;]", Lines(output));
+    }
+
+    [Fact]
+    public async Task Azure_PublishesCoverage_AndWarnsWhenASecondReportReplacesTheFirst()
+    {
+        var results = new List<bool>();
+        var workflow = new Workflow("test").Step("Test", context =>
+        {
+            results.Add(context.Workflow.PublishCiCoverage("/r/a;b.xml"));
+            results.Add(context.Workflow.PublishCiCoverage("/r/a;b.xml"));
+            results.Add(context.Workflow.PublishCiCoverage("/r/c.xml"));
+        });
+        var logger = new RecordingLogger();
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(new RunArguments { Ci = CiSystem.AzurePipelines }, logger)));
+
+        Assert.Equal([true, true, true], results);
+        Assert.Equal(2, Lines(output).Count(line => line == "##vso[codecoverage.publish codecoveragetool=Cobertura;summaryfile=/r/a%3Bb.xml;]"));
+        Assert.Contains("##vso[codecoverage.publish codecoveragetool=Cobertura;summaryfile=/r/c.xml;]", Lines(output));
+        var warning = Assert.Single(logger.MessagesAt(LogLevel.Warning));
+        Assert.Contains("'/r/c.xml' replaces '/r/a;b.xml'", warning);
+    }
+
+    [Theory]
+    [InlineData("github")]
+    [InlineData("none")]
+    public async Task CoverageIsOnlyPublishedInAzure(string ci)
+    {
+        bool? published = null;
+        var workflow = new Workflow("test").Step("Test", context => published = context.Workflow.PublishCiCoverage("/r/c.xml"));
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", ci])));
+
+        Assert.False(published);
+        Assert.DoesNotContain("codecoverage", output);
     }
 
     [Fact]

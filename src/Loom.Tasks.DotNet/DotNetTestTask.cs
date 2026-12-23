@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 using Loom.Core;
 using Microsoft.Extensions.Logging;
@@ -8,9 +9,10 @@ namespace Loom.Tasks.DotNet;
 /// Runs <c>dotnet test</c> against one or more projects or solutions, one after another, reporting
 /// every failure together. With <see cref="PublishResults"/>, each project's results are counted in
 /// the log and published to the CI system, failed or not: the Tests tab in Azure Pipelines, the job
-/// summary in GitHub Actions.
+/// summary in GitHub Actions. With <see cref="PublishCoverage"/>, the code coverage is collected,
+/// merged into one Cobertura report and published the same way.
 /// </summary>
-[TaskDescription("Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, the job summary in GitHub Actions).")]
+[TaskDescription("Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, the job summary in GitHub Actions); with publishCoverage, merges the code coverage into one Cobertura report and publishes that too.")]
 public sealed class DotNetTestTask : ITask
 {
     private const string DefaultResultsDirectory = "TestResults";
@@ -67,18 +69,49 @@ public sealed class DotNetTestTask : ITask
     [TaskInput(Description = "Count each project's results in the log and publish them to the CI system, failed or not: the Tests tab in Azure Pipelines, the job summary in GitHub Actions. Adds a trx logger unless one is given; results go to resultsDirectory, by default a folder per project under TestResults, so steps running at once keep theirs apart. Defaults to false.")]
     public bool? PublishResults { get; init; }
 
+    /// <summary>
+    /// Collect code coverage, merge every project's into one Cobertura report,
+    /// <see cref="CoverageReport"/>, and publish it to the CI system, failed or not: the Code
+    /// Coverage tab in Azure Pipelines, the job summary in GitHub Actions. Adds Coverlet's
+    /// <c>XPlat Code Coverage</c> collector, which needs the <c>coverlet.collector</c> package in
+    /// the test project, unless a coverage collector is given in <see cref="Collect"/>, such as
+    /// Microsoft's <c>Code Coverage;Format=cobertura</c>. Defaults to false.
+    /// </summary>
+    [TaskInput(Description = "Collect code coverage, merge every project's into one Cobertura report, coverageReport, and publish it to the CI system, failed or not: the Code Coverage tab in Azure Pipelines, the job summary in GitHub Actions. Adds Coverlet's XPlat Code Coverage collector, which needs the coverlet.collector package, unless collect names a coverage collector, such as Code Coverage;Format=cobertura. Defaults to false.")]
+    public bool? PublishCoverage { get; init; }
+
+    /// <summary>
+    /// Where to write the merged Cobertura report, relative to the working directory. Defaults to
+    /// <c>coverage.cobertura.xml</c> in <see cref="ResultsDirectory"/>, or for one project in its
+    /// own results folder, so steps running at once keep theirs apart.
+    /// </summary>
+    [TaskInput(Description = "Where to write the merged Cobertura coverage report, relative to the working directory. Defaults to coverage.cobertura.xml in resultsDirectory, or for one project in its own results folder.")]
+    public InputString CoverageReport { get; init; }
+
+    /// <summary>
+    /// The lowest line coverage the step accepts, as a percentage, e.g. <c>80</c>. Below it, or with
+    /// no coverage collected, the step fails, after publishing. Implies <see cref="PublishCoverage"/>.
+    /// </summary>
+    [TaskInput(Description = "The lowest line coverage the step accepts, as a percentage, e.g. 80. Below it, or with no coverage collected, the step fails, after publishing. Implies publishCoverage.")]
+    public InputString MinimumCoverage { get; init; }
+
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
         var failures = new List<string>();
         var options = Options(context);
         var runOptions = new ProcessRunOptions { EnvironmentVariables = DotNetCli.WithDefaults(options.GetEnvironment("environmentVariables", EnvironmentVariables)) };
         var publish = options.GetBool("publishResults", PublishResults);
+        var minimumCoverage = MinimumLineCoverage(context, options);
+        var coverage = options.GetBool("publishCoverage", PublishCoverage) || minimumCoverage is not null;
+        var reportPath = coverage ? CoverageReportPath(context, options) : null;
+        var coverageFiles = new List<string>();
 
         var commands = BuildCommands(context);
         foreach (var (project, arguments) in commands)
         {
             var resultsPath = ResultsPath(context, arguments);
             var before = publish ? TrxFiles(resultsPath) : null;
+            var coverageBefore = coverage ? CoverageFiles(resultsPath, reportPath!) : null;
             var exitCode = await ProcessRunner.RunAsync(
                 context,
                 "dotnet",
@@ -96,12 +129,33 @@ public sealed class DotNetTestTask : ITask
                 var title = commands.Count > 1 ? $"{context.DisplayName}: {Path.GetFileName(project)}" : context.DisplayName;
                 Publish(context, project, title, resultsPath, NewFiles(before, TrxFiles(resultsPath)));
             }
+
+            if (coverageBefore is not null)
+            {
+                var files = NewFiles(coverageBefore, CoverageFiles(resultsPath, reportPath!));
+                if (files.Count == 0)
+                {
+                    context.Workflow.Logger.LogWarning(
+                        "No Cobertura coverage from '{Project}' in {Directory}. Coverlet's collector needs the coverlet.collector package in the test project; Microsoft's needs Format=cobertura, as in collect: 'Code Coverage;Format=cobertura'.",
+                        project,
+                        resultsPath);
+                }
+
+                coverageFiles.AddRange(files);
+            }
         }
+
+        var coverageProblem = coverage ? PublishCoverageReport(context, coverageFiles, reportPath!, minimumCoverage) : null;
 
         if (failures.Count > 0)
         {
             throw new LoomTaskException(
                 $"Step '{context.DisplayName}': 'dotnet test' failed for {failures.Count} project(s): {string.Join("; ", failures)}");
+        }
+
+        if (coverageProblem is not null)
+        {
+            throw new LoomTaskException($"Step '{context.DisplayName}': {coverageProblem}");
         }
     }
 
@@ -125,12 +179,18 @@ public sealed class DotNetTestTask : ITask
             loggers = [.. loggers, "trx"];
         }
 
+        var coverage = options.GetBool("publishCoverage", PublishCoverage) || options.GetOptional("minimumCoverage", MinimumCoverage) is not null;
+        if (coverage && !collectors.Any(IsCoverageCollector))
+        {
+            collectors = [.. collectors, "XPlat Code Coverage"];
+        }
+
         return projects.Select(project =>
         {
-            // Publishing finds a project's results as the .trx files that are new in its folder, so by
+            // Publishing finds a project's results as the files that are new in its folder, so by
             // default each project gets a folder of its own: steps running at once then don't mix them.
             var projectResults = resultsDirectory
-                ?? (publish ? Path.Combine(DefaultResultsDirectory, Path.GetFileNameWithoutExtension(project)) : null);
+                ?? (publish || coverage ? ProjectResultsDirectory(project) : null);
 
             var arguments = new List<string> { "test", project, "--configuration", configuration };
 
@@ -155,7 +215,112 @@ public sealed class DotNetTestTask : ITask
     }
 
     private static TaskOptions Options(StepContext context) =>
-        new(context, "project", "configuration", "noBuild", "filter", "noRestore", "framework", "logger", "resultsDirectory", "collect", "environmentVariables", "publishResults");
+        new(context, "project", "configuration", "noBuild", "filter", "noRestore", "framework", "logger", "resultsDirectory", "collect", "environmentVariables", "publishResults", "publishCoverage", "coverageReport", "minimumCoverage");
+
+    private static string ProjectResultsDirectory(string project) =>
+        Path.Combine(DefaultResultsDirectory, Path.GetFileNameWithoutExtension(project));
+
+    /// <summary>
+    /// The full path of the merged coverage report: <see cref="CoverageReport"/>, else
+    /// <c>coverage.cobertura.xml</c> in the results directory, which for one project is its own.
+    /// </summary>
+    private string CoverageReportPath(StepContext context, TaskOptions options)
+    {
+        var report = options.GetOptional("coverageReport", CoverageReport);
+        if (report is null)
+        {
+            var projects = options.GetRequiredList("project", Projects);
+            var directory = options.GetOptional("resultsDirectory", ResultsDirectory)
+                ?? (projects.Count == 1 ? ProjectResultsDirectory(projects[0]) : DefaultResultsDirectory);
+            report = Path.Combine(directory, "coverage.cobertura.xml");
+        }
+
+        return Path.GetFullPath(Path.Combine(context.Workflow.WorkingDirectory, report));
+    }
+
+    private double? MinimumLineCoverage(StepContext context, TaskOptions options)
+    {
+        var text = options.GetOptional("minimumCoverage", MinimumCoverage);
+        if (text is null)
+        {
+            return null;
+        }
+
+        if (!double.TryParse(text.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var minimum) || minimum is < 0 or > 100)
+        {
+            throw new LoomTaskException($"Step '{context.DisplayName}': minimumCoverage '{text}' isn't a percentage from 0 to 100.");
+        }
+
+        return minimum;
+    }
+
+    /// <summary><c>XPlat Code Coverage</c> (Coverlet) or <c>Code Coverage</c> (Microsoft), with or without settings after a ';', ignoring case.</summary>
+    private static bool IsCoverageCollector(string collector)
+    {
+        var name = collector.Split(';', 2)[0].Trim();
+        return name.Equals("XPlat Code Coverage", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("Code Coverage", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The Cobertura files anywhere under <paramref name="directory"/>, as collectors write each run's into a new folder, but not the merged report.</summary>
+    private static Dictionary<string, DateTime> CoverageFiles(string directory, string reportPath) =>
+        Directory.Exists(directory)
+            ? new DirectoryInfo(directory).EnumerateFiles("*.cobertura.xml", SearchOption.AllDirectories)
+                .Where(file => !string.Equals(file.FullName, reportPath, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(file => file.FullName, file => file.LastWriteTimeUtc)
+            : [];
+
+    /// <summary>
+    /// Merges <paramref name="files"/> into the report at <paramref name="reportPath"/>, logs and
+    /// publishes it, and checks it against <paramref name="minimumCoverage"/>. Returns why the step
+    /// should fail, if it should.
+    /// </summary>
+    private static string? PublishCoverageReport(StepContext context, List<string> files, string reportPath, double? minimumCoverage)
+    {
+        var logger = context.Workflow.Logger;
+        var report = new CoberturaReport();
+        foreach (var file in files)
+        {
+            try
+            {
+                report.Merge(file);
+            }
+            catch (Exception ex) when (ex is XmlException or IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning("Couldn't read the coverage '{File}': {Message}", file, ex.Message);
+            }
+        }
+
+        if (report.IsEmpty)
+        {
+            logger.LogWarning("No coverage to publish.");
+            return minimumCoverage is null ? null : $"no coverage was collected, so it can't be checked against minimumCoverage {minimumCoverage}%.";
+        }
+
+        report.Write(reportPath);
+        var counts = report.Counts;
+        logger.LogInformation("Coverage: {Coverage}. Merged from {Count} file(s) into {Report}.", counts.Describe(), files.Count, reportPath);
+
+        var published = new List<string>();
+        if (context.Workflow.PublishCiCoverage(reportPath))
+        {
+            published.Add("the Code Coverage tab");
+        }
+
+        if (context.Workflow.AppendCiSummary(report.ToMarkdown(context.DisplayName)))
+        {
+            published.Add("the job summary");
+        }
+
+        if (published.Count > 0)
+        {
+            logger.LogInformation("Published coverage to {Where}.", string.Join(" and ", published));
+        }
+
+        return minimumCoverage is { } minimum && counts.LinePercent < minimum
+            ? $"line coverage {CoverageCounts.Percent(counts.LinesCovered, counts.LinesValid)} is below the minimum of {minimum.ToString(CultureInfo.InvariantCulture)}%."
+            : null;
+    }
 
     /// <summary>The full path of the <c>--results-directory</c> in <paramref name="arguments"/>.</summary>
     private static string ResultsPath(StepContext context, List<string> arguments)
