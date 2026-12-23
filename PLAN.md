@@ -512,6 +512,9 @@ method in a shared library, documented in the README.
 - [x] `"include"`, nested includes relative to the including file, a file reached twice taken in
   once, and errors for cycles, missing files, run settings in an included file and targets
   defined twice. The VS Code extension refreshes every JSON project's targets when any changes.
+- [x] Release `v0.10.0`, with `vscode-v0.1.10` for the new properties' completion and the refresh:
+  confirmation (phase 23), grouped output (phase 24), matrix targets (phase 25) and includes (this
+  phase).
 
 ## Suggested first session
 

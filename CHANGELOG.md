@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
+
+Targets that ask first, one block of output per target, matrix targets, and JSON projects that
+share targets. No breaking changes.
 
 - `.RequireConfirmation("Deploy $(version) to production?")` on a target, or `"confirm"` in JSON,
   makes Loom ask before running it. It asks before anything in the run starts, so answering no

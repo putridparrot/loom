@@ -23,7 +23,7 @@
     "loomVersion": {
       "type": "parameter",
       "datatype": "text",
-      "defaultValue": "0.9.0",
+      "defaultValue": "0.10.0",
       "replaces": "LOOM_VERSION",
       "description": "The version of the LoomRunner packages to use."
     }
