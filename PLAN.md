@@ -343,6 +343,30 @@ to run portably from a shell, or is something `*.loom.json` users need.
   publish. Bump the samples, the template default and the `#:package` lines. With it,
   `vscode-v0.1.6` for the new tasks' completion.
 
+## 17. Secrets off the command line, and Azure DevOps
+
+Written 2026-12-23, for teams that build in Azure Pipelines, push to Azure Container Registry and
+run builds as a service principal. **Decided:** the Azure tasks run the Azure CLI rather than the
+Azure SDK, so Loom takes no new dependency, and they work with whatever `az` is signed in as:
+`AzureCLI@2`'s service connection, `azure-login`, a managed identity, or you.
+
+- [x] Read secrets from outside the command line (#40): `--variables <file>` (`.json` or `.env`)
+  and .NET user secrets (`WithUserSecrets(id)`, `"userSecretsId"`). **Decided:** `--set` wins,
+  then `--variables` files (the later one first), then user secrets, then a parameter's
+  environment variable, then its default; every user-secrets value is redacted, a file's only
+  when declared secret.
+- [x] `ci-build-number` (#41): the pipeline run's build number from `git-version`. **Decided:** the
+  number is checked against Azure Pipelines' rules everywhere, so a local run catches a bad one;
+  under GitHub Actions it does nothing.
+- [x] `LoomRunner.Tasks.Azure` with `azure-login` and `acr-login` (#42). **Decided:** a secret or
+  federated token goes to `az` as `@file` in a temporary file only the user can read, never on a
+  command line; the ACR token goes to `docker login` on standard input.
+- [x] `azure-keyvault-secret`, and `WorkflowContext.SetSecret` for any task that fetches a secret
+  (#43). The variable is made a secret whether or not the workflow declared it.
+- [ ] Release `v0.7.0`, with `vscode-v0.1.7` for the new tasks' completion. Before tagging: run the
+  Azure tasks once against a real service principal, registry and vault, and check nuget.org
+  trusted publishing for the new `LoomRunner.Tasks.Azure` package ID.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.

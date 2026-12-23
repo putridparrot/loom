@@ -1,7 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
+- Secrets can stay off the command line. `--variables <file>` sets variables and parameters from
+  a `.json` file or `.env` lines, as `--set` would (repeatable; `--set` wins, then the later
+  file). `.WithUserSecrets(id)`, or `"userSecretsId"` in JSON, reads the values that
+  `dotnet user-secrets set <name> <value> --id <id>` stores in your user profile; they are always
+  redacted, and win over a parameter's environment variable and default but not over `--set` or
+  `--variables`.
+- `ci-build-number` sets the pipeline run's build number, e.g. to `$(build_version)` from
+  `git-version`: in Azure Pipelines the run's name and `$(Build.BuildNumber)`. Elsewhere it logs
+  that there is nothing to set. The number is checked against Azure Pipelines' rules wherever it
+  runs. Tasks can do the same with `WorkflowContext.SetCiBuildNumber`, and read
+  `WorkflowContext.CiSystem`.
 - A new package, `LoomRunner.Tasks.Azure`, built into the CLI, with tasks that run the Azure CLI.
   `acr-login` logs Docker in to an Azure Container Registry with a short-lived token from
   whoever `az` is signed in as, so no registry password is stored; the token never reaches the log
@@ -14,17 +25,6 @@
 - `WorkflowContext.SetSecret(name, value)` sets a variable and makes it a secret, for a task that
   fetches one. `TaskHarness.IsSecret(name)` says whether a variable is a secret, including one the
   task made. A variable made secret during the run is exported to CI as a secret.
-- Secrets can stay off the command line. `--variables <file>` sets variables and parameters from
-  a `.json` file or `.env` lines, as `--set` would (repeatable; `--set` wins, then the later
-  file). `.WithUserSecrets(id)`, or `"userSecretsId"` in JSON, reads the values that
-  `dotnet user-secrets set <name> <value> --id <id>` stores in your user profile; they are always
-  redacted, and win over a parameter's environment variable and default but not over `--set` or
-  `--variables`.
-- `ci-build-number` sets the pipeline run's build number, e.g. to `$(build_version)` from
-  `git-version`: in Azure Pipelines the run's name and `$(Build.BuildNumber)`. Elsewhere it logs
-  that there is nothing to set. The number is checked against Azure Pipelines' rules wherever it
-  runs. Tasks can do the same with `WorkflowContext.SetCiBuildNumber`, and read
-  `WorkflowContext.CiSystem`.
 
 ## 0.6.0
 

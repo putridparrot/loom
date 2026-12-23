@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7
+
+- Completion and hover for Loom 0.7.0's new tasks, from its schema: `ci-build-number`,
+  `azure-login`, `acr-login` and `azure-keyvault-secret`, and for a project's new
+  `userSecretsId`.
+
 ## 0.1.6
 
 - Completion and hover for Loom 0.6.0's new tasks, from its schema: `xml-peek`, `xml-poke`,
