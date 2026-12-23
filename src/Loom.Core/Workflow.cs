@@ -45,6 +45,9 @@ public sealed partial class Workflow(string name)
     internal const string FinallyLabel = "(finally)";
 
     private readonly Dictionary<string, TargetBuilder> _targets = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The targets as defined, by name, for tests to look at.</summary>
+    internal IReadOnlyDictionary<string, TargetBuilder> Targets => _targets;
     private readonly Dictionary<string, string> _variables = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _secretKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<WorkflowParameter> _parameters = [];
@@ -398,6 +401,41 @@ public sealed partial class Workflow(string name)
         configure(builder);
         _targets[targetName] = builder;
         return this;
+    }
+
+    /// <summary>
+    /// Adds a target for every combination of <paramref name="axes"/>' values, each named after the
+    /// matrix and its values in axis order (<c>test-net8.0-linux</c>), and a target named
+    /// <paramref name="name"/> that depends on them all. <paramref name="configure"/> builds each
+    /// one, given its <see cref="MatrixCell"/>, so its steps can use the cell's values:
+    /// <code>
+    /// .Matrix("test",
+    ///     m =&gt; m.Axis("framework", "net8.0", "net10.0").Axis("configuration", "Debug", "Release"),
+    ///     (t, cell) =&gt; t.Step($"Test {cell["framework"]}", new DotNetTestTask { Framework = cell["framework"], Configuration = cell["configuration"] }))
+    /// </code>
+    /// The combinations don't depend on each other, so they run at the same time.
+    /// </summary>
+    public Workflow Matrix(string name, Action<MatrixBuilder> axes, Action<TargetBuilder, MatrixCell> configure)
+    {
+        var matrix = new MatrixBuilder();
+        axes(matrix);
+        var cells = matrix.Cells(name);
+
+        var cellNames = new List<string>();
+        foreach (var cell in cells)
+        {
+            var cellName = $"{name}-{cell.Suffix}";
+            Target(cellName, t =>
+            {
+                t.Description($"{name} with {cell}");
+                configure(t, cell);
+            });
+            cellNames.Add(cellName);
+        }
+
+        return Target(name, t => t
+            .Description($"Every combination of {name} ({cells.Count})")
+            .DependsOn([.. cellNames]));
     }
 
     /// <summary>Shorthand for a workflow with no named targets: adds directly to an implicit "default" target.</summary>

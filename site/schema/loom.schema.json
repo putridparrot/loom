@@ -298,6 +298,31 @@
             "string"
           ]
         },
+        "matrix": {
+          "description": "Make this a matrix: one target for every combination of these axes' values, named after this one and the values (test-net8.0-linux), and this target depending on them all. $(matrix.axis) in the target is each combination's value.",
+          "type": "object",
+          "properties": {
+            "exclude": {
+              "description": "Combinations to leave out: each entry leaves out every combination with all of its values, e.g. { \"os\": \"windows\", \"framework\": \"net8.0\" }.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "additionalProperties": {
+            "description": "An axis: its values, each used in a target's name.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "minProperties": 1
+        },
         "incremental": {
           "$ref": "#/definitions/incremental"
         },
