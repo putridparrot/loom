@@ -25,6 +25,11 @@ public sealed partial class Workflow
             workflow.WithParameter(name, parameter.Description, parameter.FromEnvironment, parameter.Secret, parameter.Default);
         }
 
+        if (project.UserSecretsId is not null)
+        {
+            workflow.WithUserSecrets(project.UserSecretsId);
+        }
+
         workflow.ContinueOnError(project.ContinueOnError);
         workflow.ExportToCi([.. project.ExportToCi]);
 

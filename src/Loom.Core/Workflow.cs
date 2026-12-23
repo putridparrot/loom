@@ -50,6 +50,7 @@ public sealed partial class Workflow(string name)
     private readonly List<StepDefinition> _finallySteps = [];
     private readonly List<string> _ciExports = [];
     private int? _maxParallel;
+    private string? _userSecretsFile;
     private string? _defaultTargetName;
     private bool _continueOnError;
     private IProcessRunner _processes = SystemProcessRunner.Instance;
@@ -91,6 +92,89 @@ public sealed partial class Workflow(string name)
     {
         _secretKeys.Add(key);
         return this;
+    }
+
+    /// <summary>
+    /// Reads values from .NET user secrets: the <c>secrets.json</c> that
+    /// <c>dotnet user-secrets set &lt;name&gt; &lt;value&gt; --id &lt;id&gt;</c> writes, kept in your user profile
+    /// rather than the repository. Each value is used as if given with <c>--set</c>, but <c>--set</c> and
+    /// <c>--variables</c> win over it, and it wins over a parameter's environment variable and default. Every
+    /// value read this way is redacted wherever Loom logs. A missing file is fine: nobody has set any yet.
+    /// </summary>
+    /// <param name="id">The user secrets id, e.g. a GUID; any name made of letters, digits, '-', '_' and '.' will do.</param>
+    public Workflow WithUserSecrets(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') || id.Trim('.').Length == 0)
+        {
+            throw new LoomException($"'{id}' isn't a valid user secrets id; use letters, digits, '-', '_' and '.', e.g. a GUID.");
+        }
+
+        _userSecretsFile = UserSecretsPath(id);
+        return this;
+    }
+
+    /// <summary>Reads user secrets from <paramref name="path"/> instead of the user profile, for tests.</summary>
+    internal Workflow WithUserSecretsFile(string path)
+    {
+        _userSecretsFile = path;
+        return this;
+    }
+
+    /// <summary>Where <c>dotnet user-secrets</c> keeps the secrets for <paramref name="id"/>, as .NET configuration looks for them.</summary>
+    internal static string UserSecretsPath(string id)
+    {
+        var appData = Environment.GetEnvironmentVariable("APPDATA");
+        if (!string.IsNullOrEmpty(appData))
+        {
+            return Path.Combine(appData, "Microsoft", "UserSecrets", id, "secrets.json");
+        }
+
+        var home = Environment.GetEnvironmentVariable("HOME");
+        if (!string.IsNullOrEmpty(home))
+        {
+            return Path.Combine(home, ".microsoft", "usersecrets", id, "secrets.json");
+        }
+
+        var fallback = Environment.GetEnvironmentVariable("DOTNET_USER_SECRETS_FALLBACK_DIR");
+        return !string.IsNullOrEmpty(fallback)
+            ? Path.Combine(fallback, id, "secrets.json")
+            : throw new LoomException("Can't find where user secrets are kept: neither APPDATA nor HOME is set.");
+    }
+
+    /// <summary>
+    /// Adds the user secrets under <paramref name="options"/>' own values, and their names to <paramref name="secretKeys"/>.
+    /// </summary>
+    private RunArguments WithUserSecretValues(RunArguments options, HashSet<string> secretKeys)
+    {
+        if (_userSecretsFile is null || !File.Exists(_userSecretsFile))
+        {
+            return options;
+        }
+
+        string text;
+        try
+        {
+            text = File.ReadAllText(_userSecretsFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new LoomException($"Can't read the user secrets '{_userSecretsFile}': {ex.Message}");
+        }
+
+        var values = VariablesFile.ParseJson(text, $"the user secrets '{_userSecretsFile}'");
+        if (values.Count == 0)
+        {
+            return options;
+        }
+
+        var overrides = new Dictionary<string, string>(options.VariableOverrides, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in values)
+        {
+            secretKeys.Add(name);
+            overrides.TryAdd(name, value);
+        }
+
+        return options with { VariableOverrides = overrides };
     }
 
     /// <summary>
@@ -329,10 +413,12 @@ public sealed partial class Workflow(string name)
         }
 
         List<List<string>> waves;
+        var secretKeys = new HashSet<string>(_secretKeys, StringComparer.OrdinalIgnoreCase);
         try
         {
             RejectUnknownRequiredParameters();
             waves = ResolveWaves(options);
+            options = WithUserSecretValues(options, secretKeys);
         }
         catch (LoomException ex)
         {
@@ -372,7 +458,7 @@ public sealed partial class Workflow(string name)
             return 1;
         }
 
-        var redactor = new SecretRedactor(_secretKeys, variables);
+        var redactor = new SecretRedactor(secretKeys, variables);
 
         if (options.DryRun)
         {
@@ -491,7 +577,7 @@ public sealed partial class Workflow(string name)
             {
                 logger.LogWarning("Not exported to CI: '{Name}' isn't set.", name);
             }
-            else if (ci.SetOutput(name, value, _secretKeys.Contains(name)))
+            else if (ci.SetOutput(name, value, secretKeys.Contains(name)))
             {
                 logger.LogInformation("Exported '{Name}' to the CI pipeline.", name);
             }

@@ -66,6 +66,8 @@ public sealed record RunArguments
           --step <name>                Run only steps with this display name or task name
           --environment <name>         Shorthand for --set environment=<name>
           --set <name=value>           Set a variable or parameter (repeatable)
+          --variables <file>           Set variables and parameters from a .json or .env file (repeatable;
+                                       --set wins, then the later file)
           --working-directory <dir>    Base directory for relative paths
           --continue-on-error          Keep running what doesn't depend on a failure; --fail-fast stops at the first
           --verbose                    Enable debug-level logging
@@ -91,7 +93,14 @@ public sealed record RunArguments
     /// </summary>
     public CiSystem? Ci { get; init; }
 
+    /// <summary>
+    /// Values set from outside the workflow, which win over its own: <c>--set</c> and <c>--environment</c>,
+    /// then each <c>--variables</c> file (a later file winning over an earlier one).
+    /// </summary>
     public Dictionary<string, string> VariableOverrides { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The <c>--variables</c> files read into <see cref="VariableOverrides"/>, as full paths, in the order given.</summary>
+    public IReadOnlyList<string> VariablesFiles { get; init; } = [];
 
     public static RunArguments Parse(string[] args) => Parse(args, parseOther: null);
 
@@ -120,6 +129,7 @@ public sealed record RunArguments
         var help = false;
         CiSystem? ci = null;
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var variablesFiles = new List<string>();
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -148,6 +158,10 @@ public sealed record RunArguments
                     }
 
                     overrides[assignment[..separatorIndex]] = assignment[(separatorIndex + 1)..];
+                    break;
+
+                case "--variables":
+                    variablesFiles.Add(Path.GetFullPath(RequireValue(args, ref i, "--variables")));
                     break;
 
                 case "--step":
@@ -251,6 +265,21 @@ public sealed record RunArguments
             throw new LoomException("--graph can't be combined with --list or --dry-run.");
         }
 
+        // --set wins whatever the order on the command line; of the files, the later one wins.
+        var fromFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in variablesFiles)
+        {
+            foreach (var (name, value) in VariablesFile.Load(file))
+            {
+                fromFiles[name] = value;
+            }
+        }
+
+        foreach (var (name, value) in fromFiles)
+        {
+            overrides.TryAdd(name, value);
+        }
+
         return new RunArguments
         {
             WorkingDirectory = workingDirectory is null ? null : Path.GetFullPath(workingDirectory),
@@ -271,6 +300,7 @@ public sealed record RunArguments
             Help = help,
             Ci = ci,
             VariableOverrides = overrides,
+            VariablesFiles = variablesFiles,
         };
     }
 

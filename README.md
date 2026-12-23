@@ -546,8 +546,10 @@ Their failures are reported under `(finally)`.
 
 `.WithParameter(...)` declares a value the run is given rather than one the workflow
 defines. It is used like a variable, `$(name)`, and takes its value from, in order:
-`--set name=value`, the environment variable named by `fromEnvironment` (an empty one counts
-as unset), then `defaultValue`. A parameter with no default is required:
+`--set name=value`, a `--variables` file, user secrets (see
+[Secrets from outside the command line](#secrets-from-outside-the-command-line)), the
+environment variable named by `fromEnvironment` (an empty one counts as unset), then
+`defaultValue`. A parameter with no default is required:
 
 ```csharp
 .WithParameter("version", "The package version")
@@ -582,6 +584,59 @@ $ dotnet run workflow.loom.cs -- --target publish
 loom: Missing required parameters; set each with --set <name>=<value>:
   nuget_api_key - API key for nuget.org (or set the environment variable NUGET_API_KEY) [needed by 'publish']
 ```
+
+### Secrets from outside the command line
+
+A value given with `--set` ends up in shell history and process listings. There are three ways
+to keep a secret off the command line.
+
+**A variables file**: `--variables <file>` sets variables and parameters from a file, as `--set`
+would. A `.json` file holds one object of names and values (strings, numbers or true/false):
+
+```json
+{ "nuget_api_key": "oy2...", "configuration": "Debug" }
+```
+
+Any other file is read as `.env` lines: `name=value`, `#` comments, an optional leading
+`export`, and values optionally in quotes (double quotes understand `\n`, `\t` and `\"`;
+single quotes keep everything as written):
+
+```sh
+# local.env - keep it out of git
+nuget_api_key=oy2...
+export greeting="hello\nworld"
+```
+
+```sh
+dotnet run workflow.loom.cs -- --target publish --variables local.env
+```
+
+`--variables` can be repeated; a later file wins over an earlier one, and `--set` wins over
+both, whatever the order. A missing or malformed file fails the run before anything starts. A
+value from a file is redacted only if its name is declared secret (`secret: true` on the
+parameter, or `.WithSecret(name)`), so declare it.
+
+**.NET user secrets**: `.WithUserSecrets(id)` (`"userSecretsId"` in JSON) reads the
+`secrets.json` that `dotnet user-secrets` keeps in your user profile, outside the repository:
+
+```sh
+dotnet user-secrets set nuget_api_key oy2... --id my-workflow
+```
+
+```csharp
+new Workflow("MyApp")
+    .WithUserSecrets("my-workflow")
+    .WithParameter("nuget_api_key", "API key for nuget.org", fromEnvironment: "NUGET_API_KEY", secret: true)
+```
+
+Every value read from user secrets is redacted, declared or not. `--set` and `--variables` win
+over them; they win over a parameter's environment variable and default, so a CI build that
+has no user secrets falls back to the environment. A missing file is fine: nobody has set any
+yet. The id is any name of letters, digits, `-`, `_` and `.`; a GUID avoids clashing with
+another project's secrets.
+
+**An environment variable**: `fromEnvironment` on a parameter, above. This is the usual choice
+in CI, where secrets arrive as environment variables.
 
 ### Listing targets: `--list` and `--help`
 
@@ -1505,13 +1560,15 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
 
 ### Parameters and finally steps
 
-`"parameters"` declares the values a run needs, as `.WithParameter(...)` does in C#.
+`"parameters"` declares the values a run needs, as `.WithParameter(...)` does in C#, and
+`"userSecretsId"` reads them from .NET user secrets, as `.WithUserSecrets(...)` does.
 `"finally"` lists steps that always run: on a target, after its steps (as long as one
 started); at the top level, after everything else. See the C# sections above for the rules.
 
 ```json
 {
   "name": "MyApp",
+  "userSecretsId": "my-app-workflow",
   "parameters": {
     "version": { "description": "The package version" },
     "nugetApiKey": { "description": "API key for nuget.org", "fromEnvironment": "NUGET_API_KEY", "secret": true },
@@ -1554,6 +1611,8 @@ Options for 'run':
   --step <name>                Run only steps with this display name or task name
   --environment <name>         Shorthand for --set environment=<name>
   --set <name=value>           Set a variable or parameter (repeatable)
+  --variables <file>           Set variables and parameters from a .json or .env file (repeatable;
+                               --set wins, then the later file)
   --working-directory <dir>    Base directory for relative paths
   --continue-on-error          Keep running what doesn't depend on a failure; --fail-fast stops at the first
   --verbose                    Enable debug-level logging

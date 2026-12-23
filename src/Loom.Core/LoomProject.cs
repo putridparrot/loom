@@ -144,6 +144,9 @@ public sealed class LoomProject
     /// <summary>Values the run needs, keyed by name; see <see cref="LoomParameter"/>. A name can't also be in <see cref="Variables"/>.</summary>
     public Dictionary<string, LoomParameter> Parameters { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Read values from the .NET user secrets with this id, as <see cref="Workflow.WithUserSecrets"/>.</summary>
+    public string? UserSecretsId { get; set; }
+
     /// <summary>Steps outside any target, which form a target named "default", as in C#.</summary>
     public List<TaskStep> Steps { get; set; } = new();
 
