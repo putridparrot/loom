@@ -1074,7 +1074,7 @@ repo and creates a local branch off it.
 CI usually checks out a commit rather than a branch, so `git-info` then takes the branch, and a
 tag a shallow clone can't see, from GitHub Actions' or Azure Pipelines' own variables. A
 variable given with `--set` isn't overwritten: `--set git_version=1.2.3-rc1` picks a version by
-hand. `workflow.loom.cs`'s `pack` target versions the packages this way.
+hand.
 
 **`git-version`** works out a version for any commit, not only a tagged one, from the nearest
 release tag, so builds between releases get versions that sort correctly:
@@ -1106,6 +1106,7 @@ several, the highest wins, a release over its pre-releases.
 The commit count needs the history, so a shallow clone is an error unless `AllowShallow = true`;
 in GitHub Actions, check out with `fetch-depth: 0`. A variable given with `--set` isn't
 overwritten. `git-info`'s `git_version` is still the tag's version alone, empty between releases.
+`workflow.loom.cs`'s `pack` target versions Loom's own packages with `git-version`.
 
 **`git-tag`** and **`git-push`** make and push a release tag:
 
@@ -1944,15 +1945,19 @@ Source Link and this README) into `artifacts/packages/`, and a `publish` target,
 them to nuget.org:
 
 ```sh
-dotnet run workflow.loom.cs -- --target pack --set git_version=0.5.0-local
+dotnet run workflow.loom.cs -- --target pack --set build_version=0.5.0-local
 NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 ```
 
-`pack` takes the version from a `v*` tag on the commit (with `git-info`), or from `--set git_version=...`;
-otherwise it uses `<Version>` in `Directory.Build.props`. When you change that `<Version>`, change
-the template's `loomVersion` default in `templates/Loom.Templates/content/workflow/.template.config/template.json`
-to match; a test checks they agree. CI does both for a
-tag: pushing `v0.5.0` tests on Windows and Linux, packs version `0.5.0` and publishes it.
+`pack` takes the version from `git-version`: a `v*` tag on the commit gives that version, and a
+commit after `v0.5.0` gives a pre-release such as `0.5.1-alpha.3`, so packages built between
+releases never carry a released version number. `--set build_version=...` picks one by hand. It
+needs the full history, so CI checks out with `fetch-depth: 0`. `<Version>` in
+`Directory.Build.props` is the version of a plain `dotnet build` or `dotnet pack`; when you change
+it, change the template's `loomVersion` default in
+`templates/Loom.Templates/content/workflow/.template.config/template.json` to match, since a test
+checks they agree. CI packs every build and publishes only a tag: pushing `v0.5.0` tests on
+Windows and Linux, packs version `0.5.0` and publishes it.
 Publishing skips a version that is already on nuget.org rather than failing.
 
 CI publishes with nuget.org **trusted publishing**, so no API key is stored in GitHub. The
