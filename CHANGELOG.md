@@ -29,6 +29,8 @@
   that are older than `olderThanDays`. It removes tags by default; `deleteImages` also deletes an
   image once all its tags are going, never one with a tag being kept. `dryRun` lists what would
   go without changing anything.
+- README: pushing to an Azure Artifacts feed from Azure Pipelines with `nuget-push`, signed in by
+  `NuGetAuthenticate@1`, and the feed permission the build identity needs.
 
 ## 0.8.0
 

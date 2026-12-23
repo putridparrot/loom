@@ -1033,7 +1033,7 @@ public Task ExecuteAsync(StepContext context, CancellationToken cancellationToke
     .Step("Push", new NuGetPushTask
     {
         Packages = ["artifacts/*.nupkg"],
-        Source = "https://pkgs.dev.azure.com/org/_packaging/feed/nuget/v3/index.json",
+        Source = "https://api.nuget.org/v3/index.json",
         ApiKey = "$(nuget_api_key)",  // declare it with .WithSecret(...) so it's redacted
         SkipDuplicate = true,
     }))
@@ -1042,6 +1042,40 @@ public Task ExecuteAsync(StepContext context, CancellationToken cancellationToke
 `Configuration` defaults to `Release` throughout. `nuget-push` requires `Source`, so a missing
 setting never pushes to nuget.org by accident; Loom expands the wildcards in `Packages` itself
 (absolute paths work too), and a pattern that matches nothing fails the step.
+
+**Pushing to an Azure Artifacts feed from Azure Pipelines.** Azure Artifacts doesn't use the API
+key: it signs in through the Azure Artifacts credential provider, which Microsoft's
+`NuGetAuthenticate@1` task installs and sets up with the pipeline's own token. Run it before the
+step that runs Loom, and every `dotnet` command after it, `nuget-push` and `dotnet-restore`
+included, can reach the organization's feeds. The token never passes through Loom, so there is
+nothing to map or redact. `ApiKey` still has to be given, but any text will do:
+
+```csharp
+.WithParameter("feed", "The Azure Artifacts feed's NuGet URL")
+.Target("push", t => t
+    .Requires("feed")
+    .Step("Push to Azure Artifacts", new NuGetPushTask
+    {
+        Packages = ["artifacts/packages/*.nupkg"],
+        Source = "$(feed)",
+        ApiKey = "az",          // required, but Azure Artifacts ignores it
+        SkipDuplicate = true,   // a re-run doesn't fail on versions already pushed
+    }))
+```
+
+```yaml
+steps:
+  - task: NuGetAuthenticate@1
+  - script: >-
+      dotnet run workflow.loom.cs -- --target push
+      --set feed=https://pkgs.dev.azure.com/my-org/my-project/_packaging/my-feed/nuget/v3/index.json
+```
+
+The pipeline's identity, the project's *Build Service* account, needs the **Feed Publisher
+(Contributor)** role in the feed's settings under *Permissions*; with only *Feed Reader* the push
+fails with a 403. A feed in another organization needs a service connection:
+`NuGetAuthenticate@1`'s `nuGetServiceConnections` input. A feed scoped to the organization has no
+project in its URL (`https://pkgs.dev.azure.com/my-org/_packaging/my-feed/nuget/v3/index.json`).
 
 Every `dotnet` task sets `DOTNET_NOLOGO=1`, so the first-run banner stays out of the log. A value
 already in the environment, or one in the step's `EnvironmentVariables`, takes precedence.

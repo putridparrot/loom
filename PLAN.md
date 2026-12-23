@@ -365,6 +365,9 @@ Azure SDK, so Loom takes no new dependency, and they work with whatever `az` is 
   (#43). The variable is made a secret whether or not the workflow declared it.
 - [x] Release `v0.7.0` (#44), with `vscode-v0.1.7` for the new tasks' completion. The new
   `LoomRunner.Tasks.Azure` package published through trusted publishing with no extra set-up.
+- [x] README recipe: `nuget-push` to an Azure Artifacts feed. **Decided:** it relies on
+  `NuGetAuthenticate@1` and the credential provider rather than mapping `System.AccessToken`
+  into a variable, so the token never passes through Loom.
 - [ ] Run the Azure tasks once against a real service principal, registry and vault. They were
   released tested with fakes, and against the real `az` only for failures.
 
