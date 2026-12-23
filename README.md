@@ -47,7 +47,7 @@ Which ones you need depends on how you write your workflows.
 | Package | What it's for | You need it when |
 | --- | --- | --- |
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
-| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
+| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
@@ -83,7 +83,8 @@ src/
                the JSON project-file model (LoomProject, run with Workflow.FromProject)
   Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-login, docker-push,
                       docker-compose-up, docker-compose-down, exec, wait-for-http, download-file,
-                      copy-files, delete-files, clean-directory, zip, unzip, replace-in-file
+                      copy-files, delete-files, clean-directory, zip, unzip, replace-in-file,
+                      xml-peek, xml-poke
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
@@ -957,6 +958,35 @@ into a file that isn't a config overlay or a template:
 order mark or the lack of one. The step fails if nothing was replaced in any file, unless
 `FailIfNotFound = false`.
 
+**`xml-peek`** reads one value from an XML file by XPath into a variable, and **`xml-poke`**
+sets one, e.g. the version in `Directory.Build.props` or a setting in `web.config`:
+
+```csharp
+.Step("Read version", new XmlPeekTask { File = "Directory.Build.props", XPath = "/Project/PropertyGroup/Version", Variable = "version" })
+.Step("Set mode", new XmlPokeTask
+{
+    File = "dist/web.config",
+    XPath = "//appSettings/add[@key='Mode']/@value",
+    Value = "$(environment)",
+})
+```
+
+`xml-peek` can select an element (its text), an attribute, or compute a value such as
+`count(...)`. It fails when the XPath matches more than one node, so a second `<Version>`
+doesn't go unnoticed, and when it matches none, unless `Default` gives a value to use instead.
+If `Variable` is a secret, the value isn't logged.
+
+`xml-poke` sets every node the XPath matches: an element's content is replaced by the text,
+an attribute gets it as its value. `Value` may be empty, which empties the nodes. The file
+keeps its whitespace, line endings, encoding and byte order mark. It fails when nothing
+matches, unless `FailIfNotFound = false`.
+
+For a file with XML namespaces, such as an old-style `.csproj`, map a prefix in `Namespaces`
+and use it in the XPath, even for the default namespace:
+`Namespaces = ["m=http://schemas.microsoft.com/developer/msbuild/2003"]`, `XPath = "//m:Version"`.
+Both tasks refuse a file with a DTD (`<!DOCTYPE ...>`), so a file can't make them fetch a URL
+or expand entities.
+
 **`unzip`** extracts a `.zip`, `.tar.gz`/`.tgz` or `.tar` archive, for example a tool
 downloaded by an earlier step:
 
@@ -1421,6 +1451,8 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `zip` | `from`, `files` (*list*), `output` |
 | `replace-in-file` | `from`, `files` (*list*), `find`, `replace`, `regex`, `failIfNotFound` |
 | `unzip` | `archive`, `to`, `overwrite` |
+| `xml-peek` | `file`, `xpath` (`XPath`), `namespaces` (*list*), `variable`, `default` |
+| `xml-poke` | `file`, `xpath` (`XPath`), `namespaces` (*list*), `value`, `failIfNotFound` |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
 | `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*) |
