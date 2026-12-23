@@ -384,6 +384,11 @@ tab; GitHub Actions has none, so its job summary), and the log gets the counts e
   since summing files double-counts code that several test projects run; Azure shows one report per
   job, so a second one published logs a warning. This repo's `test` target doesn't use it: its one
   step per project would give eight partial tables.
+- [x] The run summary in Azure Pipelines too: `AppendCiSummary` collects the run's markdown in one
+  `Loom.md` in `$(Agent.TempDirectory)`, uploaded when the run finishes
+  (`##vso[task.uploadsummary]`) to the run's Extensions tab, so the results and coverage tables
+  show there as well. Summary markdown is now redacted like the log. **Decided:** one file uploaded
+  at the end, not one per call, since each uploaded file is a section of its own.
 
 ## Suggested first session
 

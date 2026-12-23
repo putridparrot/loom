@@ -80,6 +80,11 @@ internal abstract class CiReporter
     /// <summary>Adds markdown to the CI run's summary page. Returns false when this CI system has none.</summary>
     public virtual bool AppendSummary(string markdown) => false;
 
+    /// <summary>Called once when the run has finished, for anything to send to the CI system at the end.</summary>
+    public virtual void FinishRun()
+    {
+    }
+
     /// <summary>A group name must stay on one line.</summary>
     protected static string OneLine(string value) => value.ReplaceLineEndings(" ");
 
@@ -170,6 +175,40 @@ internal abstract class CiReporter
             }
 
             return true;
+        }
+
+        private readonly object _summaryLock = new();
+        private string? _summaryFile;
+
+        // The run's summary page takes whole markdown files (##vso[task.uploadsummary]), each its own
+        // section, so the run's markdown collects in one file that is uploaded when the run finishes.
+        // It goes in the agent's temp folder, which the agent empties after the job.
+        public override bool AppendSummary(string markdown)
+        {
+            lock (_summaryLock)
+            {
+                if (_summaryFile is null)
+                {
+                    var temp = Environment.GetEnvironmentVariable("AGENT_TEMPDIRECTORY") is { Length: > 0 } agentTemp ? agentTemp : Path.GetTempPath();
+                    var directory = Directory.CreateDirectory(Path.Combine(temp, "loom-" + Guid.NewGuid().ToString("N")));
+                    _summaryFile = Path.Combine(directory.FullName, "Loom.md");
+                }
+
+                File.AppendAllText(_summaryFile, markdown.ReplaceLineEndings("\n").TrimEnd('\n') + "\n\n");
+            }
+
+            return true;
+        }
+
+        public override void FinishRun()
+        {
+            lock (_summaryLock)
+            {
+                if (_summaryFile is not null)
+                {
+                    ConsoleOutput.WriteLine($"##vso[task.uploadsummary]{AzureDevOpsLogging.EscapeData(_summaryFile)}");
+                }
+            }
         }
     }
 

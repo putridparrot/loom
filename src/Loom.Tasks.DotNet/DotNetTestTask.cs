@@ -8,11 +8,11 @@ namespace Loom.Tasks.DotNet;
 /// <summary>
 /// Runs <c>dotnet test</c> against one or more projects or solutions, one after another, reporting
 /// every failure together. With <see cref="PublishResults"/>, each project's results are counted in
-/// the log and published to the CI system, failed or not: the Tests tab in Azure Pipelines, the job
-/// summary in GitHub Actions. With <see cref="PublishCoverage"/>, the code coverage is collected,
+/// the log and published to the CI system, failed or not: the Tests tab in Azure Pipelines, and a
+/// table on the run summary in Azure Pipelines and GitHub Actions. With <see cref="PublishCoverage"/>, the code coverage is collected,
 /// merged into one Cobertura report and published the same way.
 /// </summary>
-[TaskDescription("Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, the job summary in GitHub Actions); with publishCoverage, merges the code coverage into one Cobertura report and publishes that too.")]
+[TaskDescription("Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, and a table on the run summary in both Azure Pipelines and GitHub Actions); with publishCoverage, merges the code coverage into one Cobertura report and publishes that too.")]
 public sealed class DotNetTestTask : ITask
 {
     private const string DefaultResultsDirectory = "TestResults";
@@ -61,23 +61,25 @@ public sealed class DotNetTestTask : ITask
 
     /// <summary>
     /// Count each project's results in the log and publish them to the CI system, failed or not:
-    /// the Tests tab in Azure Pipelines, the job summary in GitHub Actions. Adds a <c>trx</c> logger
+    /// the Tests tab in Azure Pipelines, and a table on the run summary in Azure Pipelines and
+    /// GitHub Actions. Adds a <c>trx</c> logger
     /// unless one is given, and writes results to <see cref="ResultsDirectory"/>, by default a folder
     /// per project, <c>TestResults/&lt;project name&gt;</c>, so steps running at once keep theirs
     /// apart. Defaults to false.
     /// </summary>
-    [TaskInput(Description = "Count each project's results in the log and publish them to the CI system, failed or not: the Tests tab in Azure Pipelines, the job summary in GitHub Actions. Adds a trx logger unless one is given; results go to resultsDirectory, by default a folder per project under TestResults, so steps running at once keep theirs apart. Defaults to false.")]
+    [TaskInput(Description = "Count each project's results in the log and publish them to the CI system, failed or not: the Tests tab in Azure Pipelines, and a table on the run summary in Azure Pipelines and GitHub Actions. Adds a trx logger unless one is given; results go to resultsDirectory, by default a folder per project under TestResults, so steps running at once keep theirs apart. Defaults to false.")]
     public bool? PublishResults { get; init; }
 
     /// <summary>
     /// Collect code coverage, merge every project's into one Cobertura report,
     /// <see cref="CoverageReport"/>, and publish it to the CI system, failed or not: the Code
-    /// Coverage tab in Azure Pipelines, the job summary in GitHub Actions. Adds Coverlet's
+    /// Coverage tab in Azure Pipelines, and a table on the run summary in Azure Pipelines and
+    /// GitHub Actions. Adds Coverlet's
     /// <c>XPlat Code Coverage</c> collector, which needs the <c>coverlet.collector</c> package in
     /// the test project, unless a coverage collector is given in <see cref="Collect"/>, such as
     /// Microsoft's <c>Code Coverage;Format=cobertura</c>. Defaults to false.
     /// </summary>
-    [TaskInput(Description = "Collect code coverage, merge every project's into one Cobertura report, coverageReport, and publish it to the CI system, failed or not: the Code Coverage tab in Azure Pipelines, the job summary in GitHub Actions. Adds Coverlet's XPlat Code Coverage collector, which needs the coverlet.collector package, unless collect names a coverage collector, such as Code Coverage;Format=cobertura. Defaults to false.")]
+    [TaskInput(Description = "Collect code coverage, merge every project's into one Cobertura report, coverageReport, and publish it to the CI system, failed or not: the Code Coverage tab in Azure Pipelines, and a table on the run summary in Azure Pipelines and GitHub Actions. Adds Coverlet's XPlat Code Coverage collector, which needs the coverlet.collector package, unless collect names a coverage collector, such as Code Coverage;Format=cobertura. Defaults to false.")]
     public bool? PublishCoverage { get; init; }
 
     /// <summary>
@@ -309,7 +311,7 @@ public sealed class DotNetTestTask : ITask
 
         if (context.Workflow.AppendCiSummary(report.ToMarkdown(context.DisplayName)))
         {
-            published.Add("the job summary");
+            published.Add("the run summary");
         }
 
         if (published.Count > 0)
@@ -378,7 +380,7 @@ public sealed class DotNetTestTask : ITask
 
         if (context.Workflow.AppendCiSummary(results.ToMarkdown(title)))
         {
-            published.Add("the job summary");
+            published.Add("the run summary");
         }
 
         if (published.Count > 0)

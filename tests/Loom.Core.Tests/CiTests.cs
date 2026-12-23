@@ -214,18 +214,80 @@ public class CiTests
     public async Task Azure_PublishesTestResults_WithTheTitleAndFilesEscaped()
     {
         bool? published = null;
-        bool? summarised = null;
         var workflow = new Workflow("test").Step("Test", context =>
         {
             published = context.Workflow.PublishCiTestResults(["/r/a.trx", "/r/b;c.trx"], "Unit tests [fast]");
-            summarised = context.Workflow.AppendCiSummary("### hi");
         });
 
         var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "azure"])));
 
         Assert.True(published);
-        Assert.False(summarised);
         Assert.Contains("##vso[results.publish type=VSTest;runTitle=Unit tests [fast%5D;publishRunAttachments=true;resultFiles=/r/a.trx,/r/b%3Bc.trx;]", Lines(output));
+    }
+
+    [Fact]
+    public async Task Azure_CollectsTheSummaryInOneFile_AndUploadsItOnceWhenTheRunFinishes_EvenAfterAFailure()
+    {
+        var temp = Directory.CreateTempSubdirectory("loom-agent-temp-").FullName;
+        Environment.SetEnvironmentVariable("AGENT_TEMPDIRECTORY", temp);
+        try
+        {
+            var workflow = new Workflow("test")
+                .Target("a", t => t.Step("One", context => Assert.True(context.Workflow.AppendCiSummary("### one\r\n"))))
+                .Target("b", t => t.DependsOn("a").Step("Two", context =>
+                {
+                    Assert.True(context.Workflow.AppendCiSummary("### two"));
+                    throw new LoomTaskException("broken");
+                }));
+
+            var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(1, await workflow.RunAsync(["--ci", "azure", "--target", "b"])));
+
+            var upload = Assert.Single(Lines(output), line => line.StartsWith("##vso[task.uploadsummary]", StringComparison.Ordinal));
+            var file = upload["##vso[task.uploadsummary]".Length..];
+            Assert.Equal("Loom.md", Path.GetFileName(file));
+            Assert.StartsWith(temp, file, StringComparison.Ordinal);
+            Assert.Equal("### one\n\n### two\n\n", File.ReadAllText(file));
+            Assert.True(Lines(output).IndexOf(upload) > Lines(output).FindIndex(line => line.Contains("broken")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AGENT_TEMPDIRECTORY", null);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Azure_WithNoSummary_UploadsNothing()
+    {
+        var workflow = new Workflow("test").Step("Test", _ => { });
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "azure"])));
+
+        Assert.DoesNotContain("uploadsummary", output);
+    }
+
+    [Fact]
+    public async Task TheSummary_HasSecretValuesRedacted()
+    {
+        var summary = Path.GetTempFileName();
+        Environment.SetEnvironmentVariable("GITHUB_STEP_SUMMARY", summary);
+        try
+        {
+            var workflow = new Workflow("test")
+                .WithSecret("token", "s3cr3t-value")
+                .Step("Test", context => context.Workflow.AppendCiSummary("The token is s3cr3t-value."));
+
+            await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "github"])));
+
+            var text = File.ReadAllText(summary);
+            Assert.DoesNotContain("s3cr3t-value", text);
+            Assert.StartsWith("The token is ", text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GITHUB_STEP_SUMMARY", null);
+            File.Delete(summary);
+        }
     }
 
     [Fact]

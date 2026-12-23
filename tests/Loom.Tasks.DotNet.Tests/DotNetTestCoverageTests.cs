@@ -6,11 +6,18 @@ using Microsoft.Extensions.Logging;
 namespace Loom.Tasks.DotNet.Tests;
 
 /// <summary><c>dotnet-test</c>'s <c>publishCoverage</c> and <c>minimumCoverage</c>, and the Cobertura merging behind them.</summary>
+[Collection(CiEnvironmentCollection.Name)]
 public sealed class DotNetTestCoverageTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("loom-test-coverage-").FullName;
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public DotNetTestCoverageTests() => Environment.SetEnvironmentVariable("AGENT_TEMPDIRECTORY", _root);
+
+    public void Dispose()
+    {
+        Environment.SetEnvironmentVariable("AGENT_TEMPDIRECTORY", null);
+        Directory.Delete(_root, recursive: true);
+    }
 
     /// <summary>A Cobertura report with one class in <c>App.cs</c>: each line's hits, and a branch's conditions as <c>"covered/total"</c>.</summary>
     private static string Cobertura(string package, params (int Line, int Hits, string? Conditions)[] lines) => $"""
@@ -165,7 +172,7 @@ public sealed class DotNetTestCoverageTests : IDisposable
 
         var (_, logger) = await RunAsync(new DotNetTestTask { Projects = ["a.csproj"], PublishCoverage = true }, processes, CiSystem.AzurePipelines);
 
-        Assert.Contains(logger.Messages, m => m.Contains("Published coverage to the Code Coverage tab."));
+        Assert.Contains(logger.Messages, m => m.Contains("Published coverage to the Code Coverage tab and the run summary."));
     }
 
     [Fact]
@@ -196,7 +203,7 @@ public sealed class DotNetTestCoverageTests : IDisposable
 
                 """.ReplaceLineEndings("\n"),
                 File.ReadAllText(summary));
-            Assert.Contains(logger.Messages, m => m.Contains("Published coverage to the job summary."));
+            Assert.Contains(logger.Messages, m => m.Contains("Published coverage to the run summary."));
         }
         finally
         {

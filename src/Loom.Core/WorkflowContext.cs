@@ -69,10 +69,11 @@ public sealed class WorkflowContext
         Ci.PublishCoverage(coberturaFile, message => Logger.LogWarning("{Message}", message));
 
     /// <summary>
-    /// Adds markdown to the CI run's summary page: in GitHub Actions the job summary. Returns false
-    /// when there is none; Azure Pipelines isn't supported yet.
+    /// Adds markdown to the CI run's summary page, with secret values redacted: in GitHub Actions
+    /// the job summary, at once; in Azure Pipelines a Loom.md on the run's Extensions tab, uploaded
+    /// when the run finishes. Returns false when there is none.
     /// </summary>
-    public bool AppendCiSummary(string markdown) => Ci.AppendSummary(markdown);
+    public bool AppendCiSummary(string markdown) => Ci.AppendSummary(Redactor.Redact(markdown));
 
     /// <summary>
     /// Whether a variable was declared secret, so its value is redacted from logs. A task about to

@@ -588,6 +588,9 @@ public sealed partial class Workflow(string name)
             }
         }
 
+        // In Azure Pipelines, uploads the summary the run's steps wrote.
+        ci.FinishRun();
+
         var plan = waves.SelectMany(wave => wave).ToList();
         if (options.Skip.Count > 0)
         {
