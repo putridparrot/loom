@@ -51,7 +51,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
-| `LoomRunner.Tasks.Azure` | Azure, through the Azure CLI: `azure-login` (signs in as a service principal) and `acr-login` (logs Docker in to Azure Container Registry with a short-lived token). | A C# workflow pushes images to ACR, or runs `az` as a build service principal. |
+| `LoomRunner.Tasks.Azure` | Azure, through the Azure CLI: `azure-login` (signs in as a service principal) `acr-login` (logs Docker in to Azure Container Registry with a short-lived token) and `azure-keyvault-secret` (reads a Key Vault secret into a redacted variable). | A workflow pushes images to ACR, reads secrets from Key Vault, or runs `az` as a build service principal. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
 | `LoomRunner.Templates` | `dotnet new loom`, which writes a starter `workflow.loom.cs` with build, test and pack targets. | You're starting a new C# workflow. |
 | `LoomRunner.Testing` | Helpers for testing a task: `TaskHarness` gives it a `StepContext` with inputs, variables and secrets, records what it logs, and fakes the programs it runs. Works with any test framework. | You write a plugin task, or your own `ITask`, and want unit tests for it. |
@@ -91,7 +91,7 @@ src/
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push
   Loom.Tasks.GitHub/  github-release
-  Loom.Tasks.Azure/   azure-login, acr-login
+  Loom.Tasks.Azure/   azure-login, acr-login, azure-keyvault-secret
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
   Loom.Testing/   TaskHarness, RecordingLogger and FakeProcessRunner for testing tasks (packs as LoomRunner.Testing)
 templates/
@@ -430,7 +430,10 @@ logged, unless it's captured into a secret with `captureStderrAs` or `logOutput`
 ```
 
 A custom task that produces a secret should set the variable before logging anything that
-contains it; `context.Workflow.IsSecret(name)` says whether a variable was declared secret. For
+contains it; `context.Workflow.IsSecret(name)` says whether a variable was declared secret.
+`context.Workflow.SetSecret(name, value)` sets a variable and makes it a secret in one go, declared
+or not, redacting the value from before it is set: the way for a task that fetches a secret, as
+`azure-keyvault-secret` does. For
 a multi-line secret such as a PEM key, each line of four or more characters is redacted too.
 
 Redaction only touches *log output* - the actual files a task writes (e.g. `render-template`'s
@@ -640,6 +643,10 @@ another project's secrets.
 
 **An environment variable**: `fromEnvironment` on a parameter, above. This is the usual choice
 in CI, where secrets arrive as environment variables.
+
+**A secret store**: `azure-keyvault-secret` reads a secret from Azure Key Vault while the workflow
+runs (see [Azure](#azure-sign-in-as-a-service-principal-push-to-azure-container-registry-and-read-key-vault-secrets)),
+so the pipeline holds no copy of it at all.
 
 ### Listing targets: `--list` and `--help`
 
@@ -1240,7 +1247,7 @@ the tag is an error, unless `AllowExisting = true`, which updates it (title, not
 can be run again. An error from GitHub is quoted in the step's failure, with a hint when it's
 about the token or its permissions.
 
-### Azure: sign in as a service principal, and push to Azure Container Registry
+### Azure: sign in as a service principal, push to Azure Container Registry, and read Key Vault secrets
 
 The tasks in `Loom.Tasks.Azure` run the [Azure CLI](https://learn.microsoft.com/cli/azure/),
 `az`, which must be installed (Microsoft-hosted Azure Pipelines and GitHub Actions agents have it).
@@ -1307,6 +1314,28 @@ there. On your own machine, or a self-hosted agent shared between pipelines, kee
 sign-in apart with a folder of its own, `EnvironmentVariables = ["AZURE_CONFIG_DIR=/full/path/to/folder"]`, giving
 the same to `acr-login` (or set `AZURE_CONFIG_DIR` for the whole run). `az`'s error is quoted in
 the step's failure; its normal output is kept out of the log, since it can hold a token.
+
+**`azure-keyvault-secret`** reads a secret from Azure Key Vault into a variable, as whoever `az`
+is signed in as. The variable is made a secret whether or not the workflow declared it, so the
+value is redacted wherever Loom logs from before it is set, and it never reaches the log or a
+command line. `Variable` defaults to the secret's name; `Version` reads an older version; `Vault`
+is the vault's name, or its URL (`https://my-vault.vault.azure.net`), which a vault outside the
+public Azure cloud needs. A line-broken secret such as a PEM key is kept exactly.
+
+```csharp
+.Step("Sign in to Azure", new AzureLoginTask { ... })
+.Step("Read the NuGet key", new KeyVaultSecretTask { Vault = "my-vault", SecretName = "nuget-api-key", Variable = "nuget_api_key" })
+.Step("Push", new NuGetPushTask { ApiKey = "$(nuget_api_key)", ... })
+```
+
+```json
+{ "task": "azure-keyvault-secret", "inputs": { "vault": "my-vault", "secret": "nuget-api-key", "variable": "nuget_api_key" } }
+```
+
+The identity needs to be allowed to read secrets: the `Key Vault Secrets User` role, or a `get`
+secret access policy on a vault that uses access policies. A secret that's missing, or that the
+identity may not read, fails the step with `az`'s own error. Because the variable is set by a
+step, a later step's `$(nuget_api_key)` is fine in `--dry-run` too.
 
 ### Building a Docker image, and running tools that don't have a task yet
 
@@ -1742,6 +1771,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `github-release` | `tag`, `target`, `title`, `notes`, `notesFile`, `generateNotes`, `draft`, `prerelease`, `from`, `files` (*list*), `allowExisting`, `repository`, `token`, `apiUrl`, `captureUrlAs` |
 | `azure-login` | `clientId`, `tenantId`, `clientSecret`, `certificateFile`, `federatedToken`, `federatedTokenFile`, `subscription`, `allowNoSubscriptions`, `environmentVariables` (*list*) |
 | `acr-login` | `registry`, `environmentVariables` (*list*) |
+| `azure-keyvault-secret` | `vault`, `secret` (`SecretName`), `variable`, `version`, `environmentVariables` (*list*) |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
 | `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*) |

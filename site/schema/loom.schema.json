@@ -307,6 +307,7 @@
             {
               "enum": [
                 "acr-login",
+                "azure-keyvault-secret",
                 "azure-login",
                 "ci-build-number",
                 "clean-directory",
@@ -349,6 +350,7 @@
               ],
               "enumDescriptions": [
                 "Logs Docker in to an Azure Container Registry with a short-lived token from the Azure CLI's signed-in identity (az acr login --expose-token), so no registry password is stored; the token never reaches the log or a command line.",
+                "Reads a secret from Azure Key Vault into a variable (az keyvault secret show), as whoever az is signed in as. The variable is made a secret, so its value is redacted wherever Loom logs.",
                 "Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it.",
                 "Sets the CI run's build number, e.g. to $(build_version) from git-version: in Azure Pipelines the run's name and $(Build.BuildNumber). Does nothing outside Azure Pipelines.",
                 "Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused.",
@@ -463,6 +465,31 @@
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-acr-login"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "azure-keyvault-secret"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Reads a secret from Azure Key Vault into a variable (az keyvault secret show), as whoever az is signed in as. The variable is made a secret, so its value is redacted wherever Loom logs."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-azure-keyvault-secret"
               }
             },
             "required": [
@@ -1442,6 +1469,56 @@
       },
       "required": [
         "registry"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-azure-keyvault-secret": {
+      "type": "object",
+      "properties": {
+        "vault": {
+          "description": "The vault's name, e.g. my-vault, or its URL, https://my-vault.vault.azure.net (needed outside the public Azure cloud).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "secret": {
+          "description": "The secret's name in the vault: letters, digits and '-'.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "variable": {
+          "description": "The variable to set, made a secret. Defaults to the secret's name.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "version": {
+          "description": "A version of the secret to read. Defaults to the current one.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "environmentVariables": {
+          "description": "KEY=VALUE items to set as environment variables for az, e.g. AZURE_CONFIG_DIR.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        }
+      },
+      "required": [
+        "vault",
+        "secret"
       ],
       "additionalProperties": false
     },

@@ -20,13 +20,14 @@ public sealed class TaskHarness
 {
     private readonly Dictionary<string, string> _inputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<string>> _listInputs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _secretNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SecretRedactor _redactor;
     private readonly Dictionary<string, string> _overrides = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="displayName">The step's name, which appears in the messages of the errors a task throws.</param>
     public TaskHarness(string displayName = "test step")
     {
         DisplayName = displayName;
+        _redactor = new SecretRedactor([], Variables);
     }
 
     /// <summary>The step's name, which appears in the messages of the errors a task throws.</summary>
@@ -77,7 +78,7 @@ public sealed class TaskHarness
     /// </summary>
     public TaskHarness WithSecret(string name, string? value = null)
     {
-        _secretNames.Add(name);
+        _redactor.MarkSecret(name);
         if (value is not null)
         {
             Variables[name] = value;
@@ -85,6 +86,12 @@ public sealed class TaskHarness
 
         return this;
     }
+
+    /// <summary>
+    /// Whether a variable is a secret: given with <see cref="WithSecret"/>, or made one by a task the
+    /// harness ran, through <see cref="WorkflowContext.SetSecret"/>.
+    /// </summary>
+    public bool IsSecret(string name) => _redactor.IsSecret(name);
 
     /// <summary>Sets a value as if given with <c>--set name=value</c>; it is also a variable.</summary>
     public TaskHarness WithOverride(string name, string value)
@@ -108,7 +115,7 @@ public sealed class TaskHarness
     /// <exception cref="LoomException">An input refers to a variable that isn't set.</exception>
     public StepContext CreateContext()
     {
-        var redactor = new SecretRedactor(_secretNames, Variables);
+        var redactor = _redactor;
         var workflow = new WorkflowContext
         {
             WorkingDirectory = WorkingDirectory,

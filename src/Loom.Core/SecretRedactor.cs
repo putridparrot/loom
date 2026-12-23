@@ -37,7 +37,28 @@ internal sealed class SecretRedactor
         AddCurrentValues();
     }
 
-    public bool IsSecret(string variableName) => _names.Contains(variableName);
+    public bool IsSecret(string variableName)
+    {
+        lock (_lock)
+        {
+            return _names.Contains(variableName);
+        }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="variableName"/> a secret while the workflow runs, and redacts
+    /// <paramref name="value"/> from now on, before anyone can set or print it. Without a value, the
+    /// variable's own is redacted once it is set.
+    /// </summary>
+    public void MarkSecret(string variableName, string? value = null)
+    {
+        lock (_lock)
+        {
+            _names.Add(variableName);
+        }
+
+        Add(value);
+    }
 
     public string Redact(string text)
     {
@@ -76,7 +97,13 @@ internal sealed class SecretRedactor
             return;
         }
 
-        foreach (var name in _names)
+        string[] names;
+        lock (_lock)
+        {
+            names = [.. _names];
+        }
+
+        foreach (var name in names)
         {
             if (_variables.TryGetValue(name, out var value))
             {

@@ -578,7 +578,7 @@ public sealed partial class Workflow(string name)
             {
                 logger.LogWarning("Not exported to CI: '{Name}' isn't set.", name);
             }
-            else if (ci.SetOutput(name, value, secretKeys.Contains(name)))
+            else if (ci.SetOutput(name, value, redactor.IsSecret(name)))
             {
                 logger.LogInformation("Exported '{Name}' to the CI pipeline.", name);
             }
