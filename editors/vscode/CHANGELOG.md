@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.6
 
+- Completion and hover for Loom 0.6.0's new tasks, from its schema: `xml-peek`, `xml-poke`,
+  `json-peek`, `json-poke`, `release-notes`, `http-request`, `git-version` and `github-release`.
 - The extension's homepage is now https://loomrunner.com.
 
 ## 0.1.5

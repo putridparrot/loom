@@ -314,6 +314,35 @@ to supply them) is still being thought through and isn't here.
   bump `samples/plugin-tests` along with the other samples. With it, `vscode-v0.1.5` for the
   `secrets` input's completion.
 
+## 16. Release pipeline tasks
+
+Written 2026-12-23, after comparing Loom's tasks with Cake, FAKE and NAnt. **Decided:** built-in
+tasks with no third-party dependencies ship in the core packages and the CLI, grouped by domain;
+a separate contrib download waits for plugins from NuGet, a 1.0 Core API and outside maintainers.
+A task earns its place when it reads structured data into variables, handles a secret, is awkward
+to run portably from a shell, or is something `*.loom.json` users need.
+
+- [x] `xml-peek` and `xml-poke` (#32). **Decided:** peek fails when the XPath matches more than one
+  node; poke sets every match and keeps the file's layout, line endings, encoding and BOM; no DTDs.
+- [x] `json-peek` and `json-poke` (#33). **Decided:** a dotted path with `[0]` and `['a.b']`; keys
+  match ignoring case when there's no exact one, as `transform-config` does; poke replaces only
+  the value's text, so comments survive, and doesn't add missing keys.
+- [x] `release-notes` (#34): a version's section of a Keep a Changelog style file, failing when
+  the version given has none.
+- [x] `github-release` in a new `LoomRunner.Tasks.GitHub` package (#35). **Decided:** the REST API
+  through `HttpClient`, no Octokit; everything is checked before anything is sent; an existing
+  release is an error unless `allowExisting`.
+- [x] `http-request` (#36): webhooks and API calls, never quoting a header's value.
+- [x] `git-version` (#37): a SemVer version for any commit from the nearest release tag, as MinVer
+  does. **Decided:** a separate task, leaving `git-info`'s `git_version` as the tag alone; a
+  shallow clone is an error unless `allowShallow`.
+- [x] The `pack` target versions builds with `git-version` (#38), so builds between releases are
+  `0.6.1-alpha.N` rather than the last release's number; the CI `pack` job fetches full history.
+- [ ] Release `v0.6.0`, with a GitHub release made by a new `release` target (`release-notes` and
+  `github-release`, the first real run of `github-release`), run by CI after the nuget.org
+  publish. Bump the samples, the template default and the `#:package` lines. With it,
+  `vscode-v0.1.6` for the new tasks' completion.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.
