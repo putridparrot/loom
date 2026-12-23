@@ -12,6 +12,10 @@
   `Logging.LogLevel.Default`, `items[0]` or `['key.with.dots']`. `json-poke` changes only the
   value's own text, so comments and layout are kept; a number or `true`/`false` stays one, and
   `asJson` writes an object, array or `null`.
+- `release-notes` reads a version's section from a Keep a Changelog style `CHANGELOG.md` and sets
+  `release_version`, `release_date` and `release_notes`, optionally writing the notes to a file
+  (`notesFile`). Without `version` it reads the latest release; with one, such as
+  `$(git_version)`, it fails when the changelog has no section for it.
 
 - The website, and the JSON schema with it, moved to https://loomrunner.com: point `$schema` at
   `https://loomrunner.com/schema/loom.schema.json`. The old `putridparrot.github.io/loom` address

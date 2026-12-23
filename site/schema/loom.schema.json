@@ -327,6 +327,7 @@
                 "json-peek",
                 "json-poke",
                 "nuget-push",
+                "release-notes",
                 "render-template",
                 "replace-in-file",
                 "transform-config",
@@ -362,6 +363,7 @@
                 "Reads one value from a JSON file into a variable, e.g. the version in package.json or a setting in appsettings.json. Fails when the path matches nothing, unless default is given.",
                 "Sets one value in a JSON file, e.g. the version in package.json, changing only that value's text so comments and layout are kept. By default it fails when the path matches nothing.",
                 "Runs dotnet nuget push for each package.",
+                "Reads a version's notes from a Keep a Changelog style CHANGELOG.md: sets release_version, release_date and release_notes for the latest release, or for the version given, failing when it has no section.",
                 "Renders a Scriban template with the workflow's variables (loops, conditionals, any text) and writes the result to a file.",
                 "Replaces text in the files matching glob patterns, e.g. to stamp a version, keeping each file's encoding and line endings. By default it fails when the text isn't found.",
                 "Merges an environment's JSON overlay (e.g. appsettings.staging.json) onto a base JSON file and writes the result. Objects merge and keys match ignoring case; an overlay array replaces the base array.",
@@ -1029,6 +1031,28 @@
             "required": [
               "inputs"
             ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "release-notes"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Reads a version's notes from a Keep a Changelog style CHANGELOG.md: sets release_version, release_date and release_notes for the latest release, or for the version given, failing when it has no section."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-release-notes"
+              }
+            }
           }
         },
         {
@@ -2473,6 +2497,44 @@
         "package",
         "source"
       ],
+      "additionalProperties": false
+    },
+    "inputs-release-notes": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "The changelog, relative to the working directory. Defaults to CHANGELOG.md.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "version": {
+          "description": "The version to read, e.g. $(git_version), failing when the changelog has no section for it; a leading v is ignored and Unreleased reads that section. Unset or empty reads the latest release.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "variablePrefix": {
+          "description": "What every variable's name starts with. Defaults to release_.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "notesFile": {
+          "description": "A file to write the notes to as well, relative to the working directory, e.g. for gh release create --notes-file.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        }
+      },
       "additionalProperties": false
     },
     "inputs-render-template": {

@@ -47,7 +47,7 @@ Which ones you need depends on how you write your workflows.
 | Package | What it's for | You need it when |
 | --- | --- | --- |
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
-| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
+| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
@@ -84,7 +84,7 @@ src/
   Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-login, docker-push,
                       docker-compose-up, docker-compose-down, exec, wait-for-http, download-file,
                       copy-files, delete-files, clean-directory, zip, unzip, replace-in-file,
-                      xml-peek, xml-poke, json-peek, json-poke
+                      xml-peek, xml-poke, json-peek, json-poke, release-notes
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-tag, git-push
@@ -1085,6 +1085,35 @@ hand. `workflow.loom.cs`'s `pack` target versions the packages this way.
 `Tags` (`--tags`) and `ForceWithLease`. Both use git's own credentials: a credential helper, or
 the token CI checked out with.
 
+### Release notes from the changelog
+
+**`release-notes`** reads one version's section from a changelog written in the
+[Keep a Changelog](https://keepachangelog.com) style, and sets three variables:
+
+| Variable | Value |
+|---|---|
+| `release_version` | the version, without a leading `v` |
+| `release_date` | its date (`YYYY-MM-DD`), or empty when the heading has none |
+| `release_notes` | the section's text, without the heading or blank lines around it |
+
+```csharp
+.Step("Read git info", new GitInfoTask())
+.Step("Release notes", new ReleaseNotesTask { Version = "$(git_version)", NotesFile = "artifacts/notes.md" })
+.Step("GitHub release", new ExecTask { Command = "gh", Arguments = ["release", "create", "v$(release_version)", "--notes-file", "artifacts/notes.md"] })
+```
+
+Without `Version` (or when it's empty, as `$(git_version)` is on an untagged commit) it reads the
+latest released version. With one, the step fails when the changelog has no section for it, so
+a tagged release can't go out without its notes; a leading `v` is ignored, and `Unreleased`
+reads that section. `File` defaults to `CHANGELOG.md`, `VariablePrefix` to `release_`, and
+`NotesFile` writes the notes to a file as well, for tools that read them from one.
+
+A section starts at a level-two heading such as `## 1.2.3`, `## [1.2.3] - 2024-01-31` or
+`## v1.2.3 (2024-01-31)`, and runs to the next level-one or level-two heading; `### Added` and
+other subheadings are part of the notes. Headings inside code blocks don't count, and the link
+definitions at the end of a Keep a Changelog file aren't part of the last section. As with
+`git-info`, a variable given with `--set` isn't overwritten.
+
 ### Building a Docker image, and running tools that don't have a task yet
 
 **`docker-build`** runs `docker build` with a familiar shape:
@@ -1479,6 +1508,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `xml-poke` | `file`, `xpath` (`XPath`), `namespaces` (*list*), `value`, `failIfNotFound` |
 | `json-peek` | `file`, `path`, `variable`, `default` |
 | `json-poke` | `file`, `path`, `value`, `asJson`, `failIfNotFound` |
+| `release-notes` | `file`, `version`, `variablePrefix`, `notesFile` |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
 | `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*) |
