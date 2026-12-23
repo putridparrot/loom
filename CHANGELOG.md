@@ -22,6 +22,11 @@
   address default to the run's own. Inputs and files are checked before anything is sent; an
   existing release for the tag is an error unless `allowExisting`, which updates it and replaces
   assets with the same names. Built into the `loom` CLI.
+- `http-request` sends one HTTP request (a webhook, a deployment API call) and fails unless the
+  status is expected (`expectedStatus`, default any 2xx). It takes `method` (default POST with a
+  body, GET without), `headers`, `body` or `bodyFile` and `contentType`, and captures the response
+  with `captureBodyAs` and `captureStatusAs`. A failure quotes the start of the response unless
+  it's captured into a secret, and never quotes a header's value.
 
 - The website, and the JSON schema with it, moved to https://loomrunner.com: point `$schema` at
   `https://loomrunner.com/schema/loom.schema.json`. The old `putridparrot.github.io/loom` address

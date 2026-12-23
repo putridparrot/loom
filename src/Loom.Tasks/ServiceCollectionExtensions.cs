@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         .AddSingleton<ITask, ReleaseNotesTask>()
         .AddSingleton<ITask, UnzipTask>()
         .AddSingleton<ITask, WaitForHttpTask>()
+        .AddSingleton<ITask, HttpRequestTask>()
         .AddSingleton<ITask, ExecTask>()
         .AddSingleton<ITask, CopyFilesTask>()
         .AddSingleton<ITask, DeleteFilesTask>()

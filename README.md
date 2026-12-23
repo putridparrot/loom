@@ -47,7 +47,7 @@ Which ones you need depends on how you write your workflows.
 | Package | What it's for | You need it when |
 | --- | --- | --- |
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
-| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`) and `wait-for-http`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
+| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`), `wait-for-http` and `http-request`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
@@ -83,7 +83,7 @@ src/
                expansion, secrets redaction, CI logging (Azure Pipelines, GitHub Actions), the plugin loader, plus
                the JSON project-file model (LoomProject, run with Workflow.FromProject)
   Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-login, docker-push,
-                      docker-compose-up, docker-compose-down, exec, wait-for-http, download-file,
+                      docker-compose-up, docker-compose-down, exec, wait-for-http, http-request, download-file,
                       copy-files, delete-files, clean-directory, zip, unzip, replace-in-file,
                       xml-peek, xml-poke, json-peek, json-poke, release-notes
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
@@ -1296,6 +1296,36 @@ a deployment to come up:
 Until then, it retries refused connections, timeouts and other status codes, and fails with
 the last problem when the time is up.
 
+**`http-request`** sends one request and fails unless the status is the one expected: a Slack
+or Teams webhook after a release, a call to a deployment API, a cache purge:
+
+```csharp
+.WithSecret("slack_webhook")
+// ...
+.Step("Tell Slack", new HttpRequestTask
+{
+    Url = "$(slack_webhook)",                                 // a webhook URL is a credential: keep it a secret
+    Body = """{ "text": "Released $(release_version): $(release_url)" }""",
+})
+.Step("Start deployment", new HttpRequestTask
+{
+    Url = "https://deploy.example.com/api/deployments",
+    Method = "PUT",                       // default POST with a body, GET without
+    Headers = ["Authorization: Bearer $(deploy_token)"],
+    BodyFile = "deploy/request.json",     // or Body; ContentType defaults to application/json
+    ExpectedStatus = [201, 202],          // default any 2xx
+    CaptureBodyAs = "deployment",         // and CaptureStatusAs
+    TimeoutSeconds = 30,                  // default 100
+})
+```
+
+A wrong status fails the step, quoting the start of the response, unless `CaptureBodyAs` is a
+secret. The captured body and status are set before that check, so a later step can look at them
+when the request step has `continueOnError`. An error about a header names it without quoting
+its value; `Content-Type` goes in `ContentType`, not `Headers`. For a body built from variables,
+`$(name)` values go in as they are, so a value containing `"` needs escaping for JSON; for
+anything elaborate, write the body with `render-template` and send it with `BodyFile`.
+
 **`docker-compose-up`** and **`docker-compose-down`** start and stop services for integration
 tests. `up` runs detached and, by default, with `--wait`, so it returns once the services are
 running and healthy. Put `down` in a finally step so the services stop even when the tests fail:
@@ -1531,6 +1561,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `docker-login` | `registry`, `username`, `password` |
 | `docker-push` | `tag` (*list*, `Tags`) |
 | `wait-for-http` | `url`, `expectedStatus` (*list* of numbers), `contains`, `timeoutSeconds`, `intervalSeconds` |
+| `http-request` | `url`, `method`, `headers` (*list*), `body`, `bodyFile`, `contentType`, `expectedStatus` (*list* of numbers), `captureBodyAs`, `captureStatusAs`, `timeoutSeconds` |
 | `docker-compose-up` | `file` (*list*, `Files`), `projectName`, `service` (*list*, `Services`), `wait`, `build` |
 | `docker-compose-down` | `file` (*list*, `Files`), `projectName`, `volumes`, `removeOrphans` |
 | `download-file` | `url`, `output`, `sha256`, `headers` (*list*), `overwrite`, `timeoutSeconds` |
