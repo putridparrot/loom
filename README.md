@@ -23,7 +23,7 @@ copying/deleting/zipping files by glob pattern, cloning/checking out git repos, 
 and pushing Docker images. For anything without a dedicated task yet (helm, kubectl, az, a deploy script),
 `exec` runs it directly as a plain external command — the same escape hatch an inline step
 is, just for a whole external program instead of C#. Tasks are grouped by domain into their
-own project — `Loom.Tasks.DotNet`, `Loom.Tasks.Git`, `Loom.Tasks.GitHub` — rather than piled into one, so "every
+own project — `Loom.Tasks.DotNet`, `Loom.Tasks.Git`, `Loom.Tasks.GitHub`, `Loom.Tasks.Azure` — rather than piled into one, so "every
 git task" (or every .NET task, or every domain you add later) lives in exactly one place.
 
 Beyond running steps, Loom handles the things a real CI pipeline needs: independent
@@ -40,7 +40,7 @@ in the Explorer, and a VS Code task for each target. Its source is in `editors/v
 
 ## Packages
 
-Loom is published on nuget.org as eight packages. Their IDs start with `LoomRunner.` because
+Loom is published on nuget.org as nine packages. Their IDs start with `LoomRunner.` because
 `Loom.Core` was already taken; the namespaces are still `Loom.Core`, `Loom.Tasks` and so on.
 Which ones you need depends on how you write your workflows.
 
@@ -51,6 +51,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
+| `LoomRunner.Tasks.Azure` | Azure, through the Azure CLI: `azure-login` (signs in as a service principal) and `acr-login` (logs Docker in to Azure Container Registry with a short-lived token). | A C# workflow pushes images to ACR, or runs `az` as a build service principal. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
 | `LoomRunner.Templates` | `dotnet new loom`, which writes a starter `workflow.loom.cs` with build, test and pack targets. | You're starting a new C# workflow. |
 | `LoomRunner.Testing` | Helpers for testing a task: `TaskHarness` gives it a `StepContext` with inputs, variables and secrets, records what it logs, and fakes the programs it runs. Works with any test framework. | You write a plugin task, or your own `ITask`, and want unit tests for it. |
@@ -90,6 +91,7 @@ src/
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push
   Loom.Tasks.GitHub/  github-release
+  Loom.Tasks.Azure/   azure-login, acr-login
   Loom.Cli/    the "loom" console app for the JSON project-file format (packs as a dotnet tool)
   Loom.Testing/   TaskHarness, RecordingLogger and FakeProcessRunner for testing tasks (packs as LoomRunner.Testing)
 templates/
@@ -101,6 +103,7 @@ tests/
   Loom.Tasks.DotNet.Tests/
   Loom.Tasks.Git.Tests/
   Loom.Tasks.GitHub.Tests/
+  Loom.Tasks.Azure.Tests/
   Loom.Testing.Tests/   also runs the sample plugin's tests against this repo's source
 samples/         appsettings files, a Scriban template, a demo Dockerfile, and a scaffolded
                  Helm chart, all used by workflow.loom.cs
@@ -1237,6 +1240,74 @@ the tag is an error, unless `AllowExisting = true`, which updates it (title, not
 can be run again. An error from GitHub is quoted in the step's failure, with a hint when it's
 about the token or its permissions.
 
+### Azure: sign in as a service principal, and push to Azure Container Registry
+
+The tasks in `Loom.Tasks.Azure` run the [Azure CLI](https://learn.microsoft.com/cli/azure/),
+`az`, which must be installed (Microsoft-hosted Azure Pipelines and GitHub Actions agents have it).
+
+**`acr-login`** logs Docker in to an Azure Container Registry as whoever `az` is signed in as, so
+no registry password is stored anywhere. It asks `az acr login --expose-token` for a short-lived
+token (about three hours) and passes it to `docker login` on standard input; the token never
+reaches the log or a command line. `docker-build` and `docker-push` then work against the registry:
+
+```csharp
+.Step("Log in to ACR", new AcrLoginTask { Registry = "myregistry" })   // or myregistry.azurecr.io
+.Step("Build", new DockerBuildTask { Tags = ["myregistry.azurecr.io/myapp:$(build_version)"] })
+.Step("Push", new DockerPushTask { Tags = ["myregistry.azurecr.io/myapp:$(build_version)"] })
+```
+
+The identity needs the `AcrPush` role on the registry (`AcrPull` to pull only).
+
+**`azure-login`** signs `az` in as a service principal, such as a build SPN, with exactly one
+credential: `ClientSecret`, `CertificateFile` (a PEM file with the private key), `FederatedToken`
+(an OIDC token for workload identity federation) or `FederatedTokenFile`. A secret or token never
+goes on a command line: it is written to a temporary file only you can read, handed to `az` as
+`@file`, and deleted straight after. `Subscription` makes a subscription current afterwards, and
+`AllowNoSubscriptions = true` lets in an SPN that can see none, for example one that may only push
+to a registry.
+
+```csharp
+new Workflow("MyApp")
+    .WithParameter("spn_client_id", fromEnvironment: "SPN_CLIENT_ID")
+    .WithParameter("spn_tenant_id", fromEnvironment: "SPN_TENANT_ID")
+    .WithParameter("spn_secret", fromEnvironment: "SPN_SECRET", secret: true)
+    .Target("push", t => t
+        .Step("Sign in to Azure", new AzureLoginTask
+        {
+            ClientId = "$(spn_client_id)",
+            TenantId = "$(spn_tenant_id)",
+            ClientSecret = "$(spn_secret)",
+        })
+        .Step("Log in to ACR", new AcrLoginTask { Registry = "myregistry" })
+        .Step(...))
+```
+
+Which to use in Azure Pipelines:
+
+- **Run Loom inside an `AzureCLI@2` step** with your service connection: `az` is already signed
+  in as its SPN, so skip `azure-login` and use `acr-login` straight away. This is the simplest,
+  and it works with workload identity federation without handling a token yourself.
+
+  ```yaml
+  - task: AzureCLI@2
+    inputs:
+      azureSubscription: my-build-service-connection
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: dotnet run workflow.loom.cs -- --target push
+  ```
+
+- **Run Loom from a plain `script` step**, or on a machine of your own as the build SPN: use
+  `azure-login`. A pipeline secret variable isn't in a script's environment unless you map it, so
+  map it in the step's `env` (for example `SPN_SECRET: $(spnSecret)`) and read it with a
+  `fromEnvironment` parameter as above.
+
+`az` keeps its sign-in in its profile (`~/.azure`), so `azure-login` replaces any sign-in already
+there. On your own machine, or a self-hosted agent shared between pipelines, keep the build's
+sign-in apart with a folder of its own, `EnvironmentVariables = ["AZURE_CONFIG_DIR=/full/path/to/folder"]`, giving
+the same to `acr-login` (or set `AZURE_CONFIG_DIR` for the whole run). `az`'s error is quoted in
+the step's failure; its normal output is kept out of the log, since it can hold a token.
+
 ### Building a Docker image, and running tools that don't have a task yet
 
 **`docker-build`** runs `docker build` with a familiar shape:
@@ -1668,6 +1739,8 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `json-poke` | `file`, `path`, `value`, `asJson`, `failIfNotFound` |
 | `release-notes` | `file`, `version`, `variablePrefix`, `notesFile` |
 | `github-release` | `tag`, `target`, `title`, `notes`, `notesFile`, `generateNotes`, `draft`, `prerelease`, `from`, `files` (*list*), `allowExisting`, `repository`, `token`, `apiUrl`, `captureUrlAs` |
+| `azure-login` | `clientId`, `tenantId`, `clientSecret`, `certificateFile`, `federatedToken`, `federatedTokenFile`, `subscription`, `allowNoSubscriptions`, `environmentVariables` (*list*) |
+| `acr-login` | `registry`, `environmentVariables` (*list*) |
 | `dotnet-restore` | `project`, `lockedMode` |
 | `dotnet-build` | `project`, `configuration`, `noRestore` |
 | `dotnet-test` | `project` (*list*, `Projects`), `configuration`, `noBuild`, `noRestore`, `framework`, `filter`, `logger` (*list*, `Loggers`), `resultsDirectory`, `collect` (*list*) |
@@ -1692,9 +1765,9 @@ In C# you can still give string inputs with `.Step(name, task, s => s.Input("key
 `s.Input("noCache", "$(no_cache)")`. Setting the same option both ways is an error.
 
 Built-in tasks are added by implementing `ITask` in whichever domain project it belongs
-to — `Loom.Tasks`, `Loom.Tasks.DotNet`, `Loom.Tasks.Git`, `Loom.Tasks.GitHub`, or a new one
+to — `Loom.Tasks`, `Loom.Tasks.DotNet`, `Loom.Tasks.Git`, `Loom.Tasks.GitHub`, `Loom.Tasks.Azure`, or a new one
 for a new domain — and registering it in that project's own `AddXyzTasks()` extension method;
-`Loom.Cli` calls all of them (`AddLoomBuiltInTasks().AddDotNetTasks().AddGitTasks().AddGitHubTasks()`), so every
+`Loom.Cli` calls all of them (`AddLoomBuiltInTasks().AddDotNetTasks().AddGitTasks().AddGitHubTasks().AddAzureTasks()`), so every
 domain's tasks are still available out of the box, just organized by project instead of
 piled into one. Adding a task this way requires Loom's own source, though. For a task you
 want to add *without* it, see plugins, next.

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Loom.Core\Loom.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <RootNamespace>Loom.Tasks.Azure</RootNamespace>
+    <PackageId>LoomRunner.Tasks.Azure</PackageId>
+    <Description>Loom tasks for Azure, run through the Azure CLI: azure-login, which signs in as a service principal, and acr-login, which logs Docker in to Azure Container Registry with a short-lived token.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Loom.Tasks.Azure.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -306,6 +306,8 @@
           "anyOf": [
             {
               "enum": [
+                "acr-login",
+                "azure-login",
                 "clean-directory",
                 "copy-files",
                 "delete-files",
@@ -345,6 +347,8 @@
                 "zip"
               ],
               "enumDescriptions": [
+                "Logs Docker in to an Azure Container Registry with a short-lived token from the Azure CLI's signed-in identity (az acr login --expose-token), so no registry password is stored; the token never reaches the log or a command line.",
+                "Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it.",
                 "Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused.",
                 "Copies the files matching glob patterns into a directory, keeping their folders unless flattened.",
                 "Deletes the files matching glob patterns. Matching nothing is fine.",
@@ -439,6 +443,56 @@
       ],
       "additionalProperties": false,
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "acr-login"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Logs Docker in to an Azure Container Registry with a short-lived token from the Azure CLI's signed-in identity (az acr login --expose-token), so no registry password is stored; the token never reaches the log or a command line."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-acr-login"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "azure-login"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-azure-login"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
         {
           "if": {
             "properties": {
@@ -1338,6 +1392,113 @@
           }
         }
       ]
+    },
+    "inputs-acr-login": {
+      "type": "object",
+      "properties": {
+        "registry": {
+          "description": "The registry's name, e.g. myregistry, or its login server, myregistry.azurecr.io.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "environmentVariables": {
+          "description": "KEY=VALUE items to set as environment variables for az and docker, e.g. AZURE_CONFIG_DIR or DOCKER_CONFIG.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        }
+      },
+      "required": [
+        "registry"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-azure-login": {
+      "type": "object",
+      "properties": {
+        "clientId": {
+          "description": "The service principal's application (client) id.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "tenantId": {
+          "description": "The Microsoft Entra tenant id or domain.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "clientSecret": {
+          "description": "A client secret; use a secret variable, e.g. $(spn_secret). Give exactly one of clientSecret, certificateFile, federatedToken and federatedTokenFile.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "certificateFile": {
+          "description": "A PEM file holding the certificate and its private key, relative to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "federatedToken": {
+          "description": "A federated token (an OIDC token from the CI system) for workload identity federation; use a secret variable.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "federatedTokenFile": {
+          "description": "A file holding a federated token, relative to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "subscription": {
+          "description": "A subscription name or id to make current afterwards (az account set).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "allowNoSubscriptions": {
+          "description": "Sign in even when the service principal can see no subscriptions, e.g. one that can only push to a registry.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "environmentVariables": {
+          "description": "KEY=VALUE items to set as environment variables for az, e.g. AZURE_CONFIG_DIR to keep this sign-in apart from your own.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        }
+      },
+      "required": [
+        "clientId",
+        "tenantId"
+      ],
+      "additionalProperties": false
     },
     "inputs-clean-directory": {
       "type": "object",

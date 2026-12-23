@@ -6,6 +6,7 @@
     <ProjectReference Include="..\Loom.Tasks.DotNet\Loom.Tasks.DotNet.csproj" />
     <ProjectReference Include="..\Loom.Tasks.Git\Loom.Tasks.Git.csproj" />
     <ProjectReference Include="..\Loom.Tasks.GitHub\Loom.Tasks.GitHub.csproj" />
+    <ProjectReference Include="..\Loom.Tasks.Azure\Loom.Tasks.Azure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
