@@ -1,5 +1,6 @@
 using Loom.Core;
 using Loom.Tasks;
+using Loom.Tasks.Azure;
 using Loom.Tasks.DotNet;
 using Loom.Tasks.Git;
 using Loom.Tasks.GitHub;
@@ -14,7 +15,8 @@ internal static class BuiltInTasks
         .AddLoomBuiltInTasks()
         .AddDotNetTasks()
         .AddGitTasks()
-        .AddGitHubTasks();
+        .AddGitHubTasks()
+        .AddAzureTasks();
 
     public static IReadOnlyList<ITask> All() => NewServiceCollection().BuildServiceProvider().GetServices<ITask>().ToList();
 }

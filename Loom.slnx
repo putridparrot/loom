@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Loom.Cli/Loom.Cli.csproj" />
     <Project Path="src/Loom.Core/Loom.Core.csproj" />
+    <Project Path="src/Loom.Tasks.Azure/Loom.Tasks.Azure.csproj" />
     <Project Path="src/Loom.Tasks.DotNet/Loom.Tasks.DotNet.csproj" />
     <Project Path="src/Loom.Tasks.Git/Loom.Tasks.Git.csproj" />
     <Project Path="src/Loom.Tasks.GitHub/Loom.Tasks.GitHub.csproj" />
@@ -14,6 +15,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Loom.Cli.Tests/Loom.Cli.Tests.csproj" />
     <Project Path="tests/Loom.Core.Tests/Loom.Core.Tests.csproj" />
+    <Project Path="tests/Loom.Tasks.Azure.Tests/Loom.Tasks.Azure.Tests.csproj" />
     <Project Path="tests/Loom.Tasks.DotNet.Tests/Loom.Tasks.DotNet.Tests.csproj" />
     <Project Path="tests/Loom.Tasks.Git.Tests/Loom.Tasks.Git.Tests.csproj" />
     <Project Path="tests/Loom.Tasks.GitHub.Tests/Loom.Tasks.GitHub.Tests.csproj" />

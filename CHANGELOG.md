@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A new package, `LoomRunner.Tasks.Azure`, built into the CLI, with tasks that run the Azure CLI.
+  `acr-login` logs Docker in to an Azure Container Registry with a short-lived token from
+  whoever `az` is signed in as, so no registry password is stored; the token never reaches the log
+  or a command line. `azure-login` signs `az` in as a service principal with a client secret, a
+  certificate or a federated token (workload identity federation), passing a secret or token to
+  `az` in a temporary file rather than on the command line.
 - Secrets can stay off the command line. `--variables <file>` sets variables and parameters from
   a `.json` file or `.env` lines, as `--set` would (repeatable; `--set` wins, then the later
   file). `.WithUserSecrets(id)`, or `"userSecretsId"` in JSON, reads the values that
