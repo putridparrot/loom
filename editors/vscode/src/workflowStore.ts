@@ -20,6 +20,12 @@ export class WorkflowStore implements vscode.Disposable {
     // A C# workflow's targets can also depend on files it includes; Refresh covers those.
     const forget = (uri: vscode.Uri) => {
       this.listings.delete(uri.fsPath);
+      // A JSON project can "include" another, so a change to one may change any of their targets.
+      if (uri.fsPath.endsWith('.loom.json')) {
+        for (const file of [...this.listings.keys()].filter((file) => file.endsWith('.loom.json'))) {
+          this.listings.delete(file);
+        }
+      }
       this.changed.fire();
     };
     const reset = () => this.refresh();

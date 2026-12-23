@@ -49,6 +49,7 @@ public static class LoomSchema
             {
                 ["$schema"] = new JsonObject { ["type"] = "string" },
                 ["name"] = Described("string", "The project's name."),
+                ["include"] = Described(Ref("stringList"), "Other files, relative to this one, whose variables, secrets, parameters and targets this project takes in. An included file can hold only include, variables, secrets, parameters and targets. This file's variables and parameters win over an included file's, and a later include's over an earlier one's; a target defined twice is an error."),
                 ["variables"] = new JsonObject
                 {
                     ["description"] = "Default variable values; --set and --environment override them.",
@@ -79,7 +80,7 @@ public static class LoomSchema
                 ["groupOutput"] = Described("boolean", "Print each target's log as one block when it finishes, so targets running at the same time don't interleave; in CI each block is a log group. Defaults to false; --group-output and --no-group-output override it."),
             },
             ["additionalProperties"] = false,
-            ["anyOf"] = new JsonArray(Required("steps"), Required("targets")),
+            ["anyOf"] = new JsonArray(Required("steps"), Required("targets"), Required("include"), Required("variables"), Required("parameters")),
             ["definitions"] = definitions,
         };
     }

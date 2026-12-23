@@ -5,6 +5,24 @@ namespace Loom.Core;
 
 public static class LoomProjectLoader
 {
+    private const string ProjectProperties =
+        "name, include, variables, secrets, parameters, userSecretsId, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi, ciSummary, groupOutput";
+
+    /// <summary>What an included file may hold: the rest are settings for the whole run, which only the main project file gives.</summary>
+    private static readonly HashSet<string> IncludedProperties = new(StringComparer.Ordinal) { "$schema", "include", "variables", "secrets", "parameters", "targets" };
+
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
+    /// <summary>The files on the way to the one being loaded, to catch a cycle, and every file loaded, so one reached twice is merged once.</summary>
+    private sealed class Includes
+    {
+        public List<string> Chain { get; } = [];
+
+        public HashSet<string> Loaded { get; } = new(PathComparer);
+    }
+
     public static LoomProject Load(string path)
     {
         if (!File.Exists(path))
@@ -12,40 +30,51 @@ public static class LoomProjectLoader
             throw new LoomException($"Project file not found: '{path}'.");
         }
 
-        using var stream = File.OpenRead(path);
+        var fullPath = Path.GetFullPath(path);
+        var includes = new Includes();
+        includes.Loaded.Add(fullPath);
+        var project = Load(path, fullPath, included: false, includes);
+
+        if (project.Steps.Count == 0 && project.Targets.Count == 0)
+        {
+            throw new LoomException($"Project file '{path}' defines no steps or targets.");
+        }
+
+        return project;
+    }
+
+    private static LoomProject Load(string path, string fullPath, bool included, Includes includes)
+    {
+        var json = File.ReadAllBytes(fullPath);
 
         LoomProject? project;
         try
         {
             // Source-generated, so it also works where reflection-based JSON is off, such as a *.loom.cs file-based app.
-            project = JsonSerializer.Deserialize(stream, LoomProjectJson.Default.LoomProject);
+            project = JsonSerializer.Deserialize(json, LoomProjectJson.Default.LoomProject);
         }
         catch (JsonException ex)
         {
-            throw new LoomException($"Project file '{path}' is not valid JSON: {ex.Message}", ex);
+            throw new LoomException($"{(included ? "Included file" : "Project file")} '{path}' is not valid JSON: {ex.Message}", ex);
         }
 
+        var owner = $"{(included ? "Included file" : "Project file")} '{path}'";
         if (project is null)
         {
-            throw new LoomException($"Project file '{path}' is empty.");
+            throw new LoomException($"{owner} is empty.");
         }
 
-        var owner = $"Project file '{path}'";
-
         // "$schema" is how editors are pointed at a JSON schema; it means nothing to Loom.
-        RejectUnknown(
-            project.UnknownProperties?.Keys.Where(name => name != "$schema"),
-            owner,
-            "name, variables, secrets, parameters, userSecretsId, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi, ciSummary, groupOutput");
+        RejectUnknown(project.UnknownProperties?.Keys.Where(name => name != "$schema"), owner, ProjectProperties);
+
+        if (included)
+        {
+            RejectRunSettings(json, owner);
+        }
 
         if (project.MaxParallel is < 1)
         {
             throw new LoomException($"{owner} has maxParallel {project.MaxParallel}; it must be at least 1.");
-        }
-
-        if (project.Steps.Count == 0 && project.Targets.Count == 0)
-        {
-            throw new LoomException($"{owner} defines no steps or targets.");
         }
 
         ReadSteps(project.Steps, owner);
@@ -73,9 +102,105 @@ public static class LoomProjectLoader
             ReadSteps(target.Finally, $"{targetOwner}: finally");
 
             ReadConditions(target.When, targetOwner);
+            target.Source = path;
+        }
+
+        if (project.Include.Count > 0)
+        {
+            includes.Chain.Add(fullPath);
+            Merge(project, [.. project.Include.Select(include => Include(fullPath, owner, include, includes)).OfType<LoomProject>()]);
+            includes.Chain.RemoveAt(includes.Chain.Count - 1);
         }
 
         return project;
+    }
+
+    /// <summary>Loads one of a file's includes, or returns null for a file already merged in by another include.</summary>
+    private static LoomProject? Include(string fullPath, string owner, string include, Includes includes)
+    {
+        if (string.IsNullOrWhiteSpace(include))
+        {
+            throw new LoomException($"{owner} has an empty 'include' entry.");
+        }
+        var includedFullPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(fullPath)!, include));
+
+        var loop = includes.Chain.FindIndex(file => PathComparer.Equals(file, includedFullPath));
+        if (loop >= 0)
+        {
+            var cycle = includes.Chain.Skip(loop).Append(includedFullPath).Select(Path.GetFileName);
+            throw new LoomException($"{owner} includes '{include}', which leads back to itself: {string.Join(" -> ", cycle)}.");
+        }
+
+        if (!includes.Loaded.Add(includedFullPath))
+        {
+            return null;
+        }
+
+        if (!File.Exists(includedFullPath))
+        {
+            throw new LoomException($"{owner} includes '{include}', which isn't there ({includedFullPath}).");
+        }
+
+        return Load(includedFullPath, includedFullPath, included: true, includes);
+    }
+
+    /// <summary>
+    /// Takes the included files' variables, secrets, parameters and targets into
+    /// <paramref name="project"/>. Its own variables and parameters win, and a later include's win
+    /// over an earlier one's; a target defined twice is an error.
+    /// </summary>
+    private static void Merge(LoomProject project, IReadOnlyList<LoomProject> included)
+    {
+        var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var parameters = new Dictionary<string, LoomParameter>(StringComparer.OrdinalIgnoreCase);
+        var targets = new Dictionary<string, LoomTarget>(StringComparer.OrdinalIgnoreCase);
+        List<string> secrets = [];
+
+        foreach (var source in included.Append(project))
+        {
+            foreach (var (name, value) in source.Variables)
+            {
+                variables[name] = value;
+            }
+
+            foreach (var (name, parameter) in source.Parameters)
+            {
+                parameters[name] = parameter;
+            }
+
+            secrets.AddRange(source.Secrets);
+
+            foreach (var (name, target) in source.Targets)
+            {
+                if (targets.TryGetValue(name, out var existing))
+                {
+                    throw new LoomException($"Target '{name}' is defined in both '{existing.Source}' and '{target.Source}'.");
+                }
+
+                targets[name] = target;
+            }
+        }
+
+        project.Variables = variables;
+        project.Parameters = parameters;
+        project.Secrets = [.. secrets.Distinct(StringComparer.OrdinalIgnoreCase)];
+        project.Targets = targets;
+        project.Include = [];
+    }
+
+    private static void RejectRunSettings(byte[] json, string owner)
+    {
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        var settings = document.RootElement.EnumerateObject()
+            .Select(property => property.Name)
+            .Where(name => !IncludedProperties.Contains(name))
+            .ToList();
+
+        if (settings.Count > 0)
+        {
+            throw new LoomException(
+                $"{owner} sets {string.Join(", ", settings)}, which only the main project file can. An included file holds include, variables, secrets, parameters and targets.");
+        }
     }
 
     private static void ReadConditions(Dictionary<string, LoomCondition>? conditions, string owner)

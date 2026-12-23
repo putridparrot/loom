@@ -499,6 +499,20 @@ and an error in a target without a matrix. Values go into target names, so they 
 - [x] `.Matrix(name, axes, configure)` with `MatrixBuilder.Axis(...)`/`.Exclude(...)` and
   `MatrixCell`; JSON `"matrix"` with `"exclude"` and `$(matrix.axis)`.
 
+## 26. Sharing targets between JSON projects
+
+Written 2026-12-23. **Decided:** includes are merged when the project loads, so everything after
+the loader sees one project. An included file holds only `include`, `variables`, `secrets`,
+`parameters` and `targets`; settings for the whole run stay in the main file. The including file's
+variables and parameters win, so it can change a shared default; a target defined twice is an
+error rather than an override, so a project can't quietly replace a shared target. Paths in steps
+stay relative to the working directory, not the included file. C# needs nothing new: an extension
+method in a shared library, documented in the README.
+
+- [x] `"include"`, nested includes relative to the including file, a file reached twice taken in
+  once, and errors for cycles, missing files, run settings in an included file and targets
+  defined twice. The VS Code extension refreshes every JSON project's targets when any changes.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.
