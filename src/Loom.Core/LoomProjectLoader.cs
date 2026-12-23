@@ -36,7 +36,7 @@ public static class LoomProjectLoader
         RejectUnknown(
             project.UnknownProperties?.Keys.Where(name => name != "$schema"),
             owner,
-            "name, variables, secrets, parameters, userSecretsId, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi");
+            "name, variables, secrets, parameters, userSecretsId, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi, ciSummary");
 
         if (project.MaxParallel is < 1)
         {

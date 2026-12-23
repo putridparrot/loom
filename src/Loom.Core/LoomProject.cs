@@ -167,6 +167,9 @@ public sealed class LoomProject
     /// <summary>Variables to pass on to later steps of the CI pipeline at the end of the run, as <see cref="Workflow.ExportToCi"/>.</summary>
     public List<string> ExportToCi { get; set; } = new();
 
+    /// <summary>Add a table of the run's targets to the CI run's summary page, as <see cref="Workflow.CiSummary"/>. Defaults to true; <c>--no-ci-summary</c> overrides it.</summary>
+    public bool CiSummary { get; set; } = true;
+
     /// <summary>Properties that match nothing above; <see cref="LoomProjectLoader"/> rejects them.</summary>
     [JsonInclude, JsonExtensionData]
     internal Dictionary<string, JsonElement>? UnknownProperties { get; set; }

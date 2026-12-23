@@ -137,7 +137,7 @@ public sealed class DotNetTestPublishTests : IDisposable
                 .Step("Unit tests", new DotNetTestTask { Projects = ["App.Tests.csproj"], PublishResults = true });
             var logger = new RecordingLogger();
 
-            Assert.Equal(1, await workflow.RunAsync(new RunArguments { WorkingDirectory = _root, Ci = CiSystem.GitHubActions }, logger));
+            Assert.Equal(1, await workflow.RunAsync(new RunArguments { WorkingDirectory = _root, Ci = CiSystem.GitHubActions, CiSummary = false }, logger));
 
             Assert.Equal(
                 """

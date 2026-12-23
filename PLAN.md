@@ -389,6 +389,12 @@ tab; GitHub Actions has none, so its job summary), and the log gets the counts e
   (`##vso[task.uploadsummary]`) to the run's Extensions tab, so the results and coverage tables
   show there as well. Summary markdown is now redacted like the log. **Decided:** one file uploaded
   at the end, not one per call, since each uploaded file is a section of its own.
+- [x] The run's own table on the summary page: targets, results, times, failed steps. **Decided:**
+  on by default (`--no-ci-summary`, `.CiSummary(false)`, `"ciSummary": false` to leave it out),
+  written last, under what the steps added; Azure's summary needs `AGENT_TEMPDIRECTORY`, so a
+  local `--ci azure` run leaves no files behind.
+- [x] `ci-build-tag`: tags the Azure Pipelines run (`##vso[build.addbuildtag]`); elsewhere it
+  says why it did nothing, as `ci-build-number` does.
 
 ## Suggested first session
 

@@ -240,7 +240,7 @@ public class CiTests
                     throw new LoomTaskException("broken");
                 }));
 
-            var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(1, await workflow.RunAsync(["--ci", "azure", "--target", "b"])));
+            var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(1, await workflow.RunAsync(["--ci", "azure", "--target", "b", "--no-ci-summary"])));
 
             var upload = Assert.Single(Lines(output), line => line.StartsWith("##vso[task.uploadsummary]", StringComparison.Ordinal));
             var file = upload["##vso[task.uploadsummary]".Length..];
@@ -277,7 +277,7 @@ public class CiTests
                 .WithSecret("token", "s3cr3t-value")
                 .Step("Test", context => context.Workflow.AppendCiSummary("The token is s3cr3t-value."));
 
-            await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "github"])));
+            await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "github", "--no-ci-summary"])));
 
             var text = File.ReadAllText(summary);
             Assert.DoesNotContain("s3cr3t-value", text);
@@ -340,7 +340,7 @@ public class CiTests
                 Assert.True(context.Workflow.AppendCiSummary("### two"));
             });
 
-            await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "github"])));
+            await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(["--ci", "github", "--no-ci-summary"])));
 
             Assert.False(published);
             Assert.Equal("### one\n\n### two\n\n", File.ReadAllText(summary));

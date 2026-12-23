@@ -79,6 +79,10 @@
           "$ref": "#/definitions/stringList"
         }
       ]
+    },
+    "ciSummary": {
+      "description": "Add a table of the run's targets, their results and times, to the CI run's summary page. Defaults to true; --no-ci-summary overrides it.",
+      "type": "boolean"
     }
   },
   "additionalProperties": false,
@@ -310,6 +314,7 @@
                 "azure-keyvault-secret",
                 "azure-login",
                 "ci-build-number",
+                "ci-build-tag",
                 "clean-directory",
                 "copy-files",
                 "delete-files",
@@ -353,6 +358,7 @@
                 "Reads a secret from Azure Key Vault into a variable (az keyvault secret show), as whoever az is signed in as. The variable is made a secret, so its value is redacted wherever Loom logs.",
                 "Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it.",
                 "Sets the CI run's build number, e.g. to $(build_version) from git-version: in Azure Pipelines the run's name and $(Build.BuildNumber). Does nothing outside Azure Pipelines.",
+                "Tags the CI run, e.g. with $(build_version) or release: in Azure Pipelines, tags shown on the run that can filter runs and trigger release pipelines. Does nothing outside Azure Pipelines.",
                 "Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused.",
                 "Copies the files matching glob patterns into a directory, keeping their folders unless flattened.",
                 "Deletes the files matching glob patterns. Matching nothing is fine.",
@@ -540,6 +546,31 @@
               },
               "inputs": {
                 "$ref": "#/definitions/inputs-ci-build-number"
+              }
+            },
+            "required": [
+              "inputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "ci-build-tag"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Tags the CI run, e.g. with $(build_version) or release: in Azure Pipelines, tags shown on the run that can filter runs and trigger release pipelines. Does nothing outside Azure Pipelines."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-ci-build-tag"
               }
             },
             "required": [
@@ -1618,6 +1649,23 @@
       },
       "required": [
         "number"
+      ],
+      "additionalProperties": false
+    },
+    "inputs-ci-build-tag": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "description": "The tags, e.g. $(build_version) or release, each on one line.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        }
+      },
+      "required": [
+        "tag"
       ],
       "additionalProperties": false
     },

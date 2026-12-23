@@ -32,6 +32,7 @@ public sealed partial class Workflow
 
         workflow.ContinueOnError(project.ContinueOnError);
         workflow.ExportToCi([.. project.ExportToCi]);
+        workflow.CiSummary(project.CiSummary);
 
         if (project.MaxParallel is { } maxParallel)
         {

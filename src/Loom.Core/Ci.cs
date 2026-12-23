@@ -65,6 +65,9 @@ internal abstract class CiReporter
     /// <summary>Sets the CI run's build number. Returns false when this CI system has none to set.</summary>
     public virtual bool SetBuildNumber(string number) => false;
 
+    /// <summary>Adds a tag to the CI run. Returns false when this CI system has no tags.</summary>
+    public virtual bool AddBuildTag(string tag) => false;
+
     /// <summary>
     /// Publishes VSTest (<c>.trx</c>) result files to the CI system's own test reporting, as a run titled
     /// <paramref name="title"/>. Returns false when this CI system has none to publish to.
@@ -141,6 +144,13 @@ internal abstract class CiReporter
             return true;
         }
 
+        // Shown on the run, and used to filter runs and to trigger release pipelines.
+        public override bool AddBuildTag(string tag)
+        {
+            ConsoleOutput.WriteLine($"##vso[build.addbuildtag]{AzureDevOpsLogging.EscapeData(tag)}");
+            return true;
+        }
+
         // The Tests tab: the agent reads the files and uploads them, as the PublishTestResults task does.
         public override bool PublishTestResults(IReadOnlyList<string> resultFiles, string title)
         {
@@ -182,14 +192,19 @@ internal abstract class CiReporter
 
         // The run's summary page takes whole markdown files (##vso[task.uploadsummary]), each its own
         // section, so the run's markdown collects in one file that is uploaded when the run finishes.
-        // It goes in the agent's temp folder, which the agent empties after the job.
+        // It goes in the agent's temp folder, which the agent empties after the job. Without one, as
+        // when --ci azure is given on a developer's machine, there's no agent to upload it to.
         public override bool AppendSummary(string markdown)
         {
             lock (_summaryLock)
             {
                 if (_summaryFile is null)
                 {
-                    var temp = Environment.GetEnvironmentVariable("AGENT_TEMPDIRECTORY") is { Length: > 0 } agentTemp ? agentTemp : Path.GetTempPath();
+                    if (Environment.GetEnvironmentVariable("AGENT_TEMPDIRECTORY") is not { Length: > 0 } temp)
+                    {
+                        return false;
+                    }
+
                     var directory = Directory.CreateDirectory(Path.Combine(temp, "loom-" + Guid.NewGuid().ToString("N")));
                     _summaryFile = Path.Combine(directory.FullName, "Loom.md");
                 }

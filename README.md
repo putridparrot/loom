@@ -47,7 +47,7 @@ Which ones you need depends on how you write your workflows.
 | Package | What it's for | You need it when |
 | --- | --- | --- |
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
-| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), `ci-build-number`, Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`), `wait-for-http` and `http-request`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
+| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), `ci-build-number`, `ci-build-tag`, Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`), `wait-for-http` and `http-request`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
@@ -86,7 +86,8 @@ src/
   Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-login, docker-push,
                       docker-compose-up, docker-compose-down, exec, wait-for-http, http-request, download-file,
                       copy-files, delete-files, clean-directory, zip, unzip, replace-in-file,
-                      xml-peek, xml-poke, json-peek, json-poke, release-notes, ci-build-number
+                      xml-peek, xml-poke, json-peek, json-poke, release-notes, ci-build-number,
+                      ci-build-tag
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push
@@ -1783,6 +1784,7 @@ Options for 'run':
   --ci <auto|none|azure|github>
                                Which CI system's annotations and log groups to emit (default: auto, which
                                detects Azure Pipelines and GitHub Actions)
+  --no-ci-summary              Don't add a table of the run's targets to the CI run's summary page
   --help, -h                   Show this help
   --plugins <dir>              Extra directory to scan for plugin task assemblies (repeatable).
                                "loom-plugins" next to the project file is always scanned too.
@@ -1823,6 +1825,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `json-poke` | `file`, `path`, `value`, `asJson`, `failIfNotFound` |
 | `release-notes` | `file`, `version`, `variablePrefix`, `notesFile` |
 | `ci-build-number` | `number` |
+| `ci-build-tag` | `tag` (*list*, `Tags`) |
 | `github-release` | `tag`, `target`, `title`, `notes`, `notesFile`, `generateNotes`, `draft`, `prerelease`, `from`, `files` (*list*), `allowExisting`, `repository`, `token`, `apiUrl`, `captureUrlAs` |
 | `azure-login` | `clientId`, `tenantId`, `clientSecret`, `certificateFile`, `federatedToken`, `federatedTokenFile`, `subscription`, `allowNoSubscriptions`, `environmentVariables` (*list*) |
 | `acr-login` | `registry`, `environmentVariables` (*list*) |
@@ -2115,6 +2118,25 @@ metadata, is fine. A task of your own can do the same with
 `context.Workflow.SetCiBuildNumber(number)`, which returns false when there's no build number to
 set; `context.Workflow.CiSystem` says which CI system the run reports to.
 
+#### Tagging the run
+
+**`ci-build-tag`** tags the pipeline run, for example with the version, or `release` for a run
+that published one. In Azure Pipelines the tags show on the run, filter the list of runs, and can
+trigger a release pipeline or a pipeline resource (`##vso[build.addbuildtag]`). Anywhere else it
+does nothing but say so in the log, as `ci-build-number` does: GitHub Actions has no run tags.
+
+```csharp
+.Step("Tag", new CiBuildTagTask { Tags = ["$(build_version)", "release"] })
+```
+
+```json
+{ "task": "ci-build-tag", "inputs": { "tag": ["$(build_version)", "release"] } }
+```
+
+Each tag must be one line; spaces around it are trimmed, and a tag given twice is added once.
+A task of your own can do the same with `context.Workflow.AddCiBuildTag(tag)`, which returns
+false when there's nothing to tag.
+
 #### Test results
 
 `dotnet-test` with `PublishResults = true` puts each project's results in Azure Pipelines' Tests
@@ -2128,15 +2150,39 @@ The summary has secret values redacted, like the log. In GitHub Actions it is th
 written as the run goes. In Azure Pipelines, which takes a summary as a whole markdown file, the
 run's markdown collects in a `Loom.md` file in `$(Agent.TempDirectory)`, uploaded when the run
 finishes (`##vso[task.uploadsummary]`), failed or not; it appears on the run's Extensions tab.
+`--ci azure` on your own machine, with no agent to upload to, writes no summary.
 
 `PublishCoverage = true` does the same for code coverage: one merged Cobertura report in Azure
 Pipelines' Code Coverage tab, and a table per assembly on the run's summary.
 `context.Workflow.PublishCiCoverage(coberturaFile)` publishes a report of your own to the Code
 Coverage tab.
 
+#### The run's summary
+
+When a run finishes, failed or not, Loom adds its own table to the same summary, under anything
+its steps added: the targets that ran, each one's result and time, then the steps that failed,
+and those that failed but were allowed to, with their errors.
+
+```markdown
+### ❌ build: test failed after 1m 12s
+
+| Target | Result | Time |
+| --- | --- | ---: |
+| compile | ✅ succeeded | 41.0s |
+| test | ❌ failed | 31.2s |
+| package | ➖ not run |  |
+
+Failed:
+
+- **[test] Unit tests**: 'dotnet test' failed for 1 project(s): 'tests/A.Tests/A.Tests.csproj' exited with code 1
+```
+
+It's on by default. `--no-ci-summary` leaves it out of one run; `.CiSummary(false)` in C#, or
+`"ciSummary": false` at the top of a JSON project, leaves it out of every run.
+
 This repo's own [CI](.github/workflows/ci.yml) works this way: each job runs a target of
-`workflow.loom.cs` (`test` on Windows and Linux, with a results table per test project on the
-run's summary page, then `pack`, then `publish` for a `v*` tag).
+`workflow.loom.cs` (`test` on Windows and Linux, with a results table per test project and the
+run's table on the run's summary page, then `pack`, then `publish` for a `v*` tag).
 
 ## Packaging and using Loom from another repo
 
