@@ -59,7 +59,7 @@ public static class LoomProjectLoader
         foreach (var (name, target) in project.Targets)
         {
             var targetOwner = $"{owner}: target '{name}'";
-            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, requires, exclusive, confirm, incremental, steps, finally");
+            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, requires, exclusive, confirm, matrix, incremental, steps, finally");
 
             if (target.Incremental is { } incremental)
             {

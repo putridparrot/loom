@@ -91,6 +91,13 @@ public sealed class LoomTarget
     /// </summary>
     public JsonElement? Confirm { get; set; }
 
+    /// <summary>
+    /// Make this a matrix: an axis name and its values each, as <see cref="Workflow.Matrix"/> takes in C#, and
+    /// <c>"exclude"</c>, a list of combinations to leave out. <c>$(matrix.axis)</c> in the target is each
+    /// combination's value.
+    /// </summary>
+    public Dictionary<string, JsonElement>? Matrix { get; set; }
+
     /// <summary>Skip the target when its inputs, outputs, variables and steps are unchanged since its last successful run. See <see cref="TargetBuilder.Incremental"/>.</summary>
     public LoomIncremental? Incremental { get; set; }
 

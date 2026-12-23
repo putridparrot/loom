@@ -330,6 +330,54 @@ retries, filtering, or parallelism - just "run these together":
 .Step("Run all tests", new DotNetTestTask { Projects = ["tests/A.csproj", "tests/B.csproj"] })
 ```
 
+### Matrix targets: `.Matrix(...)`
+
+`.ForEach(...)` makes steps. `.Matrix(...)` makes targets: one for every combination of some
+axes' values, such as each framework on each configuration. It also adds a target, named after
+the matrix, that depends on them all:
+
+```csharp
+.Matrix("test",
+    m => m.Axis("framework", "net8.0", "net10.0")
+          .Axis("configuration", "Debug", "Release")
+          .Exclude(cell => cell["framework"] == "net8.0" && cell["configuration"] == "Debug"),
+    (t, cell) => t
+        .DependsOn("build")
+        .Step($"Test {cell["framework"]} {cell["configuration"]}", new DotNetTestTask
+        {
+            Projects = ["tests/App.Tests/App.Tests.csproj"],
+            Framework = cell["framework"],
+            Configuration = cell["configuration"],
+        }))
+```
+
+```text
+$ dotnet run workflow.loom.cs -- --list
+Targets:
+  build
+  test-net8.0-Release   test with framework=net8.0, configuration=Release [depends on: build]
+  test-net10.0-Debug    test with framework=net10.0, configuration=Debug [depends on: build]
+  test-net10.0-Release  test with framework=net10.0, configuration=Release [depends on: build]
+  test                  Every combination of test (3) [depends on: test-net8.0-Release, test-net10.0-Debug, test-net10.0-Release]
+```
+
+- Each combination's target is named after the matrix and its values, in axis order:
+  `test-net10.0-Debug`. Run one on its own with `--target test-net10.0-Debug`, or all of them
+  with `--target test`. Other targets can depend on either.
+- The combinations don't depend on each other, so they run at the same time, within
+  `--max-parallel`. Add `--group-output` to keep each one's output together.
+- `cell["axis"]` gives a combination's value, ignoring the axis name's case. `configure` is
+  called once for each combination, so the combination's target can be set up however you
+  like: `.DependsOn(...)`, `.When(...)`, `.Exclusive(...)` and so on. A combination is
+  described by its values unless `configure` gives it a `.Description(...)`.
+- `.Exclude(cell => ...)` leaves out every combination it returns true for. A matrix that
+  excludes everything is an error.
+- Axis names are letters, digits, `_` and `-`. Values go into target names, so they can't be
+  empty or hold spaces.
+
+In a JSON project, give a target a `matrix`, and use `$(matrix.axis)` for a combination's
+value (see [Targets](#targets)).
+
 ### Conditional targets: `.When(...)`
 
 `.When(condition)` on a target only runs it when `condition` (given the resolved workflow
@@ -1942,6 +1990,30 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
 - `incremental` works like `.Incremental(...)`:
   `"incremental": { "inputs": ["src/**/*.cs"], "outputs": ["dist/**"], "variables": ["configuration"] }`.
   `variables` is optional.
+- `matrix` makes a target per combination of its axes' values, as `.Matrix(...)` does in C#
+  (see [Matrix targets](#matrix-targets-matrix)). `$(matrix.axis)` is the combination's value
+  anywhere in the target: its description, `dependsOn`, `requires`, `exclusive`, `confirm`,
+  `when` values, `incremental`, and its steps' display names and inputs. `exclude` lists
+  combinations to leave out: an entry leaves out every combination with all of its values.
+
+  ```json
+  "test": {
+    "matrix": {
+      "framework": ["net8.0", "net10.0"],
+      "os": ["linux", "windows"],
+      "exclude": [ { "framework": "net8.0", "os": "windows" } ]
+    },
+    "dependsOn": ["build"],
+    "steps": [
+      { "task": "dotnet-test", "displayName": "Test $(matrix.framework) on $(matrix.os)",
+        "inputs": { "project": "tests/App.Tests/App.Tests.csproj", "framework": "$(matrix.framework)" } }
+    ]
+  }
+  ```
+
+  This makes `test-net8.0-linux`, `test-net10.0-linux` and `test-net10.0-windows`, and `test`,
+  which runs all three. `$(matrix.axis)` naming an axis the matrix doesn't have, or used in a
+  target with no `matrix`, is an error when the project loads.
 
 ### Parameters and finally steps
 

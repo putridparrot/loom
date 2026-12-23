@@ -486,6 +486,19 @@ more than one line is a log group named after the target.
 - [x] `--group-output` / `--no-group-output`, `.GroupOutput()` and `"groupOutput"`; a step's
   failure is the last line of its target's block.
 
+## 25. Matrix targets
+
+Written 2026-12-23. **Decided:** a matrix makes ordinary targets, named after the matrix and its
+values in axis order (`test-net8.0-linux`), plus one named after the matrix that depends on them
+all. So `--target`, `--list`, `--graph`, `dependsOn`, the run summary and `--group-output` need
+nothing new. A combination's values are put in when its target is built, not looked up at run
+time: variables are shared by the whole run, so targets running at once can't each have their
+own. In JSON that is `$(matrix.axis)`, filled in across the whole target when the project loads,
+and an error in a target without a matrix. Values go into target names, so they can't hold spaces.
+
+- [x] `.Matrix(name, axes, configure)` with `MatrixBuilder.Axis(...)`/`.Exclude(...)` and
+  `MatrixCell`; JSON `"matrix"` with `"exclude"` and `$(matrix.axis)`.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.

@@ -12,6 +12,11 @@
   Actions each block is a log group named after the target. It only holds lines when two targets
   could run at once. `.GroupOutput()` or `"groupOutput": true` makes it the default;
   `--no-group-output` turns it off for a run.
+- Matrix targets: `.Matrix("test", m => m.Axis("framework", "net8.0", "net10.0").Axis("os", "linux",
+  "windows"), (t, cell) => ...)` makes a target for every combination, such as `test-net8.0-linux`,
+  and a `test` target that runs them all. The combinations run at the same time; `.Exclude(...)`
+  leaves some out. In JSON, a target's `"matrix"` lists the axes and an optional `"exclude"`, and
+  `$(matrix.framework)` is each combination's value anywhere in the target.
 
 ## 0.9.0
 

@@ -280,6 +280,28 @@ public static class LoomSchema
                 ["description"] = "Ask before running the target: true, or the question to show, e.g. \"Deploy $(version) to production?\". Where nobody can answer, as in CI, the run fails unless given --yes.",
                 ["type"] = new JsonArray("boolean", "string"),
             },
+            ["matrix"] = new JsonObject
+            {
+                ["description"] = "Make this a matrix: one target for every combination of these axes' values, named after this one and the values (test-net8.0-linux), and this target depending on them all. $(matrix.axis) in the target is each combination's value.",
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["exclude"] = new JsonObject
+                    {
+                        ["description"] = "Combinations to leave out: each entry leaves out every combination with all of its values, e.g. { \"os\": \"windows\", \"framework\": \"net8.0\" }.",
+                        ["type"] = "array",
+                        ["items"] = new JsonObject { ["type"] = "object", ["additionalProperties"] = new JsonObject { ["type"] = "string" } },
+                    },
+                },
+                ["additionalProperties"] = new JsonObject
+                {
+                    ["description"] = "An axis: its values, each used in a target's name.",
+                    ["type"] = "array",
+                    ["items"] = new JsonObject { ["type"] = "string" },
+                    ["minItems"] = 1,
+                },
+                ["minProperties"] = 1,
+            },
             ["incremental"] = Ref("incremental"),
             ["steps"] = Ref("steps"),
             ["finally"] = Described(Ref("steps"), "Steps that run after the target's steps whatever happened, once one of them has started."),
