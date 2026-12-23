@@ -481,6 +481,7 @@ public sealed partial class Workflow(string name)
         logger ??= new ConsoleLineLogger(options.Verbose ? LogLevel.Debug : LogLevel.Information);
         logger = new RedactingLogger(logFile is null ? logger : new TeeLogger(logger, logFile), redactor);
 
+        var ci = CiReporter.For(options.Ci ?? CiEnvironment.Detect());
         var workflowContext = new WorkflowContext
         {
             WorkingDirectory = options.WorkingDirectory ?? Directory.GetCurrentDirectory(),
@@ -488,6 +489,7 @@ public sealed partial class Workflow(string name)
             VariableOverrides = options.VariableOverrides,
             Variables = variables,
             Redactor = redactor,
+            Ci = ci,
             Processes = _processes,
         };
 
@@ -499,7 +501,6 @@ public sealed partial class Workflow(string name)
         var startedAt = DateTimeOffset.UtcNow;
         var runClock = Stopwatch.StartNew();
         var stepRecords = new List<StepRecord>();
-        var ci = CiReporter.For(options.Ci ?? CiEnvironment.Detect());
         var stepGroups = new CiStepGroups(ci);
 
         // Read only if an incremental target runs; a problem reading it is a warning, not a failure.

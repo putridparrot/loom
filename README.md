@@ -47,7 +47,7 @@ Which ones you need depends on how you write your workflows.
 | Package | What it's for | You need it when |
 | --- | --- | --- |
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
-| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`), `wait-for-http` and `http-request`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
+| `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), `ci-build-number`, Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`), `wait-for-http` and `http-request`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
@@ -86,7 +86,7 @@ src/
   Loom.Tasks/         transform-config, render-template (Scriban), docker-build, docker-login, docker-push,
                       docker-compose-up, docker-compose-down, exec, wait-for-http, http-request, download-file,
                       copy-files, delete-files, clean-directory, zip, unzip, replace-in-file,
-                      xml-peek, xml-poke, json-peek, json-poke, release-notes
+                      xml-peek, xml-poke, json-peek, json-poke, release-notes, ci-build-number
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
   Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push
@@ -1767,6 +1767,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `json-peek` | `file`, `path`, `variable`, `default` |
 | `json-poke` | `file`, `path`, `value`, `asJson`, `failIfNotFound` |
 | `release-notes` | `file`, `version`, `variablePrefix`, `notesFile` |
+| `ci-build-number` | `number` |
 | `github-release` | `tag`, `target`, `title`, `notes`, `notesFile`, `generateNotes`, `draft`, `prerelease`, `from`, `files` (*list*), `allowExisting`, `repository`, `token`, `apiUrl`, `captureUrlAs` |
 | `azure-login` | `clientId`, `tenantId`, `clientSecret`, `certificateFile`, `federatedToken`, `federatedTokenFile`, `subscription`, `allowNoSubscriptions`, `environmentVariables` (*list*) |
 | `acr-login` | `registry`, `environmentVariables` (*list*) |
@@ -2033,6 +2034,31 @@ Under GitHub Actions each one is written to `GITHUB_OUTPUT`, so give the step an
 GitHub and marked `issecret` on Azure. A variable that isn't set when the run ends, for
 example because its step was skipped, is left out with a note in the log. Names may contain
 letters, digits, `_`, `-` and `.`. Outside CI, nothing is exported.
+
+#### Setting the build number
+
+**`ci-build-number`** sets the pipeline run's build number, typically to the version
+`git-version` worked out, so the run and what it builds share a version. In Azure Pipelines it
+becomes the run's name and `$(Build.BuildNumber)` for later steps and jobs. Anywhere else it does
+nothing but say so in the log: GitHub Actions has no build number (a run's name comes from
+`run-name` in the workflow file), and a local run has no CI system.
+
+```csharp
+.Target("version", t => t
+    .Step("Version", new GitVersionTask())
+    .Step("Build number", new CiBuildNumberTask { Number = "$(build_version)" }))
+```
+
+```json
+{ "task": "ci-build-number", "inputs": { "number": "$(build_version)" } }
+```
+
+The number is checked against Azure Pipelines' rules wherever it runs, so a workflow that works
+locally doesn't fail in the pipeline: at most 255 characters, one line, none of
+`" / : < > \ | ? @ *`, and not ending with `.`. A SemVer version, including `+` build
+metadata, is fine. A task of your own can do the same with
+`context.Workflow.SetCiBuildNumber(number)`, which returns false when there's no build number to
+set; `context.Workflow.CiSystem` says which CI system the run reports to.
 
 This repo's own [CI](.github/workflows/ci.yml) works this way: each job runs a target of
 `workflow.loom.cs` (`test` on Windows and Linux, then `pack`, then `publish` for a `v*` tag).
