@@ -634,12 +634,11 @@ public sealed partial class Workflow(string name)
         var failuresLock = new object();
         var runs = new Dictionary<string, Task<bool>>(StringComparer.OrdinalIgnoreCase);
 
-        // One lock for each shared resource a target in the run names with Exclusive, and which target holds it.
-        var resourceLocks = waves.SelectMany(wave => wave)
+        // One gate for each shared resource a target in the run names with Exclusive.
+        var resourceGates = waves.SelectMany(wave => wave)
             .SelectMany(name => _targets[name].ExclusiveResources)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(resource => resource, _ => new SemaphoreSlim(1, 1), StringComparer.OrdinalIgnoreCase);
-        var resourceHolders = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(resource => resource, _ => new ExclusiveGate(), StringComparer.OrdinalIgnoreCase);
         var outcomes = new ConcurrentDictionary<string, TargetOutcome>(StringComparer.OrdinalIgnoreCase);
         TargetOutcome? finallyOutcome = null;
 
@@ -800,19 +799,15 @@ public sealed partial class Workflow(string name)
             {
                 foreach (var resource in _targets[targetName].ExclusiveResources.Order(StringComparer.OrdinalIgnoreCase))
                 {
-                    var gate = resourceLocks[resource];
-                    if (!gate.Wait(0))
-                    {
-                        logger.LogInformation(
+                    await resourceGates[resource].EnterAsync(
+                        targetName,
+                        holder => logger.LogInformation(
                             "Target '{Target}' is waiting for '{Resource}', which '{Holder}' is using.",
                             targetName,
                             resource,
-                            resourceHolders.TryGetValue(resource, out var holder) ? holder : "another target");
-                        await gate.WaitAsync(cancellation.Token).ConfigureAwait(false);
-                    }
-
+                            holder),
+                        cancellation.Token).ConfigureAwait(false);
                     held.Add(resource);
-                    resourceHolders[resource] = targetName;
                 }
             }
             catch (OperationCanceledException)
@@ -841,8 +836,7 @@ public sealed partial class Workflow(string name)
         {
             foreach (var resource in held)
             {
-                resourceHolders.TryRemove(resource, out _);
-                resourceLocks[resource].Release();
+                resourceGates[resource].Exit();
             }
         }
 
