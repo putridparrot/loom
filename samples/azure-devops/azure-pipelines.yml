@@ -28,7 +28,8 @@ steps:
 
   # AzureCLI@2 signs az in as the service connection's service principal for the script, so
   # Loom's acr-login and azure-keyvault-secret act as it: no password or secret in the pipeline.
-  # Loom sees TF_BUILD and writes Azure Pipelines' log groups, errors and build number.
+  # Loom sees TF_BUILD and writes Azure Pipelines' log groups, errors and build number, and
+  # publishes the test results, coverage and a summary of the run itself: no steps of their own.
   - task: AzureCLI@2
     displayName: Build, test and push with Loom
     inputs:
@@ -36,12 +37,3 @@ steps:
       scriptType: bash
       scriptLocation: inlineScript
       inlineScript: dotnet run workflow.loom.cs -- --target ci
-
-  # The test results, failed tests or not. From Loom 0.8.0, dotnet-test's PublishResults = true
-  # does this itself, and this step can go.
-  - task: PublishTestResults@2
-    displayName: Publish test results
-    condition: succeededOrFailed()
-    inputs:
-      testResultsFormat: VSTest
-      testResultsFiles: artifacts/test-results/*.trx

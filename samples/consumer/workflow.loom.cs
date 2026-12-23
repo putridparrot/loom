@@ -6,8 +6,8 @@
 // way any other NuGet dependency works. In this repo they restore from the "local" feed in
 // ../../nuget.config, after packing them there (see "Packaging" in the README); anywhere
 // else they come from nuget.org.
-#:package LoomRunner.Core@0.7.0
-#:package LoomRunner.Tasks@0.7.0
+#:package LoomRunner.Core@0.8.0
+#:package LoomRunner.Tasks@0.8.0
 
 using Loom.Core;
 using Loom.Tasks;

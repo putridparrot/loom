@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+- Completion and hover for Loom 0.8.0's new inputs and task, from its schema: `dotnet-test`'s
+  `publishResults`, `publishCoverage`, `coverageReport` and `minimumCoverage`, `ci-build-tag`,
+  and a project's new `ciSummary`.
+
 ## 0.1.7
 
 - Completion and hover for Loom 0.7.0's new tasks, from its schema: `ci-build-number`,

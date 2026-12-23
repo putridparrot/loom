@@ -10,7 +10,7 @@
   <PropertyGroup>
     <!-- The version of a plain build or pack. The "pack" target in workflow.loom.cs sets it from
          git tags instead (git-version): v1.2.3 gives 1.2.3, a later commit 1.2.4-alpha.N. -->
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Authors>Loom contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://loomrunner.com</PackageProjectUrl>
