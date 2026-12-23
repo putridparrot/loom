@@ -83,6 +83,7 @@ public sealed record RunArguments
           --ci <auto|none|azure|github>
                                        Which CI system's annotations and log groups to emit (default: auto, which
                                        detects Azure Pipelines and GitHub Actions)
+          --no-ci-summary              Don't add a table of the run's targets to the CI run's summary page
           --help, -h                   Show this help
         """;
 
@@ -92,6 +93,9 @@ public sealed record RunArguments
     /// <c>--ado</c> and <c>--no-ado</c> are kept as <c>--ci azure</c> and <c>--ci none</c>.
     /// </summary>
     public CiSystem? Ci { get; init; }
+
+    /// <summary>Overrides <see cref="Workflow.CiSummary"/> when set: <c>--no-ci-summary</c> forces false.</summary>
+    public bool? CiSummary { get; init; }
 
     /// <summary>
     /// Values set from outside the workflow, which win over its own: <c>--set</c> and <c>--environment</c>,
@@ -128,6 +132,7 @@ public sealed record RunArguments
         var graph = false;
         var help = false;
         CiSystem? ci = null;
+        bool? ciSummary = null;
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var variablesFiles = new List<string>();
 
@@ -224,6 +229,10 @@ public sealed record RunArguments
                     help = true;
                     break;
 
+                case "--no-ci-summary":
+                    ciSummary = false;
+                    break;
+
                 case "--ci":
                     var ciName = RequireValue(args, ref i, "--ci");
                     ci = ciName.ToLowerInvariant() switch
@@ -299,6 +308,7 @@ public sealed record RunArguments
             Graph = graph,
             Help = help,
             Ci = ci,
+            CiSummary = ciSummary,
             VariableOverrides = overrides,
             VariablesFiles = variablesFiles,
         };

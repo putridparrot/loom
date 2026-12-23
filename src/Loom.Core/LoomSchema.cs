@@ -75,6 +75,7 @@ public static class LoomSchema
                 ["continueOnError"] = Described("boolean", "Keep running what doesn't depend on a failure, and report every failure at the end. --fail-fast overrides it."),
                 ["maxParallel"] = Described("integer", "At most this many steps at once. --max-parallel overrides it.", minimum: 1),
                 ["exportToCi"] = Described(Ref("stringList"), "Variables to pass on to later steps of the CI pipeline at the end of the run."),
+                ["ciSummary"] = Described("boolean", "Add a table of the run's targets, their results and times, to the CI run's summary page. Defaults to true; --no-ci-summary overrides it."),
             },
             ["additionalProperties"] = false,
             ["anyOf"] = new JsonArray(Required("steps"), Required("targets")),

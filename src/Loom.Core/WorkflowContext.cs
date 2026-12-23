@@ -53,6 +53,12 @@ public sealed class WorkflowContext
     public bool SetCiBuildNumber(string number) => Ci.SetBuildNumber(number);
 
     /// <summary>
+    /// Tags the CI run: in Azure Pipelines a tag shown on the run, for filtering runs and triggering
+    /// release pipelines. Returns false when the run isn't under a CI system that has tags; GitHub Actions doesn't.
+    /// </summary>
+    public bool AddCiBuildTag(string tag) => Ci.AddBuildTag(tag);
+
+    /// <summary>
     /// Publishes VSTest (<c>.trx</c>) result files, given as full paths, to the CI system's test
     /// reporting: in Azure Pipelines the run's Tests tab, as a test run titled <paramref name="title"/>.
     /// Returns false when there is none to publish to; GitHub Actions has none (see <see cref="AppendCiSummary"/>).

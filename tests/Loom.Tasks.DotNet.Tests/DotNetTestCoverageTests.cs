@@ -80,7 +80,7 @@ public sealed class DotNetTestCoverageTests : IDisposable
     {
         var workflow = new Workflow("test").WithProcessRunner(processes).Step("Unit tests", task);
         var logger = new RecordingLogger();
-        var exitCode = await workflow.RunAsync(new RunArguments { WorkingDirectory = _root, Ci = ci }, logger);
+        var exitCode = await workflow.RunAsync(new RunArguments { WorkingDirectory = _root, Ci = ci, CiSummary = false }, logger);
         return (exitCode, logger);
     }
 

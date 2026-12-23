@@ -20,6 +20,14 @@
   when the run finishes (`##vso[task.uploadsummary]`), failed or not, and appears on the run's
   Extensions tab. So `dotnet-test`'s results and coverage tables show there as well.
 - Fixed: markdown added with `AppendCiSummary` now has secret values redacted, as the log does.
+- Every run under CI adds a table to the run's summary page when it finishes, failed or not: the
+  targets that ran, each one's result and time, and the steps that failed (and failed but were
+  allowed to) with their errors. `--no-ci-summary`, `.CiSummary(false)` or `"ciSummary": false`
+  leaves it out. In Azure Pipelines the summary needs an agent to upload to, so `--ci azure` on
+  a developer's machine writes none.
+- `ci-build-tag` tags the Azure Pipelines run (`##vso[build.addbuildtag]`), e.g. with the version
+  or `release`, to filter runs and trigger release pipelines. Elsewhere it logs why it did nothing.
+  `WorkflowContext.AddCiBuildTag(tag)` does the same for a task of your own.
 
 ## 0.7.0
 

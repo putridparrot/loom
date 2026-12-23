@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using Microsoft.Extensions.Logging;
 
 namespace Loom.Core;
@@ -53,6 +54,7 @@ public sealed partial class Workflow(string name)
     private string? _userSecretsFile;
     private string? _defaultTargetName;
     private bool _continueOnError;
+    private bool _ciSummary = true;
     private IProcessRunner _processes = SystemProcessRunner.Instance;
 
     public string Name { get; } = name;
@@ -264,6 +266,17 @@ public sealed partial class Workflow(string name)
     public Workflow ContinueOnError(bool continueOnError = true)
     {
         _continueOnError = continueOnError;
+        return this;
+    }
+
+    /// <summary>
+    /// Whether to add a table of the run's targets, each one's result and time, and the steps that
+    /// failed, to the CI run's summary page when the run finishes: the job summary in GitHub Actions,
+    /// the Extensions tab in Azure Pipelines. On by default; <c>--no-ci-summary</c> turns it off for a run.
+    /// </summary>
+    public Workflow CiSummary(bool enabled = true)
+    {
+        _ciSummary = enabled;
         return this;
     }
 
@@ -588,9 +601,6 @@ public sealed partial class Workflow(string name)
             }
         }
 
-        // In Azure Pipelines, uploads the summary the run's steps wrote.
-        ci.FinishRun();
-
         var plan = waves.SelectMany(wave => wave).ToList();
         if (options.Skip.Count > 0)
         {
@@ -633,6 +643,20 @@ public sealed partial class Workflow(string name)
             logger.LogInformation("Workflow completed successfully.");
             exitCode = 0;
         }
+
+        // The run's own table goes last, under whatever its steps added; then, in Azure Pipelines,
+        // the summary is uploaded.
+        if ((options.CiSummary ?? _ciSummary) && plan.Count > 0)
+        {
+            var markdown = RunSummaryMarkdown(
+                RequestedTargets(options), plan, outcomes, finallyOutcome, failures, allowedFailures, exitCode, runClock.Elapsed);
+            if (ci.AppendSummary(redactor.Redact(markdown)))
+            {
+                logger.LogDebug("Added the run's summary to the CI run's summary page.");
+            }
+        }
+
+        ci.FinishRun();
 
         if (options.ReportPath is { } reportPath)
         {
@@ -1105,6 +1129,101 @@ public sealed partial class Workflow(string name)
         {
             logger.LogInformation("  {Target}  {Status}", name.PadRight(width), DescribeOutcome(outcome));
         }
+    }
+
+    /// <summary>At most this many failed steps are listed in the CI summary; the heading still counts them all.</summary>
+    internal const int MaxSummaryFailures = 20;
+
+    /// <summary>
+    /// Markdown for the CI run's summary page: a heading with the run's result and time, a table of
+    /// its targets, and the steps that failed, and failed but were allowed to.
+    /// </summary>
+    private string RunSummaryMarkdown(
+        IReadOnlyList<string> requested,
+        List<string> plan,
+        IReadOnlyDictionary<string, TargetOutcome> outcomes,
+        TargetOutcome? finallyOutcome,
+        List<StepFailure> failures,
+        List<StepRecord> allowedFailures,
+        int exitCode,
+        TimeSpan elapsed)
+    {
+        var (icon, result) = exitCode switch
+        {
+            0 => ("✅", "succeeded in"),
+            CancelledExitCode => ("⛔", "was cancelled after"),
+            _ => ("❌", "failed after"),
+        };
+
+        var markdown = new StringBuilder()
+            .Append(CultureInfo.InvariantCulture, $"### {icon} {SummaryText(Name)}: {SummaryText(string.Join(", ", requested))} {result} {FormatDuration(elapsed)}\n\n")
+            .Append("| Target | Result | Time |\n")
+            .Append("| --- | --- | ---: |\n");
+
+        var rows = plan.Select(name => (Name: name, Outcome: outcomes.TryGetValue(name, out var outcome) ? outcome : new TargetOutcome(TargetStatus.Cancelled, null))).ToList();
+        if (finallyOutcome is not null)
+        {
+            rows.Add((FinallyLabel, finallyOutcome));
+        }
+
+        foreach (var (name, outcome) in rows)
+        {
+            var status = outcome.Status switch
+            {
+                TargetStatus.Succeeded => "✅ succeeded",
+                TargetStatus.Failed => "❌ failed",
+                TargetStatus.SkippedCondition => "⏭️ skipped: condition not met",
+                TargetStatus.UpToDate => "✅ up to date",
+                TargetStatus.SkippedDependencyFailed => "⏭️ skipped: a dependency failed",
+                _ => outcome.Duration is null ? "➖ not run" : "⛔ cancelled",
+            };
+            var time = outcome.Duration is { } duration && outcome.Status is not (TargetStatus.SkippedCondition or TargetStatus.SkippedDependencyFailed or TargetStatus.UpToDate)
+                ? FormatDuration(duration)
+                : "";
+            markdown.Append(CultureInfo.InvariantCulture, $"| {SummaryText(name)} | {status} | {time} |\n");
+        }
+
+        AppendSteps(markdown, "Failed", failures.Select(failure => (failure.Target, failure.Step, failure.Error.Message)).ToList());
+        AppendSteps(markdown, "Failed, but allowed to", allowedFailures.Select(record => (record.Target, record.Step, record.Error ?? "")).ToList());
+        return markdown.ToString();
+
+        static void AppendSteps(StringBuilder markdown, string heading, List<(string Target, string Step, string Message)> steps)
+        {
+            if (steps.Count == 0)
+            {
+                return;
+            }
+
+            markdown.Append(CultureInfo.InvariantCulture, $"\n{heading}:\n\n");
+            foreach (var (target, step, message) in steps.Take(MaxSummaryFailures))
+            {
+                markdown.Append(CultureInfo.InvariantCulture, $"- **[{SummaryText(target)}] {SummaryText(step)}**: {SummaryText(Shorten(message))}\n");
+            }
+
+            if (steps.Count > MaxSummaryFailures)
+            {
+                markdown.Append(CultureInfo.InvariantCulture, $"- ...and {steps.Count - MaxSummaryFailures} more\n");
+            }
+        }
+
+        static string Shorten(string message) => message.Length <= 300 ? message : message[..297] + "...";
+    }
+
+    /// <summary>Text on one line, with the characters that would break a markdown table or start markup escaped.</summary>
+    private static string SummaryText(string text)
+    {
+        var escaped = new StringBuilder(text.Length);
+        foreach (var c in text.ReplaceLineEndings(" "))
+        {
+            if (c is '|' or '\\' or '`' or '*' or '_' or '[' or ']' or '<' or '>' or '#')
+            {
+                escaped.Append('\\');
+            }
+
+            escaped.Append(c);
+        }
+
+        return escaped.ToString();
     }
 
     private static string DescribeOutcome(TargetOutcome outcome) => outcome.Status switch
