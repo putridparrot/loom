@@ -231,6 +231,30 @@ same time, across all targets; `--max-parallel 1` runs one step at a time, which
 reading a log or debugging. A step waiting for a slot hasn't started: it doesn't count in its
 duration, and a failure elsewhere (in fail-fast mode) stops it from starting.
 
+**Targets that mustn't overlap: `.Exclusive(...)`.** Some targets don't depend on each other
+but can't run at the same time: two test suites that share a database, two targets writing the
+same output folder, two servers wanting the same port. Name the resource each one needs to
+itself, and Loom runs them one after the other, in whatever order they're ready, while
+everything else still runs alongside:
+
+```csharp
+.Target("api-tests", t => t.Exclusive("database").Step(...))
+.Target("worker-tests", t => t.Exclusive("database").Step(...))
+.Target("docs", t => t.Step(...))   // runs alongside either
+```
+
+In JSON it's `"exclusive": ["database"]` on the target. That's better than a `.DependsOn(...)`
+that isn't really there, which fixes an order, or `--max-parallel 1`, which slows everything.
+- A target takes its resources once its dependencies have finished, and keeps them until its
+  finally steps have run.
+- A target can name several resources, in any order, without risk of deadlock.
+- Names ignore case.
+- Waiting doesn't count in a target's time and holds no `--max-parallel` slot. The log says
+  `Target 'worker-tests' is waiting for 'database', which 'api-tests' is using.`
+- In fail-fast mode, a failure stops a waiting target from starting.
+- `--list` shows `[exclusive: database]`, and `--dry-run` says which targets in a wave take
+  turns.
+
 ### Running a step over a collection: `.ForEach(...)`
 
 `.ForEach(items, displayName, task)` adds one step per item instead of one step
@@ -724,8 +748,8 @@ Parameters (set with --set <name>=<value>):
   "workflow": "Loom self-build",
   "defaultTarget": "all",
   "targets": [
-    { "name": "test", "description": "Run every test project, in parallel", "default": false, "dependsOn": ["build"], "requires": [] },
-    { "name": "publish", "description": "Push artifacts/packages to nuget.org (needs NUGET_API_KEY)", "default": false, "dependsOn": [], "requires": ["nuget_api_key"] }
+    { "name": "test", "description": "Run every test project, in parallel", "default": false, "dependsOn": ["build"], "requires": [], "exclusive": [] },
+    { "name": "publish", "description": "Push artifacts/packages to nuget.org (needs NUGET_API_KEY)", "default": false, "dependsOn": [], "requires": ["nuget_api_key"], "exclusive": [] }
   ],
   "parameters": [
     { "name": "nuget_api_key", "description": "nuget.org API key for publish", "required": true, "requiredBy": ["publish"], "secret": true, "default": null, "fromEnvironment": "NUGET_API_KEY" }
@@ -1758,6 +1782,8 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
 - `description` is shown by `--list`, as `.Description(...)` is in C#.
 - `requires` lists parameters the target needs, as `.Requires(...)` does in C#, and a
   top-level `maxParallel` works like `.MaxParallel(n)`.
+- `exclusive` lists shared resources the target needs to itself, as `.Exclusive(...)` does in C#:
+  targets naming the same one never run at the same time (see [Parallelism](#parallelism)).
 - `incremental` works like `.Incremental(...)`:
   `"incremental": { "inputs": ["src/**/*.cs"], "outputs": ["dist/**"], "variables": ["configuration"] }`.
   `variables` is optional.

@@ -413,6 +413,18 @@ configured in the workflow: no set-up, and the same name in every repository.
   error; only a plain name picks a file, so `eu/west` or a `$(...)` template loads nothing. The
   log and `--dry-run` name the file.
 
+## 20. Targets that mustn't overlap
+
+Written 2026-12-23. **Decided:** a target names the resources it needs to itself
+(`.Exclusive("database")`, `"exclusive"` in JSON) rather than naming the targets it can't run
+with, so a new target only has to say what it uses.
+
+- [x] One lock per resource named by a target in the run. A target takes its locks once its
+  dependencies have finished, sorted by name so two targets can never each hold one the other
+  is waiting for, and holds them until its finally steps have run. Waiting is logged with the
+  holder, holds no `--max-parallel` slot and isn't counted in the target's time; in fail-fast
+  mode a failure cancels the wait. `--list`, `--list --json` and `--dry-run` show the resources.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.

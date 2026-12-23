@@ -273,6 +273,7 @@ public static class LoomSchema
             ["parallel"] = Described("boolean", "Run this target's steps concurrently instead of in order."),
             ["when"] = Described(Ref("conditions"), "Only run the target when every condition holds."),
             ["requires"] = Described(Ref("stringList"), "Parameters this target needs, so they're required only when it runs."),
+            ["exclusive"] = Described(Ref("stringList"), "Shared resources this target needs to itself, such as an output folder or a test database: targets that name the same one never run at the same time."),
             ["incremental"] = Ref("incremental"),
             ["steps"] = Ref("steps"),
             ["finally"] = Described(Ref("steps"), "Steps that run after the target's steps whatever happened, once one of them has started."),

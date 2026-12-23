@@ -55,6 +55,7 @@ public sealed partial class Workflow
 
                 t.DependsOn([.. target.DependsOn]);
                 t.Requires([.. target.Requires]);
+                t.Exclusive([.. target.Exclusive]);
 
                 if (target.Parallel)
                 {

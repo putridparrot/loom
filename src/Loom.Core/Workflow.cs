@@ -633,6 +633,13 @@ public sealed partial class Workflow(string name)
         var failedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var failuresLock = new object();
         var runs = new Dictionary<string, Task<bool>>(StringComparer.OrdinalIgnoreCase);
+
+        // One lock for each shared resource a target in the run names with Exclusive, and which target holds it.
+        var resourceLocks = waves.SelectMany(wave => wave)
+            .SelectMany(name => _targets[name].ExclusiveResources)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(resource => resource, _ => new SemaphoreSlim(1, 1), StringComparer.OrdinalIgnoreCase);
+        var resourceHolders = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var outcomes = new ConcurrentDictionary<string, TargetOutcome>(StringComparer.OrdinalIgnoreCase);
         TargetOutcome? finallyOutcome = null;
 
@@ -785,12 +792,58 @@ public sealed partial class Workflow(string name)
                 return false;
             }
 
-            var stopwatch = Stopwatch.StartNew();
-            var status = await RunTargetAsync(targetName).ConfigureAwait(false);
-            outcomes[targetName] = new TargetOutcome(status, status is TargetStatus.SkippedCondition or TargetStatus.UpToDate ? null : stopwatch.Elapsed);
+            // Its exclusive resources, one at a time in a fixed order, so two targets can never each
+            // hold one the other is waiting for. Waiting holds no --max-parallel slot, and the
+            // target's time starts once it has them.
+            var held = new List<string>();
+            try
+            {
+                foreach (var resource in _targets[targetName].ExclusiveResources.Order(StringComparer.OrdinalIgnoreCase))
+                {
+                    var gate = resourceLocks[resource];
+                    if (!gate.Wait(0))
+                    {
+                        logger.LogInformation(
+                            "Target '{Target}' is waiting for '{Resource}', which '{Holder}' is using.",
+                            targetName,
+                            resource,
+                            resourceHolders.TryGetValue(resource, out var holder) ? holder : "another target");
+                        await gate.WaitAsync(cancellation.Token).ConfigureAwait(false);
+                    }
 
-            // A target skipped by its condition isn't a failure: what depends on it still runs.
-            return status is TargetStatus.Succeeded or TargetStatus.SkippedCondition or TargetStatus.UpToDate;
+                    held.Add(resource);
+                    resourceHolders[resource] = targetName;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                ReleaseResources(held);
+                outcomes[targetName] = new TargetOutcome(TargetStatus.Cancelled, null);
+                return false;
+            }
+
+            try
+            {
+                var stopwatch = Stopwatch.StartNew();
+                var status = await RunTargetAsync(targetName).ConfigureAwait(false);
+                outcomes[targetName] = new TargetOutcome(status, status is TargetStatus.SkippedCondition or TargetStatus.UpToDate ? null : stopwatch.Elapsed);
+
+                // A target skipped by its condition isn't a failure: what depends on it still runs.
+                return status is TargetStatus.Succeeded or TargetStatus.SkippedCondition or TargetStatus.UpToDate;
+            }
+            finally
+            {
+                ReleaseResources(held);
+            }
+        }
+
+        void ReleaseResources(List<string> held)
+        {
+            foreach (var resource in held)
+            {
+                resourceHolders.TryRemove(resource, out _);
+                resourceLocks[resource].Release();
+            }
         }
 
         async Task<TargetStatus> RunTargetAsync(string targetName)
@@ -1379,6 +1432,11 @@ public sealed partial class Workflow(string name)
                 details.Add($"[depends on: {string.Join(", ", target.Dependencies)}]");
             }
 
+            if (target.ExclusiveResources.Count > 0)
+            {
+                details.Add($"[exclusive: {string.Join(", ", target.ExclusiveResources)}]");
+            }
+
             return string.Join(" ", details);
         }
 
@@ -1452,6 +1510,17 @@ public sealed partial class Workflow(string name)
             var wave = waves[waveIndex];
             var concurrencyNote = wave.Count > 1 ? " (these targets run concurrently)" : "";
             Console.WriteLine($"Wave {waveIndex + 1}{concurrencyNote}:");
+
+            // Targets in one wave that share a resource take turns, in whatever order they get to it.
+            foreach (var (resource, sharing) in wave
+                .SelectMany(name => _targets[name].ExclusiveResources.Select(resource => (Resource: resource, Target: name)))
+                .GroupBy(pair => pair.Resource, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1)
+                .Select(group => (group.Key, group.Select(pair => pair.Target).ToList())))
+            {
+                Console.WriteLine($"  {string.Join(", ", sharing)} take turns: each needs '{resource}' to itself");
+            }
+
 
             foreach (var targetName in wave)
             {

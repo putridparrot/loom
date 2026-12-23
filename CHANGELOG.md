@@ -7,6 +7,11 @@
   `loom.staging.env` from the working directory if one is there, in the same formats as
   `--variables`. `--set` and `--variables` win over it; it wins over user secrets, environment
   variables and defaults. The log and `--dry-run` say which file was read.
+- `.Exclusive("database")` on a target, or `"exclusive": ["database"]` in JSON, names a shared
+  resource it needs to itself: targets naming the same one never run at the same time, while
+  everything else still runs alongside. A target holds its resources from when its dependencies
+  finish until its finally steps have run; waiting is logged, and `--list` and `--dry-run` show
+  who shares what.
 
 ## 0.8.0
 
