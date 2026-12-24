@@ -31,7 +31,13 @@ public sealed record RunArguments
     public string? AffectedSince { get; init; }
 
     /// <summary>
-    /// With <see cref="AffectedSince"/>, whether uncommitted changes and untracked files count:
+    /// In a pull request build in Azure Pipelines or GitHub Actions, <see cref="AffectedSince"/> the
+    /// branch it would merge into (<c>--affected</c>). Anywhere else it's an error.
+    /// </summary>
+    public bool Affected { get; init; }
+
+    /// <summary>
+    /// With <see cref="AffectedSince"/> or <see cref="Affected"/>, whether uncommitted changes and untracked files count:
     /// <c>--uncommitted</c> or <c>--no-uncommitted</c>. Null means they do, except in CI.
     /// </summary>
     public bool? AffectedUncommitted { get; init; }
@@ -84,10 +90,11 @@ public sealed record RunArguments
           --no-deps                    Run only the requested targets, not what they depend on
           --affected-since <ref>       Run only the targets affected by what changed since this branch, tag
                                        or commit split from HEAD, and what they depend on
-          --uncommitted                With --affected-since: count uncommitted changes too (default, except
-                                       in CI; --no-uncommitted leaves them out)
+          --uncommitted                With --affected-since or --affected: count uncommitted changes too
+                                       (default, except in CI; --no-uncommitted leaves them out)
           --affected-files <file>      The same, for the changed files listed in this file, one per line
                                        (- reads standard input)
+          --affected                   In a pull request build: --affected-since its target branch
           --step <name>                Run only steps with this display name or task name
           --environment <name>         Shorthand for --set environment=<name>; also reads loom.<name>.json
                                        or loom.<name>.env, if there
@@ -102,7 +109,8 @@ public sealed record RunArguments
           --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
           --report <file>              Write a JSON report of the run: each target's and step's result
           --log-file <file>            Also write the full log, debug included, to this file (replacing it)
-          --list                       List the targets and parameters
+          --list                       List the targets and parameters (with --affected and the like, only
+                                       the targets that would run)
           --json                       With --list: print the list as JSON, for editors and other tools
           --graph                      Print the targets and their dependencies as a Mermaid flowchart
                                        (with --target, only what it pulls in)
@@ -155,6 +163,7 @@ public sealed record RunArguments
         var skip = new List<string>();
         var noDependencies = false;
         string? affectedSince = null;
+        var affected = false;
         bool? affectedUncommitted = null;
         string? affectedFiles = null;
         string? onlyStep = null;
@@ -192,6 +201,10 @@ public sealed record RunArguments
 
                 case "--affected-since":
                     affectedSince = RequireValue(args, ref i, "--affected-since");
+                    break;
+
+                case "--affected":
+                    affected = true;
                     break;
 
                 case "--uncommitted":
@@ -343,19 +356,20 @@ public sealed record RunArguments
             throw new LoomException("--graph can't be combined with --list or --dry-run.");
         }
 
-        if (affectedSince is not null && affectedFiles is not null)
+        var limits = (affected ? 1 : 0) + (affectedSince is null ? 0 : 1) + (affectedFiles is null ? 0 : 1);
+        if (limits > 1)
         {
-            throw new LoomException("--affected-since and --affected-files can't be combined; use one.");
+            throw new LoomException("--affected, --affected-since and --affected-files can't be combined; use one.");
         }
 
-        if (affectedUncommitted is not null && affectedSince is null)
+        if (affectedUncommitted is not null && affectedSince is null && !affected)
         {
-            throw new LoomException("--uncommitted and --no-uncommitted only work with --affected-since.");
+            throw new LoomException("--uncommitted and --no-uncommitted only work with --affected-since or --affected.");
         }
 
-        if ((affectedSince ?? affectedFiles) is not null && (list || graph))
+        if (limits > 0 && graph)
         {
-            throw new LoomException("--affected-since and --affected-files can't be combined with --list or --graph; --dry-run shows what would run.");
+            throw new LoomException("--graph can't show only what a change affects; use --list or --dry-run.");
         }
 
         // --set wins whatever the order on the command line; of the files, the later one wins.
@@ -380,6 +394,7 @@ public sealed record RunArguments
             Skip = skip,
             NoDependencies = noDependencies,
             AffectedSince = affectedSince,
+            Affected = affected,
             AffectedUncommitted = affectedUncommitted,
             AffectedFiles = affectedFiles is null || help ? null : ChangedFiles.ReadList(affectedFiles),
             OnlyStep = onlyStep,

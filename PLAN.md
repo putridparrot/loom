@@ -518,7 +518,7 @@ method in a shared library, documented in the README.
 
 ## Monorepos and git hooks: design (phases 27 to 30)
 
-Written 2026-12-23. Phase 27 was decided and started on 2026-12-24. Phases 28 to 30 are still
+Written 2026-12-23. Phase 27 was decided and built on 2026-12-24. Phases 28 to 30 are still
 proposed, with their open questions marked **To decide**.
 
 **The problem.** Git has one set of hooks per repository, but a monorepo holds many projects.
@@ -555,7 +555,7 @@ repos; it stays in the backlog.
 
 ## 27. Affected targets
 
-**In progress**, in three pull requests:
+**Done**, in three pull requests:
 
 1. The core: `paths`, `--affected-files`, `--affected-since`, choosing the targets, and "not
    affected" in the output.
@@ -621,8 +621,9 @@ combination its own.
 - [x] `project` / `.Project(...)` with `ProjectReference`s followed, and the default for included
   files.
 - [x] `affectsEverything`, with the workflow file and its includes always on it.
-- [ ] `--affected` in CI, and `--list --affected --json`.
-- [ ] A README section for a monorepo pipeline, and an Azure Pipelines example that fans out over
+- [x] `--affected` in CI, and `--list --affected --json`, which lists what the same command would run
+  without `--list`, and marks what only runs because another target needs it.
+- [x] A README section for a monorepo pipeline, and an Azure Pipelines example that fans out over
   `--list --affected --json`.
 - **Decided:** read `ProjectReference`s by parsing the XML, not by MSBuild evaluation, which is
   right more often but slower and a heavy dependency. `paths` is the way out for references set by

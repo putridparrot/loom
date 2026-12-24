@@ -258,11 +258,124 @@ public sealed class AffectedTests : IDisposable
     [Theory]
     [InlineData("--affected-since", "main", "--affected-files", "x")]
     [InlineData("--uncommitted")]
-    [InlineData("--affected-since", "main", "--list")]
+    [InlineData("--affected", "--affected-since", "main")]
+    [InlineData("--affected", "--affected-files", "x")]
+    [InlineData("--affected", "--graph")]
     [InlineData("--affected-since", "main", "--graph")]
     [InlineData("--affected-files", "no-such-file")]
     public void Parse_RejectsWhatCannotWork(params string[] args) =>
         Assert.Throws<LoomException>(() => RunArguments.Parse(args));
+
+    private async Task<JsonElement[]> ListedAsync(Workflow workflow, RunArguments options)
+    {
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(options with { List = true, Json = true }, null)));
+        Assert.Empty(_ran);
+        using var json = JsonDocument.Parse(output);
+        return [.. json.RootElement.GetProperty("targets").EnumerateArray().Select(target => target.Clone())];
+    }
+
+    private static string[] Names(IEnumerable<JsonElement> targets) => [.. targets.Select(target => target.GetProperty("name").GetString()!).Order()];
+
+    [Fact]
+    public async Task ListJson_HasTheTargetsThatWouldRun_AndWhichOnlyRunForAnother()
+    {
+        var targets = await ListedAsync(Monorepo(), Changed("apps/web/a.ts"));
+
+        Assert.Equal(["all", "restore", "web"], Names(targets));
+        Assert.Equal(["restore"], Names(targets.Where(target => !target.GetProperty("affected").GetBoolean())));
+        Assert.Equal("apps/web/a.ts changed", targets.Single(target => target.GetProperty("name").GetString() == "web").GetProperty("reason").GetString());
+
+        Assert.Empty(await ListedAsync(Monorepo(), Changed("docs/a.md")));
+        Assert.Equal(["api"], Names(await ListedAsync(Monorepo(), Changed("libs/core/a.cs") with { Target = "api", Skip = ["lib"] })));
+        Assert.All(await ListedAsync(Monorepo(), new RunArguments()), target => Assert.False(target.TryGetProperty("affected", out _)));
+    }
+
+    [Fact]
+    public async Task ListJson_RedactsASecretInAReason_ButNotInATargetsName()
+    {
+        var workflow = new Workflow("test").WithSecret("s", "hidden")
+            .Target("hidden", t => t.Paths("$(s)/**").Step("x", _ => Record("x")));
+
+        var target = Assert.Single(await ListedAsync(workflow, Changed("hidden/a")));
+
+        Assert.Equal("hidden", target.GetProperty("name").GetString());
+        Assert.Equal("***/a changed", target.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task ATargetBothNeededAndRequested_IsAffected_WhateverTheOrder()
+    {
+        foreach (var requested in (string[][])[["restore", "web"], ["web", "restore"]])
+        {
+            var targets = await ListedAsync(Monorepo(), Changed("apps/web/a.ts") with { Targets = requested });
+            Assert.All(targets, target => Assert.True(target.GetProperty("affected").GetBoolean()));
+        }
+    }
+
+    [Fact]
+    public async Task List_NeedsNoParameters_AndSaysWhatItWasWorkedOutFrom()
+    {
+        var workflow = Monorepo().WithParameter("required");
+
+        var output = await ConsoleCapture.CaptureAsync(async () => Assert.Equal(0, await workflow.RunAsync(Changed("apps/web/a.ts") with { List = true }, null)));
+
+        Assert.Contains("Targets that would run, for 1 changed file(s) given with --affected-files:", output);
+        Assert.Contains("  web", output);
+        Assert.DoesNotContain("  api", output);
+        Assert.Contains("required", output);
+    }
+
+    private static async Task WithEnvironmentAsync(Dictionary<string, string> variables, Func<Task> action)
+    {
+        foreach (var (name, value) in variables)
+        {
+            Environment.SetEnvironmentVariable(name, value);
+        }
+
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            foreach (var name in variables.Keys)
+            {
+                Environment.SetEnvironmentVariable(name, null);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("TF_BUILD", "SYSTEM_PULLREQUEST_TARGETBRANCH", "refs/heads/release/1.0", "origin/release/1.0")]
+    [InlineData("TF_BUILD", "SYSTEM_PULLREQUEST_TARGETBRANCH", "main", "origin/main")]
+    [InlineData("GITHUB_ACTIONS", "GITHUB_BASE_REF", "main", "origin/main")]
+    [InlineData("GITHUB_ACTIONS", "GITHUB_BASE_REF", "", null)]
+    [InlineData("GITHUB_ACTIONS", "SYSTEM_PULLREQUEST_TARGETBRANCH", "main", null)]
+    public Task ThePullRequestsTarget_ComesFromTheCiSystem(string system, string variable, string branch, string? expected) =>
+        WithEnvironmentAsync(new() { [system] = "true", [variable] = branch }, () =>
+        {
+            Assert.Equal(expected, CiEnvironment.PullRequestTarget());
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public async Task Affected_ComparesWithThePullRequestsTarget_AndIsAnErrorElsewhere()
+    {
+        var repository = await RepositoryAsync();
+        await GitAsync(repository, "update-ref", "refs/remotes/origin/main", "main");
+        var workflow = new Workflow("test")
+            .Target("new", t => t.Paths("new/**").Step("new", _ => Record("new")))
+            .Target("late", t => t.Paths("late.cs").Step("late", _ => Record("late")))
+            .Target("all", t => t.DependsOn("new", "late"))
+            .DefaultTarget("all");
+        var options = RunArguments.Parse(["--affected", "--ci", "none", "--working-directory", repository]);
+
+        await WithEnvironmentAsync(new() { ["GITHUB_ACTIONS"] = "true", ["GITHUB_BASE_REF"] = "main" }, async () =>
+            Assert.Equal(["new"], await Ran(workflow, options)));
+
+        _ran.Clear();
+        Assert.Contains("--affected-since origin/main", await Fails(workflow, options));
+    }
 
     [Theory]
     [InlineData("global.json")]
