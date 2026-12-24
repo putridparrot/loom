@@ -66,12 +66,11 @@ public sealed partial class Workflow
             var missing = await GitHooks.NotInstalledAsync(_hooks.Keys.Order(StringComparer.Ordinal), Path.GetFullPath(workflow), _processes, cancellationToken).ConfigureAwait(false);
             if (missing.Count > 0)
             {
-                var file = ChangedFiles.RelativePath(Directory.GetCurrentDirectory(), workflow);
                 Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(
                     logger,
                     "This workflow's git hooks aren't installed in this clone: {Hooks}. To install them, run: loom hooks install {File}",
                     string.Join(", ", missing),
-                    file.Contains(' ') ? $"\"{file}\"" : file);
+                    ForCommandLine(workflow));
             }
         }
         catch (Exception ex) when (ex is LoomException or IOException or UnauthorizedAccessException)

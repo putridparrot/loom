@@ -4,9 +4,12 @@ namespace Loom.Tasks.DotNet;
 
 /// <summary>Runs <c>dotnet restore</c>, typically once before builds and tests that pass <c>NoRestore</c>.</summary>
 [TaskDescription("Runs dotnet restore, typically once before builds and tests that set noRestore.")]
-public sealed class DotNetRestoreTask : ITask
+public sealed class DotNetRestoreTask : ITask, IRunsPrograms
 {
     public string Name => "dotnet-restore";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["dotnet"];
 
     /// <summary>The project or solution. Defaults to the one in the working directory.</summary>
     [TaskInput(Description = "The project or solution. Defaults to the one in the working directory.")]

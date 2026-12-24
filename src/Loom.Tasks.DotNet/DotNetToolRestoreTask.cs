@@ -7,9 +7,12 @@ namespace Loom.Tasks.DotNet;
 /// manifest (<c>.config/dotnet-tools.json</c>), usually as a build's first step.
 /// </summary>
 [TaskDescription("Runs dotnet tool restore, installing the local tools in the repository's tool manifest; usually a build's first step.")]
-public sealed class DotNetToolRestoreTask : ITask
+public sealed class DotNetToolRestoreTask : ITask, IRunsPrograms
 {
     public string Name => "dotnet-tool-restore";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["dotnet"];
 
     /// <summary>The tool manifest, relative to the working directory. Defaults to the one <c>dotnet</c> finds.</summary>
     [TaskInput(Description = "The tool manifest, relative to the working directory. Defaults to the one dotnet finds (.config/dotnet-tools.json).")]

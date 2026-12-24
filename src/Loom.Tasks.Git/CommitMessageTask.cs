@@ -12,7 +12,7 @@ namespace Loom.Tasks.Git;
 /// </summary>
 /// <remarks>Merges, reverts, and <c>fixup!</c> and <c>squash!</c> commits always pass, since git writes their messages.</remarks>
 [TaskDescription("Checks that commit messages are conventional commits, such as feat(api): add paging. In a commit-msg hook it checks the message being committed; elsewhere, such as in CI, the commits since a branch or tag.")]
-public sealed class CommitMessageTask : ITask
+public sealed class CommitMessageTask : ITask, IRunsPrograms
 {
     private const string MessageFileVariable = "hook.message_file";
 
@@ -20,6 +20,9 @@ public sealed class CommitMessageTask : ITask
         ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"];
 
     public string Name => "commit-message";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["git"];
 
     /// <summary>The repository, relative to the working directory. Defaults to <c>.</c>.</summary>
     [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]

@@ -25,11 +25,22 @@ internal static class GitHooks
     /// <summary>True when hooks are turned off with <c>LOOM_HOOKS=0</c>, or this is a CI run, where they'd repeat the pipeline.</summary>
     public static bool TurnedOff => Environment.GetEnvironmentVariable("LOOM_HOOKS") == "0" || CiEnvironment.Detect() != CiSystem.None;
 
+    /// <summary>How a workflow's hooks are set up in a clone.</summary>
+    /// <param name="NotInstalled">Those that git won't run.</param>
+    /// <param name="OtherPath">Where git takes its hooks from, if another tool has them: it may run Loom itself.</param>
+    /// <param name="InRepository">False where there's no repository, or git couldn't say.</param>
+    public sealed record State(IReadOnlyList<string> NotInstalled, string? OtherPath = null, bool InRepository = true);
+
     /// <summary>
     /// Those of <paramref name="hooks"/> that git won't run for this workflow. None where another tool
     /// has git's hooks, since it may run Loom itself, or where there's no repository.
     /// </summary>
     public static async Task<IReadOnlyList<string>> NotInstalledAsync(
+        IEnumerable<string> hooks, string workflow, IProcessRunner processes, CancellationToken cancellationToken) =>
+        (await StateAsync(hooks, workflow, processes, cancellationToken).ConfigureAwait(false)).NotInstalled;
+
+    /// <summary>Whether <paramref name="hooks"/> are installed in the clone a workflow is in.</summary>
+    public static async Task<State> StateAsync(
         IEnumerable<string> hooks, string workflow, IProcessRunner processes, CancellationToken cancellationToken)
     {
         // A linked worktree has a .git file rather than a folder.
@@ -42,20 +53,25 @@ internal static class GitHooks
 
         if (root is null)
         {
-            return [];
+            return new State([], InRepository: false);
         }
 
         var git = new GitQuery("Checking the git hooks", folder, processes, cancellationToken);
         var (exitCode, hooksPath, _) = await git.RunAsync("config", "--get", "core.hooksPath").ConfigureAwait(false);
 
         // 1 is "not set"; anything else means git couldn't say.
-        if (exitCode > 1 || (exitCode == 0 && hooksPath != InstalledPath))
+        if (exitCode > 1)
         {
-            return [];
+            return new State([], InRepository: false);
+        }
+
+        if (exitCode == 0 && hooksPath != InstalledPath)
+        {
+            return new State([], hooksPath);
         }
 
         var name = Quote(ChangedFiles.RelativePath(root, workflow));
-        return hooks.Where(hook => exitCode == 1 || !IsInstalled(Path.Combine(root, InstalledPath, hook), name)).ToList();
+        return new State(hooks.Where(hook => exitCode == 1 || !IsInstalled(Path.Combine(root, InstalledPath, hook), name)).ToList());
     }
 
     /// <summary>Whether an installed script runs a workflow, given <see cref="Quote">as the script has it</see>.</summary>

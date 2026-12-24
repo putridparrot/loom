@@ -14,12 +14,15 @@ namespace Loom.Tasks.Azure;
 /// <c>docker-build</c> and <c>docker-push</c> work against the registry.
 /// </summary>
 [TaskDescription("Logs Docker in to an Azure Container Registry with a short-lived token from the Azure CLI's signed-in identity (az acr login --expose-token), so no registry password is stored; the token never reaches the log or a command line.")]
-public sealed class AcrLoginTask : ITask
+public sealed class AcrLoginTask : ITask, IRunsPrograms
 {
     /// <summary>The user name ACR expects with a token from <c>--expose-token</c>.</summary>
     internal const string TokenUser = "00000000-0000-0000-0000-000000000000";
 
     public string Name => "acr-login";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["az", "docker"];
 
     /// <summary>The registry's name, e.g. <c>myregistry</c>, or its login server, <c>myregistry.azurecr.io</c>. Required.</summary>
     [TaskInput(Required = true, Description = "The registry's name, e.g. myregistry, or its login server, myregistry.azurecr.io.")]

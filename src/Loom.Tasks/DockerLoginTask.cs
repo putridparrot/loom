@@ -8,9 +8,12 @@ namespace Loom.Tasks;
 /// so it is also redacted from the log.
 /// </summary>
 [TaskDescription("Runs docker login, passing the password on standard input so it never appears on a command line. Give the password as a secret variable so it is also redacted from the log.")]
-public sealed class DockerLoginTask : ITask
+public sealed class DockerLoginTask : ITask, IRunsPrograms
 {
     public string Name => "docker-login";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["docker"];
 
     /// <summary>The registry, e.g. <c>myregistry.azurecr.io</c> or <c>ghcr.io</c>. Defaults to Docker Hub.</summary>
     [TaskInput(Description = "The registry, e.g. myregistry.azurecr.io or ghcr.io. Defaults to Docker Hub.")]

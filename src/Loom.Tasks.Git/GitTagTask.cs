@@ -7,9 +7,12 @@ namespace Loom.Tasks.Git;
 /// needs <c>user.name</c> and <c>user.email</c> set in git. Push it with <see cref="GitPushTask"/>.
 /// </summary>
 [TaskDescription("Runs git tag to tag a commit; annotated when a message is given. Push it with git-push.")]
-public sealed class GitTagTask : ITask
+public sealed class GitTagTask : ITask, IRunsPrograms
 {
     public string Name => "git-tag";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["git"];
 
     /// <summary>The repository, relative to the workflow's working directory. Defaults to <c>.</c>.</summary>
     [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]

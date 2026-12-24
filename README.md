@@ -661,6 +661,10 @@ Problems (a real run would fail):
 Found 2 problems.
 ```
 
+A program that a step would run but this machine doesn't have is listed under `Not on this
+machine:`. That isn't a problem with the plan, which may be for a build agent, so it doesn't
+change the exit code; [`loom doctor`](#checking-a-machine-loom-doctor) checks more, and does.
+
 An inline C# step may set any variable, so a `$(name)` that only it could have set is listed
 under `Unknown until run:` rather than as a problem. A task that sets variables says which ones
 by implementing `ISetsVariables` (see [Plugins](#plugins-adding-a-task-without-looms-source));
@@ -902,6 +906,58 @@ flowchart LR
 Put it in a ` ```mermaid ` block and GitHub, GitLab and Azure DevOps draw it; or save it as a
 `.mmd` file for other tools. With `--target`, the graph shows only what that run would include,
 honouring `--skip` and `--no-deps`. Like `--list`, it runs nothing and needs no parameters.
+
+### Checking a machine: `loom doctor`
+
+`loom doctor` checks that a machine has what a workflow needs, without running any of it: on a new
+laptop, on a build agent, or when a step fails for want of something. Without a file, it checks the
+workflow in the current directory. `--doctor` does the same without the tool:
+`dotnet run workflow.loom.cs -- --doctor`.
+
+```text
+$ loom doctor
+Shop: checking that this machine can run target 'build'
+
+  ok    Loom       0.14.0
+  ok    .NET SDK   10.0.100 (global.json asks for 10.0.100)
+  FAIL  npm        not found; needed by 'build'
+                   Install Node.js: https://nodejs.org/en/download
+  ok    docker     /usr/bin/docker
+  warn  az         not found; only 'deploy' would use it
+                   Install the Azure CLI: https://learn.microsoft.com/cli/azure/install-azure-cli
+  warn  api_key    this parameter has no value; only 'deploy' would use it
+                   Use --set api_key=<value>, or set the environment variable SHOP_KEY.
+  warn  git hooks  not installed in this clone: pre-commit
+                   Run: loom hooks install workflow.loom.cs
+
+Found 1 problem, 3 warnings.
+```
+
+It checks:
+
+- the programs the steps run, on the `PATH`: `git`, `docker`, `az`, and whatever `exec` is given;
+- the .NET SDK, if a step runs `dotnet` or it's a C# workflow, by asking `dotnet` whether it has
+  one that `global.json` allows;
+- that each parameter has a value, from `--set`, a file, an environment variable or a default;
+- that the workflow's git hooks are installed in this clone (not in CI, where they don't run);
+- for a C# workflow, that it uses the same version of Loom as the `loom` command.
+
+What the default target needs is a failure if it's missing, and the exit code is 1. What only
+other targets need is a warning, so a laptop that builds needn't be able to deploy. Name a target
+to check what that takes, with the options you'd run it with:
+`loom doctor --target deploy --environment staging`. With no default target, it checks them all.
+
+A few more things to know:
+
+- What only runs if a condition holds is a warning, and so are hooks and Loom's own version.
+- It looks for programs but doesn't start them, other than `dotnet` and `git`. It can't tell that
+  Docker isn't running, or that nobody has signed in to Azure.
+- It can't see what an inline C# step runs, so it lists those under `Not checked:`. A plugin's task
+  says what it runs by implementing `IRunsPrograms` (see [Plugins](#plugins-adding-a-task-without-looms-source)).
+- A C# workflow has to start to be checked. If it can't, because of the SDK for example, that's the
+  one thing `loom doctor` reports. It needs Loom 0.14.0 or later in its `#:package` lines.
+- `--json` prints the same for tools: `ok`, then `checks`, each with a `name`, a `status` (`ok`,
+  `warning` or `fail`), a `message` and a `fix` or null, then `notChecked`.
 
 ### Choosing what runs: `--target`, `--skip` and `--no-deps`
 
@@ -2501,6 +2557,9 @@ loom hooks uninstall                Remove them
 loom hooks list [<file>...]         Show the workflows' hooks and whether they're installed
 loom hooks run <hook> [<file>]      Run a hook's targets, as git would
                                     (--verbose: with all their output)
+loom doctor [<file>] [options]      Check that this machine has what a workflow needs: programs, the
+                                    .NET SDK, parameters and git hooks (--target <name>: for that
+                                    target; --json: for tools)
 loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
 loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
 loom schema [--output <file>] [--plugins <dir>]
@@ -2534,7 +2593,9 @@ Options for 'run':
   --log-file <file>            Also write the full log, debug included, to this file (replacing it)
   --list                       List the targets and parameters (with --affected and the like, only
                                the targets that would run)
-  --json                       With --list: print the list as JSON, for editors and other tools
+  --doctor                     Check that this machine has what the targets need: programs, the .NET SDK,
+                               parameters and git hooks
+  --json                       With --list or --doctor: print it as JSON, for editors and other tools
   --graph                      Print the targets and their dependencies as a Mermaid flowchart
                                (with --target, only what it pulls in)
   --ci <auto|none|azure|github>
@@ -2722,8 +2783,15 @@ public sealed class StampTask : ITask, ISetsVariables
 }
 ```
 
-`[TaskDescription]`, `Description` and `ISetsVariables` arrived in 0.3.0; with an older
-`LoomRunner.Core`, leave them out.
+A task that starts other programs says which in the same way, by implementing `IRunsPrograms`, so
+`loom doctor` and `--dry-run` can tell whether a machine has them:
+
+```csharp
+public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["terraform"];
+```
+
+`[TaskDescription]`, `Description` and `ISetsVariables` arrived in 0.3.0, and `IRunsPrograms` in
+0.14.0; with an older `LoomRunner.Core`, leave them out.
 
 **Testing a task.** Add the `LoomRunner.Testing` package to your test project, at the same
 version as `LoomRunner.Core`. Its `TaskHarness` runs a task the way a workflow step does: give it

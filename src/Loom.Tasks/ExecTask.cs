@@ -11,7 +11,7 @@ namespace Loom.Tasks;
 /// and error handling; until then, <c>exec</c> covers it.
 /// </summary>
 [TaskDescription("Runs any external program: the escape hatch for tools without a task of their own, such as helm, kubectl, az or a deploy script.")]
-public sealed class ExecTask : ITask, ISetsVariables
+public sealed class ExecTask : ITask, ISetsVariables, IRunsPrograms
 {
     public string Name => "exec";
 
@@ -151,6 +151,10 @@ public sealed class ExecTask : ITask, ISetsVariables
             }
         }
     }
+
+    /// <summary>The <c>command</c>.</summary>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) =>
+        (Command.IsSet ? Command.Template : inputs.GetValueOrDefault("command")) is { } command ? [command] : [];
 
     internal IReadOnlyList<string> ResolveArguments(StepContext context) => ResolveArguments(Options(context));
 

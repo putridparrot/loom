@@ -11,9 +11,12 @@ namespace Loom.Tasks.Azure;
 /// into the step's. Tags, build arguments and the Dockerfile are given as for <c>docker-build</c>.
 /// </summary>
 [TaskDescription("Builds an image in an Azure Container Registry and pushes it there (az acr build), so the agent needs no Docker daemon. Runs as the Azure CLI's signed-in identity and streams ACR's build log.")]
-public sealed class AcrBuildTask : ITask
+public sealed class AcrBuildTask : ITask, IRunsPrograms
 {
     public string Name => "acr-build";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["az"];
 
     /// <summary>The registry's name, e.g. <c>myregistry</c>, or its login server, <c>myregistry.azurecr.io</c>. Required.</summary>
     [TaskInput(Required = true, Description = "The registry's name, e.g. myregistry, or its login server, myregistry.azurecr.io.")]

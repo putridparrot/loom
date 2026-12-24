@@ -4,9 +4,12 @@ namespace Loom.Tasks.DotNet;
 
 /// <summary>Runs <c>dotnet pack</c> to produce NuGet packages.</summary>
 [TaskDescription("Runs dotnet pack to produce NuGet packages.")]
-public sealed class DotNetPackTask : ITask
+public sealed class DotNetPackTask : ITask, IRunsPrograms
 {
     public string Name => "dotnet-pack";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["dotnet"];
 
     /// <summary>The project or solution to pack. Required.</summary>
     [TaskInput(Required = true, Description = "The project or solution to pack.")]

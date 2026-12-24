@@ -13,11 +13,14 @@ namespace Loom.Tasks.DotNet;
 /// merged into one Cobertura report and published the same way.
 /// </summary>
 [TaskDescription("Runs dotnet test on one or more projects or solutions, one after another, and reports every failure together; with publishResults, publishes the results to the CI system (the Tests tab in Azure Pipelines, and a table on the run summary in both Azure Pipelines and GitHub Actions); with publishCoverage, merges the code coverage into one Cobertura report and publishes that too.")]
-public sealed class DotNetTestTask : ITask
+public sealed class DotNetTestTask : ITask, IRunsPrograms
 {
     private const string DefaultResultsDirectory = "TestResults";
 
     public string Name => "dotnet-test";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["dotnet"];
 
     /// <summary>The projects or solutions to test. Required. The input is named <c>project</c>.</summary>
     [TaskInput(Name = "project", Required = true, Description = "The projects or solutions to test.")]

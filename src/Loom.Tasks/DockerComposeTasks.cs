@@ -8,9 +8,12 @@ namespace Loom.Tasks;
 /// in a <c>Finally</c>, so the services are stopped even when a step fails.
 /// </summary>
 [TaskDescription("Runs docker compose up in the background, by default waiting until every service is running and healthy. Pair it with docker-compose-down in finally, so the services stop even when a step fails.")]
-public sealed class DockerComposeUpTask : ITask
+public sealed class DockerComposeUpTask : ITask, IRunsPrograms
 {
     public string Name => "docker-compose-up";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["docker"];
 
     /// <summary>Compose files, one <c>--file</c> each. Defaults to the one <c>docker compose</c> finds (<c>compose.yaml</c>). The input is named <c>file</c>.</summary>
     [TaskInput(Name = "file", Description = "Compose files, one --file each. Defaults to the one docker compose finds (compose.yaml).")]
@@ -74,9 +77,12 @@ public sealed class DockerComposeUpTask : ITask
 
 /// <summary>Runs <c>docker compose down</c>, stopping and removing what <see cref="DockerComposeUpTask"/> started.</summary>
 [TaskDescription("Runs docker compose down, stopping and removing what docker-compose-up started.")]
-public sealed class DockerComposeDownTask : ITask
+public sealed class DockerComposeDownTask : ITask, IRunsPrograms
 {
     public string Name => "docker-compose-down";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["docker"];
 
     /// <summary>The same compose files as <c>docker-compose-up</c>. The input is named <c>file</c>.</summary>
     [TaskInput(Name = "file", Description = "The same compose files as docker-compose-up.")]

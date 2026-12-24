@@ -18,7 +18,7 @@ namespace Loom.Tasks.Git;
 /// changes the changelog itself is left out, since whoever made it has written its entry.
 /// </remarks>
 [TaskDescription("Adds the conventional commits since the last release to the Unreleased section of CHANGELOG.md, grouped by type, leaving what's there as it is. Sets changelog_added to the number of entries added.")]
-public sealed class ChangelogUpdateTask : ITask, ISetsVariables
+public sealed class ChangelogUpdateTask : ITask, IRunsPrograms, ISetsVariables
 {
     private const string AddedVariable = "changelog_added";
     private const string Breaking = "Breaking changes";
@@ -29,6 +29,9 @@ public sealed class ChangelogUpdateTask : ITask, ISetsVariables
     private static readonly Regex Tag = new(@"(`[^`]*`)|<(?=[A-Za-z/!])", RegexOptions.CultureInvariant, Timeout);
 
     public string Name => "changelog-update";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["git"];
 
     /// <summary>The changelog, relative to the working directory. Made if it isn't there. Defaults to <c>CHANGELOG.md</c>.</summary>
     [TaskInput(Description = "The changelog, relative to the working directory. Made if it isn't there. Defaults to CHANGELOG.md.")]

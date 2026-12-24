@@ -8,9 +8,12 @@ namespace Loom.Tasks.Git;
 /// <see cref="EnvironmentVariables"/> (<c>GIT_CONFIG_*</c>) rather than putting it in a URL.
 /// </summary>
 [TaskDescription("Runs git push, using the credentials git is already configured with.")]
-public sealed class GitPushTask : ITask
+public sealed class GitPushTask : ITask, IRunsPrograms
 {
     public string Name => "git-push";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["git"];
 
     /// <summary>The repository, relative to the workflow's working directory. Defaults to <c>.</c>.</summary>
     [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]

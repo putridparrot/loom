@@ -4,9 +4,12 @@ namespace Loom.Tasks.Git;
 
 /// <summary>Runs <c>git checkout</c> in an existing repository.</summary>
 [TaskDescription("Runs git checkout in an existing repository.")]
-public sealed class GitCheckoutTask : ITask
+public sealed class GitCheckoutTask : ITask, IRunsPrograms
 {
     public string Name => "git-checkout";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["git"];
 
     /// <summary>The repository, relative to the workflow's working directory. Defaults to <c>.</c>.</summary>
     [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]

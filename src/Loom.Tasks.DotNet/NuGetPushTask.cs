@@ -4,9 +4,12 @@ namespace Loom.Tasks.DotNet;
 
 /// <summary>Runs <c>dotnet nuget push</c> for each package.</summary>
 [TaskDescription("Runs dotnet nuget push for each package.")]
-public sealed class NuGetPushTask : ITask
+public sealed class NuGetPushTask : ITask, IRunsPrograms
 {
     public string Name => "nuget-push";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["dotnet"];
 
     /// <summary>
     /// Package files, absolute or relative to the working directory; each may use wildcards

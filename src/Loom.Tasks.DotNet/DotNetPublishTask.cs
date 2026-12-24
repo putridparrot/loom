@@ -4,9 +4,12 @@ namespace Loom.Tasks.DotNet;
 
 /// <summary>Runs <c>dotnet publish</c> to produce a deployable app.</summary>
 [TaskDescription("Runs dotnet publish to produce an app ready to deploy.")]
-public sealed class DotNetPublishTask : ITask
+public sealed class DotNetPublishTask : ITask, IRunsPrograms
 {
     public string Name => "dotnet-publish";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["dotnet"];
 
     /// <summary>The project to publish. Required.</summary>
     [TaskInput(Required = true, Description = "The project to publish.")]
