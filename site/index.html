@@ -138,6 +138,17 @@
   ul.checks li { position: relative; padding-left: 28px; color: var(--muted); }
   ul.checks li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 12px; height: 7px; border-left: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(-45deg); }
 
+  /* ---- Examples ---- */
+  .examples .switch { flex-wrap: wrap; }
+  .example { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 40px; align-items: start; margin-top: 14px; }
+  @media (max-width: 920px) { .example { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+  .example h3 { margin: 0 0 10px; font-size: 22px; letter-spacing: -0.02em; }
+  .example p { margin: 0; color: var(--muted); }
+  .example li code { white-space: nowrap; }
+  .example .run { margin: 26px 0 16px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13px; }
+  .example .about a { color: var(--accent); font-size: 14.5px; text-underline-offset: 3px; }
+  .example .panel pre { max-height: 620px; overflow: auto; font-size: 13px; }
+
   /* ---- Tasks table ---- */
   .tasks { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
   .row { display: grid; grid-template-columns: 220px minmax(0, 1fr); border-bottom: 1px solid var(--border); }
@@ -187,6 +198,7 @@
       <a href="#file">The pattern</a>
       <a href="#weave">The weave</a>
       <a href="#features">Features</a>
+      <a href="#examples">Examples</a>
       <a href="#tasks">Tasks</a>
       <a href="#start">Get started</a>
       <a href="https://github.com/putridparrot/loom#readme">Docs</a>
@@ -336,6 +348,290 @@
       <div class="feature"><span class="num">10</span><h3>A picture of the build</h3><p><code>--graph</code> prints the targets and what they depend on as a Mermaid flowchart, which GitHub draws in a README or pull request.</p></div>
       <div class="feature"><span class="num">11</span><h3>Tasks you can test</h3><p>Write your own task, then test it with <code>LoomRunner.Testing</code>: give it inputs, fake the programs it runs, and check what it logged.</p></div>
       <div class="feature"><span class="num">12</span><h3>Git hooks that match CI</h3><p>Run the same targets before a commit or push, for only the files in it. A formatter's fixes go into the commit, and each project in a repository can have its own hooks.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- Each example is a file in samples/website, which a test compares with what's here. -->
+<section id="examples">
+  <div class="wrap examples">
+    <div class="eyebrow">// real workflows</div>
+    <h2>Whole files, for real jobs.</h2>
+    <p class="intro">Each of these is a complete workflow. Copy the closest one, and change the names.</p>
+    <div class="switch" role="tablist" aria-label="Examples">
+      <button role="tab" aria-selected="true" aria-controls="ex-library" id="ex-t-library">NuGet library</button>
+      <button role="tab" aria-selected="false" aria-controls="ex-database" id="ex-t-database">API and database</button>
+      <button role="tab" aria-selected="false" aria-controls="ex-monorepo" id="ex-t-monorepo">.NET and JavaScript</button>
+      <button role="tab" aria-selected="false" aria-controls="ex-deploy" id="ex-t-deploy">Deploy</button>
+    </div>
+    <div class="example" id="ex-library" role="tabpanel" aria-labelledby="ex-t-library">
+      <div class="about">
+        <h3>Release a library from a tag</h3>
+        <p>Tests, packs and publishes a package. Tag a commit <code>v1.4.0</code>, and that is the version.</p>
+        <ul class="checks">
+          <li>Fails if the tests cover less than 80% of the lines</li>
+          <li>Takes the release notes from <code>CHANGELOG.md</code>, and stops before publishing if they are missing</li>
+          <li>Needs the keys only for a release, and hides them in the log</li>
+        </ul>
+<pre class="run"><span class="g">$</span> dotnet run nuget-library.loom.cs
+<span class="g">$</span> dotnet run nuget-library.loom.cs -- \
+    --target release</pre>
+        <a href="https://github.com/putridparrot/loom/blob/main/samples/website/nuget-library.loom.cs">nuget-library.loom.cs on GitHub</a>
+      </div>
+      <div class="panel"><button class="copy">Copy</button>
+<pre tabindex="0" data-sample="nuget-library.loom.cs"><span class="k">#:package</span> LoomRunner.Core@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks.DotNet@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks.Git@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks.GitHub@0.12.0
+
+<span class="k">using</span> Loom.Core;
+<span class="k">using</span> Loom.Tasks;
+<span class="k">using</span> Loom.Tasks.DotNet;
+<span class="k">using</span> Loom.Tasks.Git;
+<span class="k">using</span> Loom.Tasks.GitHub;
+
+<span class="k">return</span> <span class="k">await</span> <span class="k">new</span> <span class="t">Workflow</span>(<span class="s">"Acme.Json"</span>)
+    .WithParameter(<span class="s">"nuget_api_key"</span>, fromEnvironment: <span class="s">"NUGET_API_KEY"</span>, secret: <span class="k">true</span>)
+    .WithParameter(<span class="s">"github_token"</span>, fromEnvironment: <span class="s">"GITHUB_TOKEN"</span>, secret: <span class="k">true</span>)
+
+    .Target(<span class="s">"test"</span>, t =&gt; t
+        .Step(<span class="s">"Test"</span>, <span class="k">new</span> <span class="t">DotNetTestTask</span>
+        {
+            Projects = [<span class="s">"Acme.Json.slnx"</span>],
+            PublishResults = <span class="k">true</span>,
+            MinimumCoverage = <span class="s">"80"</span>,
+        }))
+
+    <span class="c">// v1.4.0 gives 1.4.0; three commits later gives 1.4.1-alpha.3.</span>
+    .Target(<span class="s">"pack"</span>, t =&gt; t
+        .DependsOn(<span class="s">"test"</span>)
+        .Step(<span class="s">"Clean"</span>, <span class="k">new</span> <span class="t">CleanDirectoryTask</span> { Directories = [<span class="s">"artifacts"</span>] })
+        .Step(<span class="s">"Version"</span>, <span class="k">new</span> <span class="t">GitVersionTask</span>())
+        .Step(<span class="s">"Pack $(build_version)"</span>, <span class="k">new</span> <span class="t">DotNetPackTask</span>
+        {
+            Project = <span class="s">"src/Acme.Json/Acme.Json.csproj"</span>,
+            Output = <span class="s">"artifacts"</span>,
+            Version = <span class="s">"$(build_version)"</span>,
+        }))
+
+    .Target(<span class="s">"release"</span>, t =&gt; t
+        .DependsOn(<span class="s">"pack"</span>)
+        .Requires(<span class="s">"nuget_api_key"</span>, <span class="s">"github_token"</span>)
+        .Step(<span class="s">"Read the changelog"</span>, <span class="k">new</span> <span class="t">ReleaseNotesTask</span> { Version = <span class="s">"$(build_version)"</span> })
+        .Step(<span class="s">"Push to nuget.org"</span>, <span class="k">new</span> <span class="t">NuGetPushTask</span>
+        {
+            Packages = [<span class="s">"artifacts/*.nupkg"</span>],
+            Source = <span class="s">"https://api.nuget.org/v3/index.json"</span>,
+            ApiKey = <span class="s">"$(nuget_api_key)"</span>,
+            SkipDuplicate = <span class="k">true</span>,
+        }, retries: 2)
+        .Step(<span class="s">"GitHub release"</span>, <span class="k">new</span> <span class="t">GitHubReleaseTask</span>
+        {
+            Tag = <span class="s">"v$(build_version)"</span>,
+            Notes = <span class="s">"$(release_notes)"</span>,
+            Files = [<span class="s">"artifacts/*.nupkg"</span>],
+            Token = <span class="s">"$(github_token)"</span>,
+        }))
+
+    .DefaultTarget(<span class="s">"test"</span>)
+    .RunAsync(args);</pre>
+      </div>
+    </div>
+    <div class="example" id="ex-database" role="tabpanel" aria-labelledby="ex-t-database" hidden>
+      <div class="about">
+        <h3>Test an API against a real database</h3>
+        <p>Starts PostgreSQL in Docker, applies the migrations, runs the integration tests, and cleans up. It expects a <code>db</code> service with a health check in <code>compose.yaml</code>, and <code>dotnet-ef</code> in the tool manifest.</p>
+        <ul class="checks">
+          <li>Unit and integration tests run side by side after one build</li>
+          <li>The database goes away afterwards, even if the tests fail or you press Ctrl+C</li>
+          <li>Works the same on a laptop and a CI agent: both only need .NET and Docker</li>
+        </ul>
+<pre class="run"><span class="g">$</span> dotnet run api-and-database.loom.cs
+<span class="g">$</span> dotnet run api-and-database.loom.cs -- \
+    --target unit</pre>
+        <a href="https://github.com/putridparrot/loom/blob/main/samples/website/api-and-database.loom.cs">api-and-database.loom.cs on GitHub</a>
+      </div>
+      <div class="panel"><button class="copy">Copy</button>
+<pre tabindex="0" data-sample="api-and-database.loom.cs"><span class="k">#:package</span> LoomRunner.Core@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks.DotNet@0.12.0
+
+<span class="k">using</span> Loom.Core;
+<span class="k">using</span> Loom.Tasks;
+<span class="k">using</span> Loom.Tasks.DotNet;
+
+<span class="k">return</span> <span class="k">await</span> <span class="k">new</span> <span class="t">Workflow</span>(<span class="s">"Orders"</span>)
+    .WithVariable(<span class="s">"db"</span>, <span class="s">"Host=localhost;Port=5433;Database=orders;Username=postgres;Password=local-only"</span>)
+
+    .Target(<span class="s">"build"</span>, t =&gt; t
+        .Step(<span class="s">"Build"</span>, <span class="k">new</span> <span class="t">DotNetBuildTask</span> { Project = <span class="s">"Orders.slnx"</span> }))
+
+    <span class="c">// These two don't depend on each other, so they run side by side.</span>
+    .Target(<span class="s">"unit"</span>, t =&gt; t
+        .DependsOn(<span class="s">"build"</span>)
+        .Step(<span class="s">"Unit tests"</span>, <span class="k">new</span> <span class="t">DotNetTestTask</span>
+        {
+            Projects = [<span class="s">"tests/Orders.UnitTests/Orders.UnitTests.csproj"</span>],
+            NoBuild = <span class="k">true</span>,
+        }))
+
+    .Target(<span class="s">"integration"</span>, t =&gt; t
+        .DependsOn(<span class="s">"build"</span>)
+        <span class="c">// Waits until the database's health check passes.</span>
+        .Step(<span class="s">"Start the database"</span>, <span class="k">new</span> <span class="t">DockerComposeUpTask</span> { Services = [<span class="s">"db"</span>] })
+        .Step(<span class="s">"Restore dotnet-ef"</span>, <span class="k">new</span> <span class="t">DotNetToolRestoreTask</span>())
+        .Step(<span class="s">"Apply migrations"</span>, <span class="k">new</span> <span class="t">ExecTask</span>
+        {
+            Command = <span class="s">"dotnet"</span>,
+            Arguments = [<span class="s">"ef"</span>, <span class="s">"database"</span>, <span class="s">"update"</span>, <span class="s">"--project"</span>, <span class="s">"src/Orders.Api"</span>, <span class="s">"--connection"</span>, <span class="s">"$(db)"</span>],
+        })
+        .Step(<span class="s">"Integration tests"</span>, <span class="k">new</span> <span class="t">DotNetTestTask</span>
+        {
+            Projects = [<span class="s">"tests/Orders.IntegrationTests/Orders.IntegrationTests.csproj"</span>],
+            NoBuild = <span class="k">true</span>,
+            EnvironmentVariables = [<span class="s">"ConnectionStrings__Orders=$(db)"</span>],
+        }, timeout: <span class="t">TimeSpan</span>.FromMinutes(5))
+        <span class="c">// Runs whatever happened above, including Ctrl+C.</span>
+        .Finally(f =&gt; f
+            .Step(<span class="s">"Remove the database"</span>, <span class="k">new</span> <span class="t">DockerComposeDownTask</span> { Volumes = <span class="k">true</span> })))
+
+    .Target(<span class="s">"test"</span>, t =&gt; t.DependsOn(<span class="s">"unit"</span>, <span class="s">"integration"</span>))
+    .DefaultTarget(<span class="s">"test"</span>)
+    .RunAsync(args);</pre>
+      </div>
+    </div>
+    <div class="example" id="ex-monorepo" role="tabpanel" aria-labelledby="ex-t-monorepo" hidden>
+      <div class="about">
+        <h3>Two projects in one repository</h3>
+        <p>A .NET API and a JavaScript front end, each formatted and tested only when it changes. This one is JSON, which needs the <code>loom</code> tool.</p>
+        <ul class="checks">
+          <li>A commit formats the files in it, and includes the fixes</li>
+          <li>A push runs the tests of the projects it changes</li>
+          <li>A pull request build can do the same, with <code>--affected</code></li>
+        </ul>
+<pre class="run"><span class="g">$</span> loom hooks install
+<span class="g">$</span> loom run monorepo.loom.json \
+    --affected-since origin/main</pre>
+        <a href="https://github.com/putridparrot/loom/blob/main/samples/website/monorepo.loom.json">monorepo.loom.json on GitHub</a>
+      </div>
+      <div class="panel"><button class="copy">Copy</button>
+<pre tabindex="0" data-sample="monorepo.loom.json">{
+  <span class="t">"name"</span>: <span class="s">"Shop"</span>,
+  <span class="t">"variables"</span>: { <span class="t">"hook.files"</span>: <span class="s">"."</span> },
+  <span class="t">"affectsEverything"</span>: [<span class="s">"global.json"</span>, <span class="s">"Directory.Build.props"</span>],
+  <span class="t">"hooks"</span>: {
+    <span class="t">"pre-commit"</span>: { <span class="t">"targets"</span>: [<span class="s">"format-api"</span>, <span class="s">"format-web"</span>], <span class="t">"restage"</span>: <span class="k">true</span> },
+    <span class="t">"pre-push"</span>: { <span class="t">"targets"</span>: [<span class="s">"test"</span>] }
+  },
+  <span class="t">"targets"</span>: {
+    <span class="t">"format-api"</span>: {
+      <span class="t">"paths"</span>: [<span class="s">"src/Api/**/*.cs"</span>],
+      <span class="t">"steps"</span>: [
+        { <span class="t">"task"</span>: <span class="s">"exec"</span>,
+          <span class="t">"inputs"</span>: { <span class="t">"command"</span>: <span class="s">"dotnet"</span>, <span class="t">"workingDirectory"</span>: <span class="s">"src/Api"</span>,
+                      <span class="t">"arguments"</span>: [<span class="s">"format"</span>, <span class="s">"whitespace"</span>, <span class="s">"--include"</span>, <span class="s">"$(hook.files)"</span>] } }
+      ]
+    },
+    <span class="t">"format-web"</span>: {
+      <span class="t">"paths"</span>: [<span class="s">"apps/web/**/*.{js,ts,css}"</span>],
+      <span class="t">"steps"</span>: [
+        { <span class="t">"task"</span>: <span class="s">"exec"</span>,
+          <span class="t">"inputs"</span>: { <span class="t">"command"</span>: <span class="s">"npx"</span>, <span class="t">"workingDirectory"</span>: <span class="s">"apps/web"</span>,
+                      <span class="t">"arguments"</span>: [<span class="s">"prettier"</span>, <span class="s">"--write"</span>, <span class="s">"$(hook.files)"</span>] } }
+      ]
+    },
+    <span class="t">"test-api"</span>: {
+      <span class="t">"project"</span>: <span class="s">"tests/Api.Tests/Api.Tests.csproj"</span>,
+      <span class="t">"steps"</span>: [
+        { <span class="t">"task"</span>: <span class="s">"dotnet-test"</span>, <span class="t">"inputs"</span>: { <span class="t">"project"</span>: <span class="s">"tests/Api.Tests/Api.Tests.csproj"</span> } }
+      ]
+    },
+    <span class="t">"test-web"</span>: {
+      <span class="t">"paths"</span>: [<span class="s">"apps/web/**"</span>],
+      <span class="t">"steps"</span>: [
+        { <span class="t">"task"</span>: <span class="s">"exec"</span>,
+          <span class="t">"inputs"</span>: { <span class="t">"command"</span>: <span class="s">"npm"</span>, <span class="t">"workingDirectory"</span>: <span class="s">"apps/web"</span>, <span class="t">"arguments"</span>: [<span class="s">"test"</span>] } }
+      ]
+    },
+    <span class="t">"test"</span>: { <span class="t">"dependsOn"</span>: [<span class="s">"test-api"</span>, <span class="s">"test-web"</span>] }
+  },
+  <span class="t">"defaultTarget"</span>: <span class="s">"test"</span>
+}</pre>
+      </div>
+    </div>
+    <div class="example" id="ex-deploy" role="tabpanel" aria-labelledby="ex-t-deploy" hidden>
+      <div class="about">
+        <h3>Deploy to staging, then production</h3>
+        <p>Builds an image, deploys it with Helm and checks the site answers. Production gets the image that staging has been running.</p>
+        <ul class="checks">
+          <li>Asks before production, and in CI refuses to run without <code>--yes</code></li>
+          <li>The deploy fails if the site isn't healthy within two minutes</li>
+          <li>Both environments share the same few lines of C#</li>
+        </ul>
+<pre class="run"><span class="g">$</span> dotnet run deploy.loom.cs
+<span class="g">$</span> dotnet run deploy.loom.cs -- \
+    --target production --set version=1.4.0</pre>
+        <a href="https://github.com/putridparrot/loom/blob/main/samples/website/deploy.loom.cs">deploy.loom.cs on GitHub</a>
+      </div>
+      <div class="panel"><button class="copy">Copy</button>
+<pre tabindex="0" data-sample="deploy.loom.cs"><span class="k">#:package</span> LoomRunner.Core@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks.Git@0.12.0
+
+<span class="k">using</span> Loom.Core;
+<span class="k">using</span> Loom.Tasks;
+<span class="k">using</span> Loom.Tasks.Git;
+
+<span class="k">const</span> <span class="k">string</span> Image = <span class="s">"ghcr.io/acme/shop"</span>;
+
+<span class="k">return</span> <span class="k">await</span> <span class="k">new</span> <span class="t">Workflow</span>(<span class="s">"Shop"</span>)
+    .WithParameter(<span class="s">"registry_user"</span>, fromEnvironment: <span class="s">"REGISTRY_USER"</span>)
+    .WithParameter(<span class="s">"registry_token"</span>, fromEnvironment: <span class="s">"REGISTRY_TOKEN"</span>, secret: <span class="k">true</span>)
+    .WithParameter(<span class="s">"version"</span>, <span class="s">"The version to put into production, e.g. 1.4.0"</span>)
+
+    .Target(<span class="s">"image"</span>, t =&gt; t
+        .Requires(<span class="s">"registry_user"</span>, <span class="s">"registry_token"</span>)
+        .Step(<span class="s">"Version"</span>, <span class="k">new</span> <span class="t">GitVersionTask</span>())
+        .Step(<span class="s">"Build the image"</span>, <span class="k">new</span> <span class="t">DockerBuildTask</span> { Tags = [Image + <span class="s">":$(build_version)"</span>] })
+        .Step(<span class="s">"Log in"</span>, <span class="k">new</span> <span class="t">DockerLoginTask</span>
+        {
+            Registry = <span class="s">"ghcr.io"</span>,
+            Username = <span class="s">"$(registry_user)"</span>,
+            Password = <span class="s">"$(registry_token)"</span>,
+        })
+        .Step(<span class="s">"Push"</span>, <span class="k">new</span> <span class="t">DockerPushTask</span> { Tags = [Image + <span class="s">":$(build_version)"</span>] }, retries: 2))
+
+    .Target(<span class="s">"staging"</span>, t =&gt; t
+        .DependsOn(<span class="s">"image"</span>)
+        .Step(<span class="s">"Deploy"</span>, Deploy(<span class="s">"staging"</span>, <span class="s">"$(build_version)"</span>))
+        .Step(<span class="s">"Check it's up"</span>, Healthy(<span class="s">"https://staging.shop.example/health"</span>)))
+
+    <span class="c">// The image staging has been running, not a new build.</span>
+    .Target(<span class="s">"production"</span>, t =&gt; t
+        .Requires(<span class="s">"version"</span>)
+        .RequireConfirmation(<span class="s">"Put $(version) into production?"</span>)
+        .Step(<span class="s">"Deploy"</span>, Deploy(<span class="s">"production"</span>, <span class="s">"$(version)"</span>))
+        .Step(<span class="s">"Check it's up"</span>, Healthy(<span class="s">"https://shop.example/health"</span>)))
+
+    .DefaultTarget(<span class="s">"staging"</span>)
+    .RunAsync(args);
+
+<span class="c">// It's C#, so steps you repeat can be a function.</span>
+<span class="k">static</span> <span class="t">ITask</span> Deploy(<span class="k">string</span> environment, <span class="k">string</span> version) =&gt; <span class="k">new</span> <span class="t">ExecTask</span>
+{
+    Command = <span class="s">"helm"</span>,
+    Arguments =
+    [
+        <span class="s">"upgrade"</span>, <span class="s">"--install"</span>, <span class="s">"shop"</span>, <span class="s">"deploy/chart"</span>, <span class="s">"--wait"</span>,
+        <span class="s">"--namespace"</span>, environment,
+        <span class="s">"--values"</span>, <span class="s">$"deploy/{environment}.yaml"</span>,
+        <span class="s">"--set"</span>, <span class="s">$"image.tag={version}"</span>,
+    ],
+};
+
+<span class="k">static</span> <span class="t">ITask</span> Healthy(<span class="k">string</span> url) =&gt; <span class="k">new</span> <span class="t">WaitForHttpTask</span> { Url = url, TimeoutSeconds = 120 };</pre>
+      </div>
     </div>
   </div>
 </section>
@@ -612,15 +908,17 @@
     svg.setAttribute('viewBox', `0 0 1000 ${bottom + 40}`);
   })();
 
-  // C# / JSON switch.
-  const tabs = document.querySelectorAll('.switch button');
-  tabs.forEach(tab => tab.addEventListener('click', () => {
-    tabs.forEach(other => {
-      const selected = other === tab;
-      other.setAttribute('aria-selected', String(selected));
-      document.getElementById(other.getAttribute('aria-controls')).hidden = !selected;
-    });
-  }));
+  // The examples and the C# / JSON switch: each shows one of its panels.
+  document.querySelectorAll('.switch').forEach(group => {
+    const tabs = group.querySelectorAll('button');
+    tabs.forEach(tab => tab.addEventListener('click', () => {
+      tabs.forEach(other => {
+        const selected = other === tab;
+        other.setAttribute('aria-selected', String(selected));
+        document.getElementById(other.getAttribute('aria-controls')).hidden = !selected;
+      });
+    }));
+  });
 
   // Copy buttons copy the plain text of their code, or of the element data-copy names.
   document.querySelectorAll('.copy').forEach(button => button.addEventListener('click', async () => {
