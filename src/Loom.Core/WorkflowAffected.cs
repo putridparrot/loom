@@ -77,7 +77,14 @@ public sealed partial class Workflow
         // a change to a dependency affects what needs it, whether or not the dependency itself runs.
         var order = ResolveWaves(options with { Skip = [], NoDependencies = false }).SelectMany(wave => wave).ToList();
         var known = PatternVariables(options, variables, templated, order);
-        return SelectAffected(changes, RequestedTargets(options), order, known, workingDirectory, inHook: options.HookFiles is not null);
+        return SelectAffected(changes, RequestedTargets(options), order, known, workingDirectory, options.HookFiles is null ? null : FilesOfItsOwn(changes, options.HookNotIn));
+    }
+
+    /// <summary>The files that aren't in another workflow's folder.</summary>
+    private static List<string> FilesOfItsOwn(ChangedFiles changes, IReadOnlyList<string> otherFolders)
+    {
+        var prefixes = otherFolders.Select(folder => folder.TrimEnd('/') + "/").ToList();
+        return changes.Files.Where(file => !prefixes.Any(prefix => file.StartsWith(prefix, FileGlob.PathComparison))).ToList();
     }
 
     /// <summary>A copy of the variables with those the patterns use resolved, as the run would resolve them.</summary>
@@ -103,9 +110,9 @@ public sealed partial class Workflow
     /// Whatever runs also needs everything it depends on.
     /// </summary>
     private AffectedPlan SelectAffected(
-        ChangedFiles changes, IReadOnlyList<string> requested, List<string> order, IReadOnlyDictionary<string, string> variables, string workingDirectory, bool inHook)
+        ChangedFiles changes, IReadOnlyList<string> requested, List<string> order, IReadOnlyDictionary<string, string> variables, string workingDirectory, List<string>? hookFilesOfItsOwn)
     {
-        var hookFiles = inHook ? new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase) : null;
+        var hookFiles = hookFilesOfItsOwn is not null ? new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase) : null;
         var reasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -120,8 +127,8 @@ public sealed partial class Workflow
             var scope = ScopeOf(target, variables, workingDirectory, warnings);
             if (hookFiles is not null)
             {
-                // One that doesn't say which files it's about gets them all.
-                hookFiles[name] = scope.Description is null ? changes.Files : scope.Changed(changes, workingDirectory).Distinct(StringComparer.Ordinal).ToList();
+                // One that doesn't say which files it's about gets them all, but for other workflows'.
+                hookFiles[name] = scope.Description is null ? hookFilesOfItsOwn! : scope.Changed(changes, workingDirectory).Distinct(StringComparer.Ordinal).ToList();
             }
 
             if (affectsAll is not null)
@@ -142,6 +149,10 @@ public sealed partial class Workflow
             else if (scope.Description is not null)
             {
                 reasons[name] = $"no changed file {scope.Description}";
+            }
+            else if (target.Steps.Count > 0 && hookFilesOfItsOwn is { Count: 0 } && changes.Files.Count > 0)
+            {
+                reasons[name] = "every changed file is in another workflow's folder";
             }
             else if (target.Steps.Count > 0)
             {

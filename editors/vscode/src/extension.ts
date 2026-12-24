@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { LoomNotFoundError, toolPackage } from './loomCli';
 import { RunDiagnostics } from './runDiagnostics';
 import { createTask, LoomTaskProvider, taskType, useReportDirectory } from './tasks';
-import { TargetNode, TargetsView } from './targetsView';
+import { HookNode, TargetNode, TargetsView } from './targetsView';
 import { WorkflowStore } from './workflowStore';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -15,6 +15,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.tasks.registerTaskProvider(taskType, new LoomTaskProvider(store)),
     vscode.commands.registerCommand('loom.runTarget', (node?: TargetNode) => runTarget(store, node, false)),
     vscode.commands.registerCommand('loom.dryRun', (node?: TargetNode) => runTarget(store, node, true)),
+    vscode.commands.registerCommand('loom.runHook', (node: HookNode) => runHook(node)),
     vscode.commands.registerCommand('loom.refresh', () => store.refresh()),
     vscode.commands.registerCommand('loom.installTool', () => installTool(store)),
   );
@@ -30,6 +31,11 @@ async function runTarget(store: WorkflowStore, node: TargetNode | undefined, dry
     return;
   }
   await vscode.tasks.executeTask(await createTask(picked.file, picked.target, dryRun));
+}
+
+/** Runs a hook's targets as git would, for the staged files or what else it's about. Only from the view. */
+async function runHook(node: HookNode): Promise<void> {
+  await vscode.tasks.executeTask(await createTask(node.file, undefined, false, node.hook.name));
 }
 
 async function pickTarget(store: WorkflowStore, dryRun: boolean): Promise<{ file: vscode.Uri; target: string } | undefined> {

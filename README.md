@@ -1013,7 +1013,9 @@ CI runs:
 }
 ```
 
-Then, once in each clone, with the [`loom` tool](#packages) installed:
+That's in the workflow, so it's shared with everyone and changes with the branch. It does nothing
+until git calls Loom, which each person sets up once in their own clone, since git never shares hooks.
+With the [`loom` tool](#packages) installed:
 
 ```
 loom hooks install                  # the only workflow in this folder, or name it
@@ -1035,6 +1037,8 @@ loom hooks uninstall
 - `install` writes a script for each hook to `.loom/hooks` at the repository's root, which git
   ignores, and points git's `core.hooksPath` there. Run it again after adding a hook; changing a
   hook's targets needs nothing. Each `git worktree` needs its own install.
+- Until the hooks are installed, running the workflow says so, with the command to use. It doesn't in
+  CI, with `LOOM_HOOKS=0`, or if another tool has set `core.hooksPath`.
 - Hooks already in `.git/hooks`, such as Git LFS's, still run, before Loom's. If `core.hooksPath` is
   already set, by Husky for example, `install` stops and says so; `--force` replaces it, and
   `uninstall` puts it back.
@@ -1074,6 +1078,71 @@ A step can work on just the hook's files, and a formatter's fixes can go into th
   If they change a file that also has changes you haven't staged, the commit stops, since adding it
   would commit those too: stage or stash them first. New files that a target makes aren't added.
 - In `commit-msg` and `prepare-commit-msg`, `$(hook.message_file)` is the file with the commit message.
+
+#### Git hooks in a monorepo
+
+Git has one set of hooks for the whole repository. With one workflow at the root, each project's
+targets say which files they're about, so a commit runs only what it touches. Here an API in .NET and
+a front end in JavaScript share a `pre-commit` hook:
+
+```json
+{
+  "variables": { "hook.files": "." },
+  "hooks": {
+    "pre-commit": { "targets": ["format-api", "format-web"], "restage": true },
+    "pre-push": { "targets": ["test-api", "test-web"] }
+  },
+  "targets": {
+    "format-api": {
+      "paths": ["src/Api/**/*.cs"],
+      "steps": [ { "task": "exec", "inputs": { "command": "dotnet", "workingDirectory": "src/Api", "arguments": ["format", "whitespace", "--include", "$(hook.files)"] } } ]
+    },
+    "test-api": {
+      "project": "tests/Api.Tests/Api.Tests.csproj",
+      "steps": [ { "task": "dotnet-test", "inputs": { "project": "tests/Api.Tests/Api.Tests.csproj" } } ]
+    },
+    "format-web": {
+      "paths": ["apps/web/**/*.js", "apps/web/**/*.ts"],
+      "steps": [ { "task": "exec", "inputs": { "command": "npx", "workingDirectory": "apps/web", "arguments": ["prettier", "--write", "$(hook.files)"] } } ]
+    },
+    "test-web": {
+      "paths": ["apps/web/**"],
+      "steps": [ { "task": "exec", "inputs": { "command": "npm", "workingDirectory": "apps/web", "arguments": ["test"] } } ]
+    }
+  }
+}
+```
+
+Projects can keep their targets in their own files and [`include`](#sharing-targets-between-projects-include)
+them, or have a workflow each, with its own hooks:
+
+```
+loom hooks install apps/web/web.loom.json src/Api/api.loom.json
+```
+
+- Each hook runs every workflow that has it, one after the other, and stops at the first that fails.
+- Installing a workflow keeps those already installed, so `loom hooks install` in one project's folder
+  doesn't undo another's. `loom hooks uninstall` removes them all.
+- A target that doesn't say which files it's about doesn't run for a change in another workflow's
+  folder, unless its own workflow is in a folder above that one.
+
+#### Moving from Husky, Husky.Net or lefthook
+
+Make each command a target, name the targets in `hooks`, remove the old tool as below, then run
+`loom hooks install`. Everyone else does the last two steps in their clone after pulling:
+`git config --unset core.hooksPath` (or `lefthook uninstall`), then `loom hooks install`.
+
+| | Where the commands are | Staged files | Adding fixes to the commit | Removing it |
+| --- | --- | --- | --- | --- |
+| Loom | `hooks` and `targets` | `$(hook.files)` | `"restage": true` | `loom hooks uninstall` |
+| Husky, lint-staged | `.husky/pre-commit`; `lint-staged` in `package.json` | added to the end of the command | automatic | `git config --unset core.hooksPath`, delete `.husky`, and take `husky` out of `package.json`, including its `prepare` script, which would set it up again |
+| Husky.Net | `.husky/pre-commit`, `.husky/task-runner.json` | `${staged}` | `git add` in a task | `git config --unset core.hooksPath`, delete `.husky`, take `Husky` out of the tool manifest, and any target that runs `husky install` out of the project files |
+| lefthook | `lefthook.yml` | `{staged_files}` | `stage_fixed: true` | `lefthook uninstall`, since its scripts are in `.git/hooks` and would still run before Loom's |
+
+- A `glob` or `include` pattern becomes the target's `paths`, relative to the workflow's folder. Braces
+  match nothing in Loom, so `*.{js,ts}` becomes two patterns: `**/*.js` and `**/*.ts`.
+- lint-staged hides unstaged changes in a partly staged file while it runs. Loom doesn't: it checks the
+  file as it is on disk, and with `restage` stops the commit if a target changes it.
 
 ### Run summary
 
@@ -2298,10 +2367,10 @@ dotnet run --project src/Loom.Cli -- run myapp.loom.json --target docker --set b
 loom run <file> [options]           Run a workflow: a *.loom.json project file, or a C# one
                                     (*.loom.cs), which needs the .NET 10 SDK
 loom <file> [options]               The same, for a file ending in .json or .cs
-loom hooks install [<file>]         Set up git hooks that run the workflow's targets, for this clone
-                                    (--force: replace another tool's)
+loom hooks install [<file>...]      Set up git hooks that run the workflows' targets, for this clone,
+                                    keeping those already installed (--force: replace another tool's)
 loom hooks uninstall                Remove them
-loom hooks list [<file>]            Show the workflow's hooks and whether they're installed
+loom hooks list [<file>...]         Show the workflows' hooks and whether they're installed
 loom hooks run <hook> [<file>]      Run a hook's targets, as git would
                                     (--verbose: with all their output)
 loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does

@@ -55,8 +55,17 @@ public sealed record RunArguments
     /// <summary>The arguments git gave the hook: <c>--hook-arg</c>, repeatable.</summary>
     public IReadOnlyList<string> HookArguments { get; init; } = [];
 
+    /// <summary>
+    /// Folders of other workflows with hooks, relative to the working directory: <c>--hook-not-in</c>, repeatable.
+    /// Files there don't count for a target that doesn't say which files it's about.
+    /// </summary>
+    public IReadOnlyList<string> HookNotIn { get; init; } = [];
+
     /// <summary>What git wrote to the hook's standard input, for a test; null reads the real one.</summary>
     internal string? HookInput { get; init; }
+
+    /// <summary>This is a hook's run, once <see cref="Hook"/> has been worked out.</summary>
+    internal bool InHook { get; init; }
 
     /// <summary>A line per target, with a target's own output only if it fails, as a hook shows.</summary>
     internal bool Brief { get; init; }
@@ -137,6 +146,7 @@ public sealed record RunArguments
                                        running at once don't interleave (--no-group-output: as it happens)
           --hook <name>                Run a git hook's targets, for the files it's about; 'loom hooks' uses it
                                        (--hook-arg <value>: an argument git gave the hook; repeatable)
+                                       (--hook-not-in <folder>: another workflow's folder; repeatable)
           --yes, -y                    Run targets that need confirmation without asking (for CI)
           --help, -h                   Show this help
         """;
@@ -181,6 +191,7 @@ public sealed record RunArguments
         var noDependencies = false;
         string? hook = null;
         var hookArguments = new List<string>();
+        var hookNotIn = new List<string>();
         string? affectedSince = null;
         var affected = false;
         bool? affectedUncommitted = null;
@@ -228,6 +239,10 @@ public sealed record RunArguments
 
                 case "--hook-arg":
                     hookArguments.Add(RequireValue(args, ref i, "--hook-arg"));
+                    break;
+
+                case "--hook-not-in":
+                    hookNotIn.Add(RequireValue(args, ref i, "--hook-not-in"));
                     break;
 
                 case "--affected":
@@ -427,6 +442,7 @@ public sealed record RunArguments
             NoDependencies = noDependencies,
             Hook = hook,
             HookArguments = hookArguments,
+            HookNotIn = hookNotIn,
             AffectedSince = affectedSince,
             Affected = affected,
             AffectedUncommitted = affectedUncommitted,

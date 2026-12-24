@@ -52,6 +52,34 @@ public sealed partial class Workflow
         return this;
     }
 
+    /// <summary>Says so when a run's workflow has git hooks that this clone doesn't, as a fresh one doesn't.</summary>
+    private async Task WarnOfHooksNotInstalledAsync(RunArguments options, Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken)
+    {
+        // A test's fake process runner shouldn't see a git command that isn't the workflow's.
+        if (_hooks.Count == 0 || options.InHook || GitHooks.TurnedOff || _processes is not SystemProcessRunner || _workflowFiles is not [var workflow, ..])
+        {
+            return;
+        }
+
+        try
+        {
+            var missing = await GitHooks.NotInstalledAsync(_hooks.Keys.Order(StringComparer.Ordinal), Path.GetFullPath(workflow), _processes, cancellationToken).ConfigureAwait(false);
+            if (missing.Count > 0)
+            {
+                var file = ChangedFiles.RelativePath(Directory.GetCurrentDirectory(), workflow);
+                Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(
+                    logger,
+                    "This workflow's git hooks aren't installed in this clone: {Hooks}. To install them, run: loom hooks install {File}",
+                    string.Join(", ", missing),
+                    file.Contains(' ') ? $"\"{file}\"" : file);
+            }
+        }
+        catch (Exception ex) when (ex is LoomException or IOException or UnauthorizedAccessException)
+        {
+            // Without git, say. Not worth failing a run for.
+        }
+    }
+
     private async Task<int> RunHookAsync(RunArguments options, Microsoft.Extensions.Logging.ILogger? logger, CancellationToken cancellationToken)
     {
         try
@@ -126,6 +154,7 @@ public sealed partial class Workflow
         return options with
         {
             Hook = null,
+            InHook = true,
             Targets = hook.Targets,
             HookFiles = files,
             VariableOverrides = overrides,

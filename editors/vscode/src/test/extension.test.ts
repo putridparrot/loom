@@ -1,5 +1,7 @@
 import * as assert from 'node:assert';
 import * as vscode from 'vscode';
+import { TargetsView } from '../targetsView';
+import { WorkflowStore } from '../workflowStore';
 
 // Runs inside VS Code, with test-fixtures/workspace open (see .vscode-test.mjs).
 suite('extension', () => {
@@ -11,7 +13,7 @@ suite('extension', () => {
 
   test('registers its commands', async () => {
     const commands = await vscode.commands.getCommands(true);
-    for (const command of ['loom.runTarget', 'loom.dryRun', 'loom.refresh', 'loom.installTool']) {
+    for (const command of ['loom.runTarget', 'loom.dryRun', 'loom.runHook', 'loom.refresh', 'loom.installTool']) {
       assert.ok(commands.includes(command), command);
     }
   });
@@ -50,6 +52,24 @@ suite('extension', () => {
       assert.strictEqual(build.name, 'build - demo.loom.json');
       assert.strictEqual(build.detail, 'Say hello');
       assert.strictEqual(build.group?.id, vscode.TaskGroup.Build.id);
+    });
+
+    test("lists a project's git hooks after its targets", async () => {
+      const store = new WorkflowStore();
+      try {
+        const view = new TargetsView(store);
+        const demo = (await view.getChildren()).find((node) => node.kind === 'workflow' && node.file.path.endsWith('/demo.loom.json'));
+        const items = (await view.getChildren(demo)).map((node) => view.getTreeItem(node));
+        assert.deepStrictEqual(
+          items.map((item) => [item.label, item.contextValue]),
+          [
+            ['build', 'loomTarget'],
+            ['pre-commit', 'loomHook'],
+          ],
+        );
+      } finally {
+        store.dispose();
+      }
     });
 
     test("shows a failed step in the Problems panel, on the step's line", async () => {

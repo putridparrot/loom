@@ -15,6 +15,9 @@
 - `.Hook("pre-commit", ["format"], restage: true)`, or `"restage": true` in JSON, adds what the targets
   change in the staged files to the commit. It stops the commit instead if a file they change also
   has changes that aren't staged.
+- Several workflows in one repository can each have hooks: `loom hooks install web.loom.json api.loom.json`.
+  Installing one keeps the others, and a change in one's folder doesn't run another's targets.
+- Running a workflow whose git hooks aren't installed in this clone says so, except in CI.
 - `--list --json` has the workflow's `hooks`.
 
 ## 0.11.0
