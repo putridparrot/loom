@@ -6,6 +6,7 @@ using System.Xml.Linq;
 namespace Loom.Cli.Tests;
 
 /// <summary>The "dotnet new loom" template in templates/Loom.Templates.</summary>
+[Collection(RepositoryPaths.BuildsLoomFromSource)]
 public partial class TemplateTests
 {
     private static readonly string TemplateDirectory = Path.Combine(RepositoryPaths.Root(), "templates", "Loom.Templates", "content", "workflow");
@@ -71,7 +72,7 @@ public partial class TemplateTests
         };
 
         // dotnet test sets these for its own SDK; the child picks its SDK from global.json instead.
-        foreach (var name in new[] { "MSBuildExtensionsPath", "MSBuildSDKsPath", "MSBUILD_EXE_PATH", "DOTNET_HOST_PATH", "MSBuildLoadMicrosoftTargetsReadOnly" })
+        foreach (var name in RepositoryPaths.SdkVariables)
         {
             start.Environment.Remove(name);
         }

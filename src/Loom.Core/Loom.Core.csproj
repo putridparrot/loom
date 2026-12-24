@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Loom.Core.Tests" />
+    <!-- 'loom hooks' shares which hooks there are and when they're off. "loom" is Loom.Cli's assembly name. -->
+    <InternalsVisibleTo Include="loom" />
     <!-- TaskHarness redacts secrets the way a run does; the redactor stays internal. -->
     <InternalsVisibleTo Include="Loom.Testing" />
   </ItemGroup>

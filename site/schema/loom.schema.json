@@ -18,6 +18,55 @@
         }
       ]
     },
+    "hooks": {
+      "description": "Git hooks and the targets each runs, once 'loom hooks install' has set them up. Only the targets the hook's files affect run.",
+      "type": "object",
+      "properties": {
+        "pre-commit": {
+          "$ref": "#/definitions/hook"
+        },
+        "prepare-commit-msg": {
+          "$ref": "#/definitions/hook"
+        },
+        "commit-msg": {
+          "$ref": "#/definitions/hook"
+        },
+        "post-commit": {
+          "$ref": "#/definitions/hook"
+        },
+        "pre-merge-commit": {
+          "$ref": "#/definitions/hook"
+        },
+        "post-merge": {
+          "$ref": "#/definitions/hook"
+        },
+        "pre-push": {
+          "$ref": "#/definitions/hook"
+        },
+        "pre-rebase": {
+          "$ref": "#/definitions/hook"
+        },
+        "post-rewrite": {
+          "$ref": "#/definitions/hook"
+        },
+        "post-checkout": {
+          "$ref": "#/definitions/hook"
+        },
+        "applypatch-msg": {
+          "$ref": "#/definitions/hook"
+        },
+        "pre-applypatch": {
+          "$ref": "#/definitions/hook"
+        },
+        "post-applypatch": {
+          "$ref": "#/definitions/hook"
+        },
+        "pre-auto-gc": {
+          "$ref": "#/definitions/hook"
+        }
+      },
+      "additionalProperties": false
+    },
     "affectsEverything": {
       "description": "Files that matter to every target, such as global.json or Directory.Build.props: with --affected-since or --affected-files, a change to one makes every target affected. This file and the ones it includes always count.",
       "allOf": [
@@ -242,6 +291,23 @@
           "type": "string"
         }
       },
+      "additionalProperties": false
+    },
+    "hook": {
+      "type": "object",
+      "properties": {
+        "targets": {
+          "description": "The targets to run, if the hook's files affect them.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "targets"
+      ],
       "additionalProperties": false
     },
     "incremental": {

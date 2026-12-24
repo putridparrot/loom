@@ -57,6 +57,17 @@ public sealed partial class Workflow
 
             json.WriteEndArray();
 
+            json.WriteStartArray("hooks");
+            foreach (var (name, targets) in _hooks)
+            {
+                json.WriteStartObject();
+                json.WriteString("name", name);
+                WriteStrings(json, "targets", targets);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+
             json.WriteStartArray("parameters");
             foreach (var parameter in _parameters)
             {

@@ -49,6 +49,18 @@ public sealed record RunArguments
     /// </summary>
     public IReadOnlyList<string>? AffectedFiles { get; init; }
 
+    /// <summary>Run this git hook's targets (see <see cref="Workflow.Hook"/>) instead of <see cref="Targets"/>, for the files it's about: <c>--hook</c>.</summary>
+    public string? Hook { get; init; }
+
+    /// <summary>The arguments git gave the hook: <c>--hook-arg</c>, repeatable.</summary>
+    public IReadOnlyList<string> HookArguments { get; init; } = [];
+
+    /// <summary>What git wrote to the hook's standard input, for a test; null reads the real one.</summary>
+    internal string? HookInput { get; init; }
+
+    /// <summary>The files the hook is about, once worked out; null when it isn't about any.</summary>
+    internal ChangedFiles? HookFiles { get; init; }
+
     public string? OnlyStep { get; init; }
 
     public bool Verbose { get; init; }
@@ -120,6 +132,8 @@ public sealed record RunArguments
           --no-ci-summary              Don't add a table of the run's targets to the CI run's summary page
           --group-output               Print each target's log as one block when it finishes, so targets
                                        running at once don't interleave (--no-group-output: as it happens)
+          --hook <name>                Run a git hook's targets, for the files it's about; 'loom hooks' uses it
+                                       (--hook-arg <value>: an argument git gave the hook; repeatable)
           --yes, -y                    Run targets that need confirmation without asking (for CI)
           --help, -h                   Show this help
         """;
@@ -162,6 +176,8 @@ public sealed record RunArguments
         var targets = new List<string>();
         var skip = new List<string>();
         var noDependencies = false;
+        string? hook = null;
+        var hookArguments = new List<string>();
         string? affectedSince = null;
         var affected = false;
         bool? affectedUncommitted = null;
@@ -201,6 +217,14 @@ public sealed record RunArguments
 
                 case "--affected-since":
                     affectedSince = RequireValue(args, ref i, "--affected-since");
+                    break;
+
+                case "--hook":
+                    hook = RequireValue(args, ref i, "--hook");
+                    break;
+
+                case "--hook-arg":
+                    hookArguments.Add(RequireValue(args, ref i, "--hook-arg"));
                     break;
 
                 case "--affected":
@@ -362,6 +386,11 @@ public sealed record RunArguments
             throw new LoomException("--affected, --affected-since and --affected-files can't be combined; use one.");
         }
 
+        if (hook is not null && (limits > 0 || targets.Count > 0 || list || graph))
+        {
+            throw new LoomException("--hook chooses the targets and files itself, so it can't be combined with --target, --affected and the like, --list or --graph.");
+        }
+
         if (affectedUncommitted is not null && affectedSince is null && !affected)
         {
             throw new LoomException("--uncommitted and --no-uncommitted only work with --affected-since or --affected.");
@@ -393,6 +422,8 @@ public sealed record RunArguments
             Targets = targets,
             Skip = skip,
             NoDependencies = noDependencies,
+            Hook = hook,
+            HookArguments = hookArguments,
             AffectedSince = affectedSince,
             Affected = affected,
             AffectedUncommitted = affectedUncommitted,

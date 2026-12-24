@@ -996,6 +996,53 @@ target runs and the run succeeds. `--dry-run` says why each target runs or doesn
   give them `paths`; `["**"]` is every file. An included file beside the main one or outside the
   working directory, such as `../shared/dotnet.loom.json`, gets no such default.
 
+### Git hooks: `loom hooks`
+
+A workflow can say which targets git runs before a commit or a push, so the checks are the same ones
+CI runs:
+
+```csharp
+.Hook("pre-commit", "format-check", "lint")
+.Hook("pre-push", "test")
+```
+
+```json
+"hooks": {
+  "pre-commit": { "targets": ["format-check", "lint"] },
+  "pre-push": { "targets": ["test"] }
+}
+```
+
+Then, once in each clone, with the [`loom` tool](#packages) installed:
+
+```
+loom hooks install                  # the only workflow in this folder, or name it
+loom hooks list                     # what each hook runs, and whether it's installed
+loom hooks run pre-commit           # try one without committing
+loom hooks uninstall
+```
+
+- Only the targets that the hook's files affect run, going by their `.Paths(...)` and
+  `.Project(...)` as [above](#running-only-what-a-change-affects---affected-since-and---affected-files).
+  A target the hook names that has neither always runs. The files are the staged ones for
+  `pre-commit`, `prepare-commit-msg`, `commit-msg` and `pre-merge-commit`; those in the commits
+  being pushed for `pre-push`; and those the merge changed for `post-merge`. Any other hook runs all
+  its targets.
+- Targets see the files as they are on disk, including changes you haven't staged. Loom doesn't stage
+  what a target changes, so a formatter's fixes need adding to the commit.
+- The workflow can be in any folder of the repository. Its targets run in that folder. In JSON,
+  `hooks` goes in the main file, not an included one.
+- `install` writes a script for each hook to `.loom/hooks` at the repository's root, which git
+  ignores, and points git's `core.hooksPath` there. Run it again after adding a hook; changing a
+  hook's targets needs nothing. Each `git worktree` needs its own install.
+- Hooks already in `.git/hooks`, such as Git LFS's, still run, before Loom's. If `core.hooksPath` is
+  already set, by Husky for example, `install` stops and says so; `--force` replaces it, and
+  `uninstall` puts it back.
+- If the repository's tool manifest has `LoomRunner.Cli`, the hooks use that version
+  (`dotnet loom`). Otherwise they use the `loom` on the `PATH`.
+- `git commit --no-verify` skips the hooks once, and `LOOM_HOOKS=0` turns Loom's off. They never run
+  in CI.
+
 ### Run summary
 
 A run ends by logging each target's outcome and how long it took, followed by the
@@ -2219,6 +2266,11 @@ dotnet run --project src/Loom.Cli -- run myapp.loom.json --target docker --set b
 loom run <file> [options]           Run a workflow: a *.loom.json project file, or a C# one
                                     (*.loom.cs), which needs the .NET 10 SDK
 loom <file> [options]               The same, for a file ending in .json or .cs
+loom hooks install [<file>]         Set up git hooks that run the workflow's targets, for this clone
+                                    (--force: replace another tool's)
+loom hooks uninstall                Remove them
+loom hooks list [<file>]            Show the workflow's hooks and whether they're installed
+loom hooks run <hook> [<file>]      Run a hook's targets, as git would
 loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
 loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
 loom schema [--output <file>] [--plugins <dir>]

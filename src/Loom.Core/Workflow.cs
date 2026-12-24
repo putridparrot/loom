@@ -523,6 +523,24 @@ public sealed partial class Workflow(string name)
             return 0;
         }
 
+        if (options.Hook is not null)
+        {
+            try
+            {
+                if (await ResolveHookAsync(options, cancellationToken).ConfigureAwait(false) is not { } forHook)
+                {
+                    return 0;
+                }
+
+                options = forHook;
+            }
+            catch (LoomException ex)
+            {
+                Console.Error.WriteLine($"loom: {ex.Message}");
+                return 1;
+            }
+        }
+
         // With --affected and the like, the list needs the variables first; see below.
         if (options.List && !RunsOnlyAffected(options))
         {

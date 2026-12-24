@@ -6,7 +6,7 @@ namespace Loom.Core;
 public static class LoomProjectLoader
 {
     private const string ProjectProperties =
-        "name, include, affectsEverything, variables, secrets, parameters, userSecretsId, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi, ciSummary, groupOutput";
+        "name, include, affectsEverything, hooks, variables, secrets, parameters, userSecretsId, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi, ciSummary, groupOutput";
 
     /// <summary>What an included file may hold: the rest are settings for the whole run, which only the main project file gives.</summary>
     private static readonly HashSet<string> IncludedProperties = new(StringComparer.Ordinal) { "$schema", "include", "variables", "secrets", "parameters", "targets" };
@@ -86,6 +86,11 @@ public static class LoomProjectLoader
 
         ReadSteps(project.Steps, owner);
         ReadSteps(project.Finally, $"{owner}: finally");
+
+        foreach (var (name, hook) in project.Hooks)
+        {
+            RejectUnknown(hook.UnknownProperties?.Keys, $"{owner}: hook '{name}'", "targets");
+        }
 
         foreach (var (name, parameter) in project.Parameters)
         {

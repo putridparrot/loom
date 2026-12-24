@@ -17,6 +17,7 @@ try
     return command switch
     {
         "run" => await RunAsync(rest),
+        "hooks" => await new HooksCommand(RunAsync).ExecuteAsync(rest),
         "tasks" => ListTasks(rest),
         "schema" => WriteSchema(rest),
         "--help" or "-h" => Help(),
@@ -195,6 +196,11 @@ static void PrintUsage()
           loom run <file> [options]           Run a workflow: a *.loom.json project file, or a C# one
                                               (*.loom.cs), which needs the .NET 10 SDK
           loom <file> [options]               The same, for a file ending in .json or .cs
+          loom hooks install [<file>]         Set up git hooks that run the workflow's targets, for this clone
+                                              (--force: replace another tool's)
+          loom hooks uninstall                Remove them
+          loom hooks list [<file>]            Show the workflow's hooks and whether they're installed
+          loom hooks run <hook> [<file>]      Run a hook's targets, as git would
           loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
           loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
           loom schema [--output <file>] [--plugins <dir>]

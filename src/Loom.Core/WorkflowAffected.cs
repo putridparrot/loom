@@ -15,7 +15,7 @@ public sealed partial class Workflow
         IReadOnlySet<string> OnlyNeeded, IReadOnlyCollection<string> Warnings);
 
     private static bool RunsOnlyAffected(RunArguments options) =>
-        options.Affected || options.AffectedFiles is not null || options.AffectedSince is not null;
+        options.Affected || options.AffectedFiles is not null || options.AffectedSince is not null || options.HookFiles is not null;
 
     private readonly List<string> _affectsEverything = [];
 
@@ -61,7 +61,7 @@ public sealed partial class Workflow
         }
 
         var workingDirectory = options.WorkingDirectory ?? Directory.GetCurrentDirectory();
-        var changes = options.AffectedFiles is { } files
+        var changes = options.HookFiles ?? (options.AffectedFiles is { } files
             ? ChangedFiles.FromList(files, workingDirectory)
             : await ChangedFiles.SinceAsync(
                 options.AffectedSince ?? CiEnvironment.PullRequestTarget() ?? throw new LoomException(
@@ -70,7 +70,7 @@ public sealed partial class Workflow
                 options.AffectedUncommitted ?? CiEnvironment.Detect() == CiSystem.None,
                 workingDirectory,
                 _processes,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false));
 
         // Every target the request reaches, dependencies first. --skip and --no-deps apply afterwards:
         // a change to a dependency affects what needs it, whether or not the dependency itself runs.
