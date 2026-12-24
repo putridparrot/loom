@@ -628,6 +628,7 @@ combination its own.
 - **Decided:** read `ProjectReference`s by parsing the XML, not by MSBuild evaluation, which is
   right more often but slower and a heavy dependency. `paths` is the way out for references set by
   conditions or imports, which parsing misses.
+- [x] Release `v0.11.0`, with `vscode-v0.1.11` for the new properties' completion.
 
 ## 28. `loom hooks`
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11
+
+- Completion and hover for Loom 0.11.0's new properties, from its schema: a target's `paths` and
+  `project`, and a project's `affectsEverything`.
+
 ## 0.1.10
 
 - Completion and hover for Loom 0.10.0's new properties, from its schema: a target's `confirm` and

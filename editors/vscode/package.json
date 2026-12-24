@@ -2,7 +2,7 @@
   "name": "loomrunner",
   "displayName": "Loom Runner",
   "description": "Edit, validate and run Loom workflows (workflow.loom.cs and *.loom.json) from VS Code.",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "publisher": "putridparrot",
   "license": "MIT",
   "icon": "images/icon.png",
