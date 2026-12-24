@@ -714,6 +714,10 @@ In C#, it's `.Hook("pre-commit", "format", "lint")`. A hook runs its targets wit
     "start from the cached build" worth doing first for C# workflows;
   - affected-only running and incremental targets keep the work itself small.
 
+- [x] `loom run workflow.loom.cs`, and `loom <file>` for short: hooks have to start both kinds of
+  workflow, so the CLI does too. The docs show `dotnet run` as well, since it needs only the SDK.
+- [ ] On the website, show `loom run workflow.loom.cs` beside `dotnet run`, in the 0.12.0 release PR,
+  since the site goes live from `main`. Keep `dotnet run` for its CI sample.
 - [ ] `hooks` in JSON and `.Hook(...)` in C#; `loom hooks install | uninstall | list | run`.
 - [ ] `$(hook.files)` per target, `$(hook.message_file)`, `restage`, and the partly-staged rule.
 - [ ] Several workflows in one repository; refusing a foreign `core.hooksPath`; `LOOM_HOOKS=0`.

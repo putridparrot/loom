@@ -23,7 +23,7 @@
     <AssemblyName>loom</AssemblyName>
     <RootNamespace>Loom.Cli</RootNamespace>
     <PackageId>LoomRunner.Cli</PackageId>
-    <Description>The "loom" console app: runs a *.loom.json project file's pipeline of built-in and pluggable tasks.</Description>
+    <Description>The "loom" console app: runs a workflow written as a *.loom.json project file, with built-in and pluggable tasks, or in C# (*.loom.cs).</Description>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>loom</ToolCommandName>
   </PropertyGroup>

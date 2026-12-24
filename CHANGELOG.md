@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `loom run workflow.loom.cs --target test` runs a C# workflow, as `dotnet run workflow.loom.cs --
+  --target test` does, without the `--`. The word `run` is optional for both kinds of workflow:
+  `loom workflow.loom.cs`, `loom build.loom.json`. `dotnet run` still works and doesn't need the tool.
+
 ## 0.11.0
 
 Running only what a change affects, for repositories with several projects: locally, in a pull

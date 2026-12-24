@@ -114,7 +114,7 @@ internal static class CommandLineParser
 
         if (projectFile is null && !run.Help)
         {
-            throw new LoomException("Usage: loom run <project-file> [options]. Run 'loom --help' for the options.");
+            throw new LoomException("Usage: loom run <file> [options]. Run 'loom --help' for the options.");
         }
 
         return new RunOptions { ProjectFile = projectFile, Run = run, PluginDirectories = pluginDirectories };

@@ -21,6 +21,7 @@ try
         "schema" => WriteSchema(rest),
         "--help" or "-h" => Help(),
         "--version" => PrintVersion(),
+        _ when CSharpWorkflow.IsWorkflowFile(command) => await RunAsync(args),
         _ => throw new LoomException($"Unknown command '{command}'. Run 'loom --help' for usage."),
     };
 }
@@ -37,12 +38,23 @@ catch (Exception ex)
 
 static async Task<int> RunAsync(string[] args)
 {
+    // The workflow reads its own options, so they're passed on as they are.
+    if (args.Length > 0 && CSharpWorkflow.IsCSharp(args[0]))
+    {
+        return await CSharpWorkflow.RunAsync(args[0], args[1..]);
+    }
+
     var options = CommandLineParser.ParseRun(args);
 
     if (options.Run.Help)
     {
         PrintUsage();
         return 0;
+    }
+
+    if (CSharpWorkflow.IsCSharp(options.ProjectFile!))
+    {
+        throw new LoomException($"Put a C# workflow's file before its options: loom run {options.ProjectFile} [options].");
     }
 
     var projectFilePath = Path.GetFullPath(options.ProjectFile!);
@@ -180,7 +192,9 @@ static void PrintUsage()
         loom - a pluggable task runner for environment config, build, test, and deploy workflows
 
         Usage:
-          loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
+          loom run <file> [options]           Run a workflow: a *.loom.json project file, or a C# one
+                                              (*.loom.cs), which needs the .NET 10 SDK
+          loom <file> [options]               The same, for a file ending in .json or .cs
           loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
           loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
           loom schema [--output <file>] [--plugins <dir>]
@@ -196,6 +210,8 @@ static void PrintUsage()
           --plugins <dir>              Extra directory to scan for plugin task assemblies (repeatable).
                                        "loom-plugins" next to the project file is always scanned too.
 
-        For 'run', relative paths are resolved from the project file's directory unless --working-directory is given.
+        For a project file, relative paths are resolved from its directory unless --working-directory is given.
+        For a C# workflow, which 'loom run' starts with 'dotnet run', they're resolved from the current directory.
+        It takes the options above except --plugins, as its own version of Loom has them; put them after the file.
         """);
 }
