@@ -213,7 +213,7 @@ public sealed class HooksCommandTests : HookRepository
     public void List_SaysWhatIsNotInstalled()
     {
         Write(_repository, "build.loom.json", Workflow);
-        Assert.Contains("Not installed: pre-commit, pre-push. Run 'loom hooks install'.", Loom(_repository, "hooks", "list"));
+        Assert.Contains("Not installed: pre-commit, pre-push. Run 'loom hooks install build.loom.json'.", Loom(_repository, "hooks", "list"));
 
         Loom(_repository, "hooks", "install");
 
@@ -273,7 +273,7 @@ public sealed class HooksCommandTests : HookRepository
     [Fact]
     public void TheScript_UsesTheRepositorysOwnLoom_AndQuotesTheWorkflow()
     {
-        var script = HooksCommand.HookScript("commit-msg", "it's/build.loom.json", "dotnet loom");
+        var script = HooksCommand.HookScript("commit-msg", ["it's/build.loom.json"], "dotnet loom");
 
         Assert.Contains(@"dotnet loom hooks run commit-msg 'it'\''s/build.loom.json' -- ""$@""", script);
         Assert.Contains("command -v dotnet ", script);

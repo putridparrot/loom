@@ -689,10 +689,13 @@ public sealed partial class Workflow(string name)
                 Path.GetFileName(environmentFile));
         }
 
+        await WarnOfHooksNotInstalledAsync(options, logger, cancellationToken).ConfigureAwait(false);
+
         if (affected is not null)
         {
             logger.LogInformation(
-                "{Files} changed file(s) {Source}: running {Running} of {Total} target(s).",
+                "{Workflow}{Files} changed file(s) {Source}: running {Running} of {Total} target(s).",
+                options.InHook ? $"{Name}: " : "",
                 affected.Changes.Files.Count,
                 affected.Changes.Source,
                 plan.Count(affected.Running.Contains),

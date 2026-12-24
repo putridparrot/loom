@@ -1,10 +1,10 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { TargetInfo, targetTooltip, WorkflowListing } from './listing';
+import { canRunHook, HookInfo, hookTooltip, TargetInfo, targetTooltip, WorkflowListing } from './listing';
 import { LoomNotFoundError } from './loomCli';
 import { WorkflowStore } from './workflowStore';
 
-export type Node = WorkflowNode | TargetNode | MessageNode;
+export type Node = WorkflowNode | TargetNode | HookNode | MessageNode;
 
 export class WorkflowNode {
   readonly kind = 'workflow';
@@ -20,6 +20,14 @@ export class TargetNode {
   ) {}
 }
 
+export class HookNode {
+  readonly kind = 'hook';
+  constructor(
+    readonly file: vscode.Uri,
+    readonly hook: HookInfo,
+  ) {}
+}
+
 export class MessageNode {
   readonly kind = 'message';
   constructor(
@@ -29,7 +37,7 @@ export class MessageNode {
   ) {}
 }
 
-/** The "Loom Targets" view in the Explorer: each workflow file, with its targets underneath. */
+/** The "Loom Targets" view in the Explorer: each workflow file, with its targets and git hooks underneath. */
 export class TargetsView implements vscode.TreeDataProvider<Node> {
   private readonly changed = new vscode.EventEmitter<Node | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
@@ -50,7 +58,10 @@ export class TargetsView implements vscode.TreeDataProvider<Node> {
     if ('listing' in result) {
       return result.listing.targets.length === 0
         ? [new MessageNode('No targets', 'This workflow has no targets.')]
-        : result.listing.targets.map((target) => new TargetNode(node.file, target, result.listing));
+        : [
+            ...result.listing.targets.map((target) => new TargetNode(node.file, target, result.listing)),
+            ...result.listing.hooks.map((hook) => new HookNode(node.file, hook)),
+          ];
     }
     if (result.error instanceof LoomNotFoundError) {
       return [
@@ -86,6 +97,14 @@ export class TargetsView implements vscode.TreeDataProvider<Node> {
         item.tooltip = targetTooltip(node.target, node.listing);
         item.iconPath = new vscode.ThemeIcon(node.target.default ? 'star-full' : 'symbol-event');
         item.contextValue = 'loomTarget';
+        return item;
+      }
+      case 'hook': {
+        const item = new vscode.TreeItem(node.hook.name, vscode.TreeItemCollapsibleState.None);
+        item.description = `git hook · ${node.hook.targets.join(', ')}`;
+        item.tooltip = hookTooltip(node.hook);
+        item.iconPath = new vscode.ThemeIcon('git-commit');
+        item.contextValue = canRunHook(node.hook) ? 'loomHook' : 'loomMessageHook';
         return item;
       }
       case 'message': {

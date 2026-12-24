@@ -4,6 +4,13 @@ export interface WorkflowListing {
   defaultTarget: string | null;
   targets: TargetInfo[];
   parameters: ParameterInfo[];
+  /** Git hooks; none from a Loom before 0.12.0. */
+  hooks: HookInfo[];
+}
+
+export interface HookInfo {
+  name: string;
+  targets: string[];
 }
 
 export interface TargetInfo {
@@ -61,7 +68,23 @@ export function parseListing(text: string): WorkflowListing {
       default: p.default ?? null,
       fromEnvironment: p.fromEnvironment ?? null,
     })),
+    hooks: (listing.hooks ?? []).map((h) => ({ name: h.name, targets: h.targets ?? [] })),
   };
+}
+
+/** Hooks whose targets need the commit message's file, which only git can give. */
+const needMessageFile = ['commit-msg', 'prepare-commit-msg', 'applypatch-msg'];
+
+/** Whether a hook can be tried without committing. */
+export function canRunHook(hook: HookInfo): boolean {
+  return !needMessageFile.includes(hook.name);
+}
+
+/** Hover text for a git hook: what it runs, and for which files. */
+export function hookTooltip(hook: HookInfo): string {
+  const files =
+    hook.name === 'pre-commit' ? 'Runs the targets the staged files affect.' : 'Runs the targets the hook\'s files affect.';
+  return [`Git hook: ${hook.name}`, `Targets: ${hook.targets.join(', ')}`, files].join('\n');
 }
 
 /** Hover text for a target: its description, dependencies and the parameters it needs. */

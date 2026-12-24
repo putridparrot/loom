@@ -1,5 +1,5 @@
 import * as assert from 'node:assert';
-import { parseListing, targetTooltip } from '../listing';
+import { canRunHook, hookTooltip, parseListing, targetTooltip } from '../listing';
 
 // The shape `--list --json` writes (see WorkflowListJson.cs).
 const sample = JSON.stringify({
@@ -37,6 +37,14 @@ suite('listing', () => {
 
   test('parseListing rejects another version of the format', () => {
     assert.throws(() => parseListing('{"version":2,"targets":[]}'), /unknown format \(version 2\)/);
+  });
+
+  test('parseListing reads git hooks, and allows a Loom that has none', () => {
+    assert.deepStrictEqual(parseListing(sample).hooks, []);
+    const [hook] = parseListing('{"version":1,"targets":[],"hooks":[{"name":"pre-commit","targets":["lint","test"]}]}').hooks;
+    assert.strictEqual(hookTooltip(hook), 'Git hook: pre-commit\nTargets: lint, test\nRuns the targets the staged files affect.');
+    assert.ok(canRunHook(hook));
+    assert.ok(!canRunHook({ name: 'commit-msg', targets: ['message'] }));
   });
 
   test('the tooltip shows the description, dependencies and needed parameters', () => {

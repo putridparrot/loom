@@ -1,6 +1,7 @@
 {
   "$schema": "https://loomrunner.com/schema/loom.schema.json",
   "defaultTarget": "build",
+  "hooks": { "pre-commit": { "targets": ["build"] } },
   "targets": {
     "build": {
       "description": "Say hello",

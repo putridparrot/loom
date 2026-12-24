@@ -35,6 +35,11 @@ suite('workflows', () => {
     });
   });
 
+  test('a git hook runs through the workflow, so a C# one needs no loom tool', () => {
+    const line = commandLine(path.join(folder, 'workflow.loom.cs'), 'loom', { hook: 'pre-commit' });
+    assert.deepStrictEqual(line.args, ['run', 'workflow.loom.cs', '--', '--hook', 'pre-commit']);
+  });
+
   test('a run can write a report, for its failures', () => {
     const line = commandLine(path.join(folder, 'workflow.loom.cs'), 'loom', { target: 'test', reportPath: '/tmp/r.json' });
     assert.deepStrictEqual(line.args, ['run', 'workflow.loom.cs', '--', '--target', 'test', '--report', '/tmp/r.json']);

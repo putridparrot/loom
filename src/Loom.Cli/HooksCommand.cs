@@ -9,12 +9,15 @@ namespace Loom.Cli;
 /// <param name="runWorkflow">Runs a workflow of either kind, given <c>loom run</c>'s arguments.</param>
 internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
 {
-    private const string HooksPath = ".loom/hooks";
+    private const string HooksPath = GitHooks.InstalledPath;
 
     // In every script Loom writes, so it only ever replaces or removes its own.
     private const string Marker = "# Written by 'loom hooks install', which replaces it.";
     private const string PreviousSetting = "loom.previousHooksPath";
-    private const string Usage = "Usage: loom hooks install [<file>] [--force] | uninstall | list [<file>] | run <hook> [<file>] [--verbose]";
+
+    // The workflows whose hooks are installed, from the repository's root: one value each.
+    private const string WorkflowSetting = "loom.hooksWorkflow";
+    private const string Usage = "Usage: loom hooks install [<file>...] [--force] | uninstall | list [<file>...] | run <hook> [<file>] [--verbose]";
 
     // What git sets for a hook. Left in place, a target's own git commands, in a repository a test
     // makes for example, would act on this one.
@@ -34,22 +37,23 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
             throw new LoomException($"Unknown option '{option}' for 'loom hooks'. {Usage}");
         }
 
-        return own switch
+        return own.ToArray() switch
         {
-            ["install"] => await InstallAsync(FindWorkflow(), force),
-            ["install", var file] => await InstallAsync(file, force),
+            ["install", .. var files] => await InstallAsync(files, force),
             ["uninstall"] => Uninstall(),
-            ["list"] => await ListAsync(FindWorkflow()),
-            ["list", var file] => await ListAsync(file),
+            ["list", .. var files] => await ListAsync(files),
             ["run", var hook] => await RunAsync(hook, FindWorkflow(), hookArguments, verbose),
             ["run", var hook, var file] => await RunAsync(hook, file, hookArguments, verbose),
             _ => throw new LoomException(Usage),
         };
     }
 
+    private static List<string> WorkflowsHere() =>
+        Directory.GetFiles(".", "*.loom.cs").Concat(Directory.GetFiles(".", "*.loom.json")).Select(file => Path.GetFileName(file)!).Order().ToList();
+
     private static string FindWorkflow()
     {
-        var files = Directory.GetFiles(".", "*.loom.cs").Concat(Directory.GetFiles(".", "*.loom.json")).Select(file => Path.GetFileName(file)!).Order().ToList();
+        var files = WorkflowsHere();
         return files.Count switch
         {
             1 => files[0],
@@ -58,16 +62,37 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
         };
     }
 
-    private async Task<int> InstallAsync(string file, bool force)
+    /// <summary>A workflow with hooks.</summary>
+    /// <param name="Path">Its path from the repository's root, as git writes it.</param>
+    /// <param name="Hooks">Each hook, with its targets.</param>
+    private sealed record HookWorkflow(string Path, IReadOnlyDictionary<string, string[]> Hooks);
+
+    private async Task<int> InstallAsync(string[] files, bool force)
     {
-        var (fullPath, folder) = Locate(file);
-        var root = Git(folder, "rev-parse", "--show-toplevel");
-        var hooks = await ReadHooksAsync(fullPath);
-        if (hooks.Count == 0)
+        var root = Root(files);
+        var workflows = new List<HookWorkflow>();
+
+        // Naming one adds it, so a project's own instructions can't undo another's.
+        var before = InstalledWorkflows(root).Where(path => File.Exists(Path.Combine(root, path))).ToList();
+        var named = files.Length > 0 || (before.Count > 0 && WorkflowsHere().Count != 1) ? files : [FindWorkflow()];
+        var paths = named.Select(file => FromRoot(file, root)).Distinct().ToList();
+        foreach (var path in before.Except(paths))
         {
-            throw new LoomException($"'{file}' has no hooks. Add some with .Hook(\"pre-commit\", \"lint\"), or \"hooks\" in JSON.");
+            if (await ReadHooksAsync(Path.Combine(root, path)) is { Count: > 0 } hooksThere)
+            {
+                workflows.Add(new HookWorkflow(path, hooksThere));
+            }
         }
 
+        foreach (var path in paths)
+        {
+            var hooksHere = await ReadHooksAsync(Path.Combine(root, path));
+            workflows.Add(hooksHere.Count > 0
+                ? new HookWorkflow(path, hooksHere)
+                : throw new LoomException($"'{path}' has no hooks. Add some with .Hook(\"pre-commit\", \"lint\"), or \"hooks\" in JSON."));
+        }
+
+        var hooks = workflows.SelectMany(workflow => workflow.Hooks.Keys).ToHashSet(StringComparer.Ordinal);
         var current = TryGit(root, "config", "--get", "core.hooksPath");
         if (current is not null && current != HooksPath && !force)
         {
@@ -79,7 +104,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
         var directory = Path.Combine(root, HooksPath);
         Directory.CreateDirectory(directory);
         var foreign = Directory.GetFiles(directory).Where(path => Path.GetFileName(path) != ".gitignore" && !IsOurs(path)).Select(path => Path.GetFileName(path)!).ToList();
-        if (foreign.FirstOrDefault(hooks.ContainsKey) is { } clash && !force)
+        if (foreign.FirstOrDefault(hooks.Contains) is { } clash && !force)
         {
             throw new LoomException($"'{HooksPath}/{clash}' wasn't written by Loom. Move it, or use --force to replace it.");
         }
@@ -89,14 +114,13 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
 
         // Git now looks only in this folder, so every hook that worked before needs a script here.
         var existing = ExistingHooks(root);
-        var workflow = Git(folder, "rev-parse", "--show-prefix") + Path.GetFileName(fullPath);
         var command = UsesToolManifest(root) ? "dotnet loom" : "loom";
-        foreach (var hook in hooks.Keys)
+        foreach (var hook in hooks)
         {
-            WriteScript(Path.Combine(directory, hook), HookScript(hook, workflow, command));
+            WriteScript(Path.Combine(directory, hook), HookScript(hook, [.. workflows.Where(workflow => workflow.Hooks.ContainsKey(hook)).Select(workflow => workflow.Path)], command));
         }
 
-        foreach (var hook in existing.Where(hook => !hooks.ContainsKey(hook) && !foreign.Contains(hook)))
+        foreach (var hook in existing.Where(hook => !hooks.Contains(hook) && !foreign.Contains(hook)))
         {
             WriteScript(Path.Combine(directory, hook), PassOnScript(hook));
         }
@@ -108,9 +132,14 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
         }
 
         Git(root, "config", "--local", "core.hooksPath", HooksPath);
+        TryGit(root, "config", "--local", "--unset-all", WorkflowSetting);
+        foreach (var workflow in workflows)
+        {
+            Git(root, "config", "--local", "--add", WorkflowSetting, workflow.Path);
+        }
 
         Console.WriteLine($"Installed git hooks in {HooksPath}, for this clone:");
-        PrintHooks(hooks);
+        PrintHooks(workflows);
         if (existing.Count > 0)
         {
             Console.WriteLine($"The hooks already in .git/hooks still run, before Loom's: {string.Join(", ", existing)}.");
@@ -138,6 +167,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
             Git(root, "config", "--local", "--unset", "core.hooksPath");
         }
 
+        TryGit(root, "config", "--local", "--unset-all", WorkflowSetting);
         var directory = Path.Combine(root, HooksPath);
         if (Directory.Exists(directory))
         {
@@ -152,23 +182,75 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
         return 0;
     }
 
-    private async Task<int> ListAsync(string file)
+    private async Task<int> ListAsync(string[] files)
     {
-        var (fullPath, folder) = Locate(file);
-        var hooks = await ReadHooksAsync(fullPath);
-        if (hooks.Count == 0)
+        var root = Root(files);
+        var paths = files.Select(file => FromRoot(file, root)).ToList();
+        if (paths.Count == 0)
         {
-            Console.WriteLine($"'{file}' has no hooks.");
-            return 0;
+            // Those installed, and the one here if it isn't.
+            paths.AddRange(InstalledWorkflows(root).Where(path => File.Exists(Path.Combine(root, path))));
+            if (paths.Count == 0 || WorkflowsHere().Count == 1)
+            {
+                paths.Add(FromRoot(FindWorkflow(), root));
+            }
         }
 
-        PrintHooks(hooks);
-        var root = Git(folder, "rev-parse", "--show-toplevel");
+        var workflows = new List<HookWorkflow>();
+        foreach (var path in paths.Distinct())
+        {
+            workflows.Add(new HookWorkflow(path, await ReadHooksAsync(Path.Combine(root, path))));
+        }
+
+        PrintHooks(workflows);
         var installed = TryGit(root, "config", "--get", "core.hooksPath") == HooksPath;
-        var missing = hooks.Keys.Where(hook => !installed || !File.Exists(Path.Combine(root, HooksPath, hook))).ToList();
-        Console.WriteLine(missing.Count == 0 ? "All installed."
-            : $"Not installed: {string.Join(", ", missing)}. Run 'loom hooks install{(file == Path.GetFileName(file) ? "" : " " + file)}'.");
+        var missing = workflows
+            .Select(workflow => (workflow.Path, Hooks: workflow.Hooks.Keys.Where(hook => !installed || !GitHooks.IsInstalled(Path.Combine(root, HooksPath, hook), GitHooks.Quote(workflow.Path))).ToList()))
+            .Where(workflow => workflow.Hooks.Count > 0)
+            .ToList();
+        foreach (var (path, hooks) in missing)
+        {
+            var file = Path.GetRelativePath(Directory.GetCurrentDirectory(), Path.Combine(root, path)).Replace('\\', '/');
+            Console.WriteLine($"Not installed: {string.Join(", ", hooks)}. Run 'loom hooks install {(file.Contains(' ') ? $"\"{file}\"" : file)}'.");
+        }
+
+        if (missing.Count == 0 && workflows.Any(workflow => workflow.Hooks.Count > 0))
+        {
+            Console.WriteLine("All installed.");
+        }
+
         return 0;
+    }
+
+    private static string Root(string[] files) =>
+        Git(files.Length > 0 ? Locate(files[0]).Folder : Directory.GetCurrentDirectory(), "rev-parse", "--show-toplevel");
+
+    private static string FromRoot(string file, string root)
+    {
+        var (fullPath, folder) = Locate(file);
+        return Git(folder, "rev-parse", "--show-toplevel") == root
+            ? Git(folder, "rev-parse", "--show-prefix") + Path.GetFileName(fullPath)
+            : throw new LoomException($"'{file}' isn't in the same repository as the others. Install the hooks of each repository on their own.");
+    }
+
+    private static List<string> InstalledWorkflows(string root) =>
+        TryGit(root, "config", "--local", "--get-all", WorkflowSetting)?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList() ?? [];
+
+    /// <summary>
+    /// The folders of the other installed workflows, relative to this one's, leaving out those above or
+    /// below it: a workflow at the repository's root is about every folder.
+    /// </summary>
+    private static IEnumerable<string> OtherFolders(string folder)
+    {
+        if (TryGit(folder, "rev-parse", "--show-toplevel") is not { } root || InstalledWorkflows(root) is not { Count: > 1 } workflows)
+        {
+            return [];
+        }
+
+        return workflows
+            .Select(path => Path.GetRelativePath(folder, Path.GetDirectoryName(Path.Combine(root, path))!).Replace('\\', '/'))
+            .Where(other => other.StartsWith("../", StringComparison.Ordinal) && other.Split('/').Any(part => part != ".."))
+            .Distinct();
     }
 
     private async Task<int> RunAsync(string hook, string file, string[] hookArguments, bool verbose)
@@ -201,7 +283,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
 
         var (fullPath, folder) = Locate(file);
         Environment.CurrentDirectory = folder;
-        return await runWorkflow([Path.GetFileName(fullPath), "--hook", hook, .. verbose ? (string[])["--verbose"] : [], .. hookArguments.SelectMany(argument => (string[])["--hook-arg", argument])]);
+        return await runWorkflow([Path.GetFileName(fullPath), "--hook", hook, .. OtherFolders(folder).SelectMany(other => (string[])["--hook-not-in", other]), .. verbose ? (string[])["--verbose"] : [], .. hookArguments.SelectMany(argument => (string[])["--hook-arg", argument])]);
     }
 
     private static (string FullPath, string Folder) Locate(string file)
@@ -270,12 +352,22 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
         }
     }
 
-    private static void PrintHooks(IReadOnlyDictionary<string, string[]> hooks)
+    private static void PrintHooks(IReadOnlyList<HookWorkflow> workflows)
     {
-        var width = hooks.Keys.Max(hook => hook.Length);
-        foreach (var (hook, targets) in hooks)
+        var width = workflows.SelectMany(workflow => workflow.Hooks.Keys).Select(hook => hook.Length).DefaultIfEmpty().Max();
+        foreach (var (path, hooks) in workflows)
         {
-            Console.WriteLine($"  {hook.PadRight(width)}  {string.Join(", ", targets)}");
+            if (hooks.Count == 0)
+            {
+                Console.WriteLine($"{path} has no hooks.");
+                continue;
+            }
+
+            Console.WriteLine($"{path}:");
+            foreach (var (hook, targets) in hooks)
+            {
+                Console.WriteLine($"  {hook.PadRight(width)}  {string.Join(", ", targets)}");
+            }
         }
     }
 
@@ -307,12 +399,12 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
     }
 
     // Git for Windows runs hooks with its own sh, so one script does everywhere.
-    internal static string HookScript(string hook, string workflow, string command)
+    internal static string HookScript(string hook, IReadOnlyList<string> workflows, string command)
     {
         // Git writes to these hooks' standard input, and both the hook there was and Loom need to read it.
         var readsInput = hook is "pre-push" or "post-rewrite";
         var pipe = readsInput ? "{ [ -z \"$input\" ] || printf '%s\\n' \"$input\"; } | " : "";
-        var quoted = "'" + workflow.Replace("'", "'\\''") + "'";
+        var runs = string.Join('\n', workflows.Select(workflow => $"{pipe}{command} hooks run {hook} {GitHooks.Quote(workflow)} -- \"$@\" || exit $?"));
         var program = command.Split(' ')[0];
         return $$"""
             #!/bin/sh
@@ -329,7 +421,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
               echo "{{hook}}: '{{program}}' isn't on the PATH, so Loom's hook can't run. LOOM_HOOKS=0 turns it off." >&2
               exit 1
             fi
-            {{pipe}}{{command}} hooks run {{hook}} {{quoted}} -- "$@"
+            {{runs}}
 
             """;
     }

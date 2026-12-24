@@ -681,9 +681,13 @@ expected to matter.
 - `loom hooks uninstall` puts `core.hooksPath` back. `loom hooks list` shows what's installed and
   what each hook runs.
 - **Several workflows in one repository**, the case Husky handles worst: `install` takes several
-  workflow files, and the dispatcher runs each one with staged files in its folder.
-- **Installing for everyone.** **Decided:** `loom run` warns when the workflow has hooks and they
-  aren't installed, except in CI. An opt-in MSBuild package that installs on restore, as Husky.Net
+  workflow files, and adds to those already installed (`loom.hooksWorkflow` in git's config). The
+  hook's script runs each one. A target that says which files it's about goes by those. One that
+  doesn't ignores files in the other workflows' folders, unless its own workflow's folder contains
+  them. Files in no workflow's folder count for all, so a workflow in `build/` still sees `src/`.
+- **Installing for everyone.** **Decided:** running a workflow warns when it has hooks and they
+  aren't installed, except in CI, or when another tool has set `core.hooksPath`. That's in the
+  workflow, so `dotnet run workflow.loom.cs` does it too. An opt-in MSBuild package that installs on restore, as Husky.Net
   does, only if people ask.
 
 **Running.**
@@ -714,8 +718,10 @@ expected to matter.
   output as one block (`--group-output`), and the exit code git expects.
 - **Speed.** A hook runs on every commit:
   - the packaged `loom` tool starts in a fraction of a second;
-  - a `*.loom.cs` workflow costs about 1.7 s through `dotnet run`, which makes the backlog's
-    "start from the cached build" worth doing first for C# workflows;
+  - a `*.loom.cs` workflow that uses `#:package` starts in 0.12 s on .NET 11 and 0.27 s on .NET 10,
+    since `dotnet run` reuses its build. A whole commit took 0.42 s with a hook and 0.10 s without.
+    **Decided:** Loom doesn't need a cached start of its own. Only `#:project` references are slow
+    (1.4 s), as in this repository, and there a cache could run stale code;
   - affected-only running and incremental targets keep the work itself small.
 
 - [x] `loom run workflow.loom.cs`, and `loom <file>` for short: hooks have to start both kinds of
@@ -725,10 +731,10 @@ expected to matter.
 - [x] `hooks` in JSON and `.Hook(...)` in C#; `loom hooks install | uninstall | list | run`; refusing a
   foreign `core.hooksPath`; `LOOM_HOOKS=0`.
 - [x] Short output, `$(hook.files)` per target, `$(hook.message_file)`, `restage`, and the partly-staged rule.
-- [ ] Several workflows in one repository; `loom run` warning when hooks aren't installed.
-- [ ] A README section, including moving from Husky, Husky.Net and lefthook, and a monorepo
+- [x] Several workflows in one repository; a warning when hooks aren't installed.
+- [x] A README section, including moving from Husky, Husky.Net and lefthook, and a monorepo
   sample: a .NET API and a JavaScript front end with their own hook targets.
-- [ ] The VS Code extension shows hooks beside targets, and runs one on the staged files.
+- [x] The VS Code extension shows hooks beside targets, and runs one on the staged files.
 
 ## 29. Commit messages and per-project versions
 

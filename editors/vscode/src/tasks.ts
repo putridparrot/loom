@@ -23,7 +23,7 @@ export function taskFiles(task: vscode.Task): { file: vscode.Uri; reportPath?: s
     return undefined;
   }
   const file = vscode.Uri.joinPath(folder.uri, definition.file);
-  return { file, reportPath: definition.dryRun ? undefined : reportPathFor(file, definition.target) };
+  return { file, reportPath: definition.dryRun ? undefined : reportPathFor(file, definition.hook ?? definition.target) };
 }
 
 function reportPathFor(file: vscode.Uri, target: string | undefined): string | undefined {
@@ -38,6 +38,8 @@ export interface LoomTaskDefinition extends vscode.TaskDefinition {
   /** The workflow file, relative to the workspace folder. */
   file: string;
   target?: string;
+  /** A git hook whose targets to run, instead of a target. */
+  hook?: string;
   dryRun?: boolean;
 }
 
@@ -48,7 +50,7 @@ async function loomPathFor(file: vscode.Uri): Promise<string> {
 }
 
 function taskName(definition: LoomTaskDefinition, showFile: boolean): string {
-  let name = definition.target ?? 'default target';
+  let name = definition.hook !== undefined ? `${definition.hook} hook` : (definition.target ?? 'default target');
   if (definition.dryRun) {
     name += ' (dry run)';
   }
@@ -61,7 +63,7 @@ async function buildTask(
   options: { showFile: boolean; detail?: string },
 ): Promise<vscode.Task> {
   const file = vscode.Uri.joinPath(folder.uri, definition.file);
-  const reportPath = definition.dryRun ? undefined : reportPathFor(file, definition.target);
+  const reportPath = definition.dryRun ? undefined : reportPathFor(file, definition.hook ?? definition.target);
   if (reportPath !== undefined) {
     fs.mkdirSync(path.dirname(reportPath), { recursive: true });
   }
@@ -80,8 +82,8 @@ async function buildTask(
   return task;
 }
 
-/** A task that runs one target of a workflow file (or its default target when target is left out). */
-export async function createTask(file: vscode.Uri, target?: string, dryRun = false): Promise<vscode.Task> {
+/** A task that runs one target of a workflow file (or its default target when target is left out), or a git hook's. */
+export async function createTask(file: vscode.Uri, target?: string, dryRun = false, hook?: string): Promise<vscode.Task> {
   const folder = vscode.workspace.getWorkspaceFolder(file);
   if (folder === undefined) {
     throw new Error(`${file.fsPath} isn't in the workspace.`);
@@ -90,6 +92,7 @@ export async function createTask(file: vscode.Uri, target?: string, dryRun = fal
     type: taskType,
     file: path.relative(folder.uri.fsPath, file.fsPath).split(path.sep).join('/'),
     target,
+    ...(hook !== undefined ? { hook } : {}),
     ...(dryRun ? { dryRun: true } : {}),
   };
   return buildTask(folder, definition, { showFile: true });

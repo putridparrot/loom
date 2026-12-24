@@ -13,6 +13,10 @@ and run or dry-run it with the buttons next to it.
 
 ![The Loom Targets view in the Explorer, listing the targets of a JSON project and a C# workflow](https://raw.githubusercontent.com/putridparrot/loom/main/editors/vscode/media/targets.png)
 
+A workflow's git hooks are listed after its targets (from Loom 0.12.0). Run `pre-commit` with the button
+next to it to check what you've staged, without committing. To have git run them, use
+`loom hooks install`.
+
 ### Completion and validation for `*.loom.json`
 
 Task names, each task's inputs (which ones are required, and what type they take), targets,
@@ -41,6 +45,7 @@ output and Ctrl+C work as usual.
   { "type": "loom", "file": "workflow.loom.cs", "target": "test", "label": "Loom: test" }
   ```
 
+  With `"hook": "pre-commit"` instead of a target, it runs that git hook's targets.
   Add `"dryRun": true` to see what would run without running it.
 - **Commands**: `Loom: Run Target...`, `Loom: Dry Run...`, `Loom: Refresh Targets` and
   `Loom: Install the loom Tool`.

@@ -21,6 +21,8 @@ export interface RunRequest {
   /** The target to run; the workflow's default target when left out. */
   target?: string;
   dryRun?: boolean;
+  /** Run a git hook's targets (`--hook`) for the files it's about, instead of a target. */
+  hook?: string;
   /** List the targets as JSON (`--list --json`) instead of running anything. */
   list?: boolean;
   /** Write a run report there (`--report`), which the extension reads for failures. */
@@ -45,7 +47,9 @@ export function commandLine(file: string, loomPath: string, request: RunRequest 
   if (request.list) {
     loomArgs.push('--list', '--json');
   } else {
-    if (request.target) {
+    if (request.hook) {
+      loomArgs.push('--hook', request.hook);
+    } else if (request.target) {
       loomArgs.push('--target', request.target);
     }
     if (request.dryRun) {

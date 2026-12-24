@@ -196,10 +196,10 @@ static void PrintUsage()
           loom run <file> [options]           Run a workflow: a *.loom.json project file, or a C# one
                                               (*.loom.cs), which needs the .NET 10 SDK
           loom <file> [options]               The same, for a file ending in .json or .cs
-          loom hooks install [<file>]         Set up git hooks that run the workflow's targets, for this clone
-                                              (--force: replace another tool's)
+          loom hooks install [<file>...]      Set up git hooks that run the workflows' targets, for this clone,
+                                              keeping those already installed (--force: replace another tool's)
           loom hooks uninstall                Remove them
-          loom hooks list [<file>]            Show the workflow's hooks and whether they're installed
+          loom hooks list [<file>...]         Show the workflows' hooks and whether they're installed
           loom hooks run <hook> [<file>]      Run a hook's targets, as git would
                                               (--verbose: with all their output)
           loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
