@@ -24,6 +24,25 @@ public sealed record RunArguments
     /// <summary>Run only the requested targets, not what they depend on (<c>--no-deps</c>).</summary>
     public bool NoDependencies { get; init; }
 
+    /// <summary>
+    /// Run only the targets affected by what changed between this ref's merge base with HEAD and
+    /// HEAD, and what they need (<c>--affected-since</c>). See <see cref="TargetBuilder.Paths"/>.
+    /// </summary>
+    public string? AffectedSince { get; init; }
+
+    /// <summary>
+    /// With <see cref="AffectedSince"/>, whether uncommitted changes and untracked files count:
+    /// <c>--uncommitted</c> or <c>--no-uncommitted</c>. Null means they do, except in CI.
+    /// </summary>
+    public bool? AffectedUncommitted { get; init; }
+
+    /// <summary>
+    /// Run only the targets affected by a change to these files, and what they need
+    /// (<c>--affected-files</c>). Paths are absolute or relative to the working directory, and needn't
+    /// exist. Null runs everything; an empty list means nothing changed. Wins over <see cref="AffectedSince"/>.
+    /// </summary>
+    public IReadOnlyList<string>? AffectedFiles { get; init; }
+
     public string? OnlyStep { get; init; }
 
     public bool Verbose { get; init; }
@@ -63,6 +82,12 @@ public sealed record RunArguments
           --target <name>              Run this target and what it depends on (default: the default target; repeatable)
           --skip <name>                Leave this target out; what depends on it still runs (repeatable)
           --no-deps                    Run only the requested targets, not what they depend on
+          --affected-since <ref>       Run only the targets affected by what changed since this branch, tag
+                                       or commit split from HEAD, and what they depend on
+          --uncommitted                With --affected-since: count uncommitted changes too (default, except
+                                       in CI; --no-uncommitted leaves them out)
+          --affected-files <file>      The same, for the changed files listed in this file, one per line
+                                       (- reads standard input)
           --step <name>                Run only steps with this display name or task name
           --environment <name>         Shorthand for --set environment=<name>; also reads loom.<name>.json
                                        or loom.<name>.env, if there
@@ -129,6 +154,9 @@ public sealed record RunArguments
         var targets = new List<string>();
         var skip = new List<string>();
         var noDependencies = false;
+        string? affectedSince = null;
+        bool? affectedUncommitted = null;
+        string? affectedFiles = null;
         string? onlyStep = null;
         var verbose = false;
         bool? continueOnError = null;
@@ -160,6 +188,22 @@ public sealed record RunArguments
                     break;
                 case "--no-deps":
                     noDependencies = true;
+                    break;
+
+                case "--affected-since":
+                    affectedSince = RequireValue(args, ref i, "--affected-since");
+                    break;
+
+                case "--uncommitted":
+                    affectedUncommitted = true;
+                    break;
+
+                case "--no-uncommitted":
+                    affectedUncommitted = false;
+                    break;
+
+                case "--affected-files":
+                    affectedFiles = RequireValue(args, ref i, "--affected-files");
                     break;
 
                 case "--environment":
@@ -299,6 +343,21 @@ public sealed record RunArguments
             throw new LoomException("--graph can't be combined with --list or --dry-run.");
         }
 
+        if (affectedSince is not null && affectedFiles is not null)
+        {
+            throw new LoomException("--affected-since and --affected-files can't be combined; use one.");
+        }
+
+        if (affectedUncommitted is not null && affectedSince is null)
+        {
+            throw new LoomException("--uncommitted and --no-uncommitted only work with --affected-since.");
+        }
+
+        if ((affectedSince ?? affectedFiles) is not null && (list || graph))
+        {
+            throw new LoomException("--affected-since and --affected-files can't be combined with --list or --graph; --dry-run shows what would run.");
+        }
+
         // --set wins whatever the order on the command line; of the files, the later one wins.
         var fromFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in variablesFiles)
@@ -320,6 +379,9 @@ public sealed record RunArguments
             Targets = targets,
             Skip = skip,
             NoDependencies = noDependencies,
+            AffectedSince = affectedSince,
+            AffectedUncommitted = affectedUncommitted,
+            AffectedFiles = affectedFiles is null || help ? null : ChangedFiles.ReadList(affectedFiles),
             OnlyStep = onlyStep,
             Verbose = verbose,
             ContinueOnError = continueOnError,

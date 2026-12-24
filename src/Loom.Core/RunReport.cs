@@ -103,6 +103,7 @@ public sealed partial class Workflow
                 TargetStatus.SkippedCondition => "skipped-condition",
                 TargetStatus.SkippedDependencyFailed => "skipped-dependency-failed",
                 TargetStatus.UpToDate => "up-to-date",
+                TargetStatus.NotAffected => "not-affected",
                 _ => outcome.Duration is null ? "not-run" : "cancelled",
             });
             if (outcome.Duration is { } duration)

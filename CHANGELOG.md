@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Run only the targets a change affects. `.Paths("apps/web/**")` on a target, or `"paths"` in JSON,
+  says which files it's about. `--affected-since origin/main` then runs the targets whose files
+  changed since the branch split from `main`, the targets that depend on those, and whatever they
+  need. The rest show as `not affected`, and `--dry-run` says why each target runs or doesn't.
+  Uncommitted changes count except in CI (`--uncommitted`, `--no-uncommitted`). `--affected-files`
+  takes the list of changed files from a file or standard input instead.
+
 ## 0.10.0
 
 Targets that ask first, one block of output per target, matrix targets, and JSON projects that

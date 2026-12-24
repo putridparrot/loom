@@ -44,6 +44,24 @@ public static class FileGlob
             throw new LoomTaskException($"Directory not found: '{baseDirectory}'.");
         }
 
+        return NewMatcher(baseDirectory, patterns).GetResultsInFullPath(baseDirectory)
+            .Select(path => Path.GetRelativePath(baseDirectory, path))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// The first of <paramref name="files"/>, paths relative to <paramref name="baseDirectory"/> that
+    /// needn't exist, that <paramref name="patterns"/> match by the same rules as <see cref="Match"/>; null when none does.
+    /// </summary>
+    internal static string? FirstMatch(string baseDirectory, IEnumerable<string> patterns, IEnumerable<string> files)
+    {
+        var matcher = NewMatcher(baseDirectory, patterns);
+        return files.FirstOrDefault(file => matcher.Match(baseDirectory, file).HasMatches);
+    }
+
+    private static Matcher NewMatcher(string baseDirectory, IEnumerable<string> patterns)
+    {
         // Matching follows the file system: case-insensitive on Windows and macOS.
         var matcher = new Matcher(OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
         var hasInclude = false;
@@ -78,9 +96,6 @@ public static class FileGlob
             matcher.AddInclude("**/*");
         }
 
-        return matcher.GetResultsInFullPath(baseDirectory)
-            .Select(path => Path.GetRelativePath(baseDirectory, path))
-            .Order(StringComparer.Ordinal)
-            .ToList();
+        return matcher;
     }
 }

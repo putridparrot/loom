@@ -903,6 +903,63 @@ dotnet run workflow.loom.cs -- --target test --no-deps          # the same, for 
 `--help` (or `-h`) prints the options every workflow accepts, followed by the same list.
 `RunArguments.OptionsHelp` holds that options text, for a host that prints its own help.
 
+### Running only what a change affects: `--affected-since` and `--affected-files`
+
+In a repository with several projects, a pull request that touches one of them shouldn't have to
+build and test them all. Say which files each target is about with `.Paths(...)`:
+
+```csharp
+.Target("restore", t => t.Step(...))
+.Target("lib", t => t.Paths("libs/core/**").DependsOn("restore").Step(...))
+.Target("test-api", t => t.Paths("src/Api/**", "tests/Api/**").DependsOn("lib").Step(...))
+.Target("test-web", t => t.Paths("apps/web/**", "!**/*.md").Step(...))
+.Target("test", t => t.DependsOn("test-api", "test-web"))
+```
+
+and run only the ones a change affects:
+
+```text
+dotnet run workflow.loom.cs -- --target test --affected-since origin/main
+```
+
+A target runs when:
+
+- a changed file matches its paths, or a target it depends on is affected: a change to
+  `libs/core` runs `test-api` too;
+- something that runs needs it: `test-api` still gets `restore` and `lib`, changed or not;
+- it has steps but no paths, so Loom can't tell, and it was asked for, by name or through a
+  target such as `test` that only groups others. `restore` was only asked for by `lib`, so it runs
+  when `lib` does, and doesn't make `lib` affected.
+
+The rest show as `not affected` in the summary, and aren't failures. If nothing is affected, no
+target runs and the run succeeds. `--dry-run` says why each target runs or doesn't:
+
+```text
+1 changed file(s) since origin/main (1a2b3c4, and uncommitted):
+  [restore] not affected: nothing that needs it is affected
+  [test-web] runs: apps/web/index.ts changed
+  [lib] not affected: no changed file matches libs/core/**
+  [test-api] not affected: no changed file matches src/Api/**, tests/Api/**
+  [test] runs: it groups 'test-web', which runs
+```
+
+- Paths work like `.Incremental(...)`'s patterns: relative to the working directory, which they
+  can't leave, with `!` to exclude and `$(name)` expanded. With only excludes, everything else
+  counts. An incremental target with no paths uses its `inputs`.
+- `--affected-since <ref>` takes a branch, tag or commit, and compares with the commit where `HEAD`
+  split from it, so what others have since added to `main` doesn't count. A deleted file counts,
+  and a renamed one counts as both paths. Uncommitted and untracked files count too, except in CI;
+  `--uncommitted` and `--no-uncommitted` choose.
+- In CI, fetch the full history (`fetch-depth: 0`), or that commit may not be there, which is an error.
+- `--affected-files <file>` takes the list from elsewhere: one path per line, relative to the
+  working directory, or separated by NULs as `git diff -z` writes them. `-` reads standard input:
+  `git diff --name-only --relative HEAD~1 | loom run build.loom.json --affected-files -`.
+- Changes outside the working directory don't count, and nor does the workflow file unless a
+  target's paths include it. List files that matter to several targets, such as
+  `Directory.Build.props`, in each one's paths.
+- In JSON it's `"paths": ["apps/web/**"]` on a target; in a matrix, `$(matrix.axis)` gives each
+  combination its own.
+
 ### Run summary
 
 A run ends by logging each target's outcome and how long it took, followed by the
@@ -918,7 +975,8 @@ Summary:
 ```
 
 A target stopped part-way by Ctrl+C or by fail-fast shows `cancelled after ...`; one that
-never started shows `not run`. A target skipped by `.Incremental(...)` (below) shows `up to date`.
+never started shows `not run`. A target skipped by `.Incremental(...)` (below) shows `up to date`,
+and one `--affected-since` or `--affected-files` left out shows `not affected`.
 
 ### Run report: `--report <file>`
 
@@ -949,7 +1007,7 @@ or dashboard to read. Names and messages are redacted like the log.
 
 - `result` is `succeeded`, `failed` or `cancelled`.
 - A target's `status` is `succeeded`, `failed`, `skipped-condition`, `skipped-dependency-failed`,
-  `up-to-date`, `cancelled` or `not-run`. The workflow's finally steps appear as `(finally)`.
+  `up-to-date`, `not-affected`, `cancelled` or `not-run`. The workflow's finally steps appear as `(finally)`.
 - A step's `status` is `succeeded`, `failed`, `failed-allowed` (`continueOnError`), `skipped-condition` or
   `cancelled`; steps that never started aren't listed. `startSeconds` is from the start of the run.
 - The report is only written once the run starts: not for `--dry-run`, `--list`, an unknown
@@ -1984,6 +2042,9 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
   top-level `maxParallel` works like `.MaxParallel(n)`.
 - `exclusive` lists shared resources the target needs to itself, as `.Exclusive(...)` does in C#:
   targets naming the same one never run at the same time (see [Parallelism](#parallelism)).
+- `paths` lists the files the target is about, as `.Paths(...)` does in C#, so `--affected-since` can
+  leave it out when none of them changed (see
+  [Running only what a change affects](#running-only-what-a-change-affects---affected-since-and---affected-files)).
 - `confirm` makes the target ask before the run starts, as `.RequireConfirmation(...)` does in C#:
   `true`, or the question to show, such as `"Deploy $(version) to production?"` (see
   [Targets that ask first](#targets-that-ask-first-requireconfirmation)).
@@ -1992,7 +2053,7 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
   `variables` is optional.
 - `matrix` makes a target per combination of its axes' values, as `.Matrix(...)` does in C#
   (see [Matrix targets](#matrix-targets-matrix)). `$(matrix.axis)` is the combination's value
-  anywhere in the target: its description, `dependsOn`, `requires`, `exclusive`, `confirm`,
+  anywhere in the target: its description, `dependsOn`, `requires`, `exclusive`, `paths`, `confirm`,
   `when` values, `incremental`, and its steps' display names and inputs. `exclude` lists
   combinations to leave out: an entry leaves out every combination with all of its values.
 
@@ -2126,6 +2187,12 @@ loom --version                      Show Loom's version
 
 Options for 'run':
   --target <name>              Run this target and what it depends on (default: the default target)
+  --affected-since <ref>       Run only the targets affected by what changed since this branch, tag
+                               or commit split from HEAD, and what they depend on
+  --uncommitted                With --affected-since: count uncommitted changes too (default, except
+                               in CI; --no-uncommitted leaves them out)
+  --affected-files <file>      The same, for the changed files listed in this file, one per line
+                               (- reads standard input)
   --step <name>                Run only steps with this display name or task name
   --environment <name>         Shorthand for --set environment=<name>; also reads loom.<name>.json
                                or loom.<name>.env, if there

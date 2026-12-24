@@ -276,6 +276,7 @@ public static class LoomSchema
             ["when"] = Described(Ref("conditions"), "Only run the target when every condition holds."),
             ["requires"] = Described(Ref("stringList"), "Parameters this target needs, so they're required only when it runs."),
             ["exclusive"] = Described(Ref("stringList"), "Shared resources this target needs to itself, such as an output folder or a test database: targets that name the same one never run at the same time."),
+            ["paths"] = Described(Ref("stringList"), "The files this target is about, relative to the working directory; a leading ! excludes. With --affected-since or --affected-files the target runs only if one of them, or a target it depends on, changed. Defaults to incremental's inputs; with neither, Loom can't tell, so it runs."),
             ["confirm"] = new JsonObject
             {
                 ["description"] = "Ask before running the target: true, or the question to show, e.g. \"Deploy $(version) to production?\". Where nobody can answer, as in CI, the run fails unless given --yes.",

@@ -314,6 +314,14 @@
             }
           ]
         },
+        "paths": {
+          "description": "The files this target is about, relative to the working directory; a leading ! excludes. With --affected-since or --affected-files the target runs only if one of them, or a target it depends on, changed. Defaults to incremental's inputs; with neither, Loom can't tell, so it runs.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/stringList"
+            }
+          ]
+        },
         "confirm": {
           "description": "Ask before running the target: true, or the question to show, e.g. \"Deploy $(version) to production?\". Where nobody can answer, as in CI, the run fails unless given --yes.",
           "type": [

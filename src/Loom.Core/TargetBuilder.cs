@@ -22,6 +22,9 @@ public sealed class TargetBuilder(string name)
 
     internal IncrementalSpec? IncrementalSpec { get; private set; }
 
+    /// <summary>The files this target is about; see <see cref="Paths"/>.</summary>
+    internal List<string> PathPatterns { get; } = [];
+
     internal List<string> RequiredParameters { get; } = [];
 
     /// <summary>The shared resources this target uses alone; see <see cref="Exclusive"/>.</summary>
@@ -81,6 +84,26 @@ public sealed class TargetBuilder(string name)
         }
 
         IncrementalSpec = spec;
+        return this;
+    }
+
+    /// <summary>
+    /// The files this target is about, so a run with <c>--affected-since</c> or <c>--affected-files</c>
+    /// can leave it out when none of them changed: <c>.Paths("apps/web/**", "libs/ui/**")</c>. Other
+    /// runs ignore it. Without it, an <see cref="Incremental"/> target's inputs are used; a target
+    /// with neither always runs if it was asked for, since Loom can't tell. A target is also
+    /// affected when one it depends on is.
+    /// </summary>
+    /// <param name="patterns">File patterns relative to the working directory; a leading <c>!</c> excludes, and with only excludes everything else counts. <c>$(name)</c> is expanded.</param>
+    public TargetBuilder Paths(params string[] patterns)
+    {
+        RejectInFinally(nameof(Paths));
+        if (patterns.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException($"Target '{Name}': a path pattern can't be empty.");
+        }
+
+        PathPatterns.AddRange(patterns);
         return this;
     }
 
