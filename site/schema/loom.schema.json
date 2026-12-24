@@ -475,6 +475,7 @@
                 "ci-build-number",
                 "ci-build-tag",
                 "clean-directory",
+                "commit-message",
                 "copy-files",
                 "delete-files",
                 "docker-build",
@@ -521,6 +522,7 @@
                 "Sets the CI run's build number, e.g. to $(build_version) from git-version: in Azure Pipelines the run's name and $(Build.BuildNumber). Does nothing outside Azure Pipelines.",
                 "Tags the CI run, e.g. with $(build_version) or release: in Azure Pipelines, tags shown on the run that can filter runs and trigger release pipelines. Does nothing outside Azure Pipelines.",
                 "Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused.",
+                "Checks that commit messages are conventional commits, such as feat(api): add paging. In a commit-msg hook it checks the message being committed; elsewhere, such as in CI, the commits since a branch or tag.",
                 "Copies the files matching glob patterns into a directory, keeping their folders unless flattened.",
                 "Deletes the files matching glob patterns. Matching nothing is fine.",
                 "Runs docker build to produce an image.",
@@ -812,6 +814,28 @@
             "required": [
               "inputs"
             ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "commit-message"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Checks that commit messages are conventional commits, such as feat(api): add paging. In a commit-msg hook it checks the message being committed; elsewhere, such as in CI, the commits since a branch or tag."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-commit-message"
+              }
+            }
           }
         },
         {
@@ -2067,6 +2091,60 @@
       "required": [
         "directory"
       ],
+      "additionalProperties": false
+    },
+    "inputs-commit-message": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "description": "The repository, relative to the working directory. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "types": {
+          "description": "The types a commit can have. Defaults to build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "scopes": {
+          "description": "The scopes a commit can have, e.g. the names of the repository's projects. Defaults to any.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "requireScope": {
+          "description": "Every commit must have a scope. Defaults to false.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        },
+        "maxLength": {
+          "description": "The most characters the message's first line can have. Defaults to 100.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/number"
+            }
+          ]
+        },
+        "since": {
+          "description": "Outside a hook, check the commits that aren't in this branch, tag or commit, e.g. origin/main. A hook checks the message being committed instead.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        }
+      },
       "additionalProperties": false
     },
     "inputs-copy-files": {

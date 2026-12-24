@@ -49,7 +49,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
 | `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), `ci-build-number`, `ci-build-tag`, Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`), `wait-for-http` and `http-request`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
-| `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
+| `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag`, `git-push` and `commit-message` (checks for conventional commits). | A C# workflow versions from tags, tags a release, checks commit messages, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
 | `LoomRunner.Tasks.Azure` | Azure, through the Azure CLI: `azure-login` (signs in as a service principal) `acr-login` (logs Docker in to Azure Container Registry with a short-lived token), `acr-build` (builds and pushes an image in ACR, with no Docker on the agent), `acr-clean-tags` (deletes old tags) and `azure-keyvault-secret` (reads a Key Vault secret into a redacted variable). | A workflow builds or pushes images in ACR, reads secrets from Key Vault, or runs `az` as a build service principal. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs C# workflows and `*.loom.json` projects (`loom run`), installs git hooks (`loom hooks`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON, use git hooks, or want a shorter command than `dotnet run`. |
@@ -90,7 +90,7 @@ src/
                       ci-build-tag
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
-  Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push
+  Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push, commit-message
   Loom.Tasks.GitHub/  github-release
   Loom.Tasks.Azure/   azure-login, acr-login, acr-build, acr-clean-tags,
                       azure-keyvault-secret
@@ -1078,6 +1078,7 @@ A step can work on just the hook's files, and a formatter's fixes can go into th
   If they change a file that also has changes you haven't staged, the commit stops, since adding it
   would commit those too: stage or stash them first. New files that a target makes aren't added.
 - In `commit-msg` and `prepare-commit-msg`, `$(hook.message_file)` is the file with the commit message.
+  To check the message, use [`commit-message`](#commit-messages).
 
 #### Git hooks in a monorepo
 
@@ -1705,6 +1706,43 @@ overwritten. `git-info`'s `git_version` is still the tag's version alone, empty 
 `Force`. An annotated tag needs `user.name` and `user.email` set in git. `git-push` also takes
 `Tags` (`--tags`) and `ForceWithLease`. Both use git's own credentials: a credential helper, or
 the token CI checked out with.
+
+### Commit messages
+
+**`commit-message`** checks that commit messages are [conventional commits](https://www.conventionalcommits.org):
+`feat: add paging`, `fix(api): stop at the last page`, or `feat(api)!: drop v1` for a breaking change.
+In a `commit-msg` hook it checks the message being committed. Anywhere else it checks the commits
+since `Since`, so the same target does both:
+
+```csharp
+.Target("commit-message", t => t
+    .Step("Commit message", new CommitMessageTask
+    {
+        Since = "origin/main",      // outside a hook, the commits that aren't in this branch, tag or commit
+        Scopes = ["api", "web"],    // optional, default any; feat(api,web) is about both
+        RequireScope = true,        // optional, default false
+        MaxLength = 72,             // optional, default 100: the first line's characters
+    }))
+.Hook("commit-msg", "commit-message")
+```
+
+```json
+"hooks": { "commit-msg": { "targets": ["commit-message"] } },
+"targets": {
+  "commit-message": {
+    "steps": [ { "task": "commit-message", "inputs": { "since": "origin/main", "scopes": ["api", "web"] } } ]
+  }
+}
+```
+
+Run the target in a pull request's build too (`--target commit-message`), since `git commit --no-verify`
+skips the hook. That needs the history: in GitHub Actions, check out with `fetch-depth: 0`.
+
+- `Types` replaces the types allowed: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`,
+  `refactor`, `revert`, `style` and `test`. Types and scopes can be in any case.
+- Merges, reverts, and `fixup!`, `squash!` and `amend!` commits pass, with the messages git gives them.
+- When the hook stops a commit, git still has the message: `git commit --edit --file=.git/COMMIT_EDITMSG`
+  opens it to correct.
 
 ### Release notes from the changelog
 
@@ -2478,6 +2516,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `git-version` | `directory`, `tagPrefix`, `increment`, `prereleaseLabel`, `buildMetadata`, `variablePrefix`, `allowShallow` |
 | `git-tag` | `directory`, `tag`, `message`, `commit`, `force` |
 | `git-push` | `directory`, `remote`, `ref` (*list*, `Refs`), `tags`, `forceWithLease` |
+| `commit-message` | `directory`, `types` (*list*), `scopes` (*list*), `requireScope`, `maxLength`, `since` |
 
 Every task that runs a program (`exec`, the `docker-`, `dotnet-`, `git-` tasks and
 `nuget-push`) also takes `environmentVariables` (*list*), as `KEY=VALUE` items set for that
