@@ -42,7 +42,7 @@ public sealed partial class Workflow
 
         foreach (var (name, hook) in project.Hooks)
         {
-            workflow.Hook(name, [.. hook.Targets]);
+            workflow.Hook(name, hook.Targets, hook.Restage);
         }
 
         if (project.MaxParallel is { } maxParallel)

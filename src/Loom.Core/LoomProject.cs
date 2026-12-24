@@ -142,6 +142,9 @@ public sealed class LoomHook
     /// <summary>The targets to run, if the hook's files affect them.</summary>
     public List<string> Targets { get; set; } = new();
 
+    /// <summary>For <c>pre-commit</c>: add what the targets change in the staged files to the commit.</summary>
+    public bool Restage { get; set; }
+
     [JsonInclude, JsonExtensionData]
     internal Dictionary<string, JsonElement>? UnknownProperties { get; set; }
 }

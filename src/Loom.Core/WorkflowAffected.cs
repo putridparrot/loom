@@ -10,9 +10,10 @@ public sealed partial class Workflow
     /// <param name="Reasons">Why each target runs or doesn't, for <c>--dry-run</c>.</param>
     /// <param name="OnlyNeeded">Those of <paramref name="Running"/> that run only because another target needs them.</param>
     /// <param name="Warnings">What couldn't be worked out, such as a project reference that needs MSBuild.</param>
+    /// <param name="HookFiles">In a git hook, the files each target is about, for <c>$(hook.files)</c>; else null.</param>
     private sealed record AffectedPlan(
         ChangedFiles Changes, IReadOnlySet<string> Running, IReadOnlyDictionary<string, string> Reasons,
-        IReadOnlySet<string> OnlyNeeded, IReadOnlyCollection<string> Warnings);
+        IReadOnlySet<string> OnlyNeeded, IReadOnlyCollection<string> Warnings, IReadOnlyDictionary<string, IReadOnlyList<string>>? HookFiles);
 
     private static bool RunsOnlyAffected(RunArguments options) =>
         options.Affected || options.AffectedFiles is not null || options.AffectedSince is not null || options.HookFiles is not null;
@@ -76,7 +77,7 @@ public sealed partial class Workflow
         // a change to a dependency affects what needs it, whether or not the dependency itself runs.
         var order = ResolveWaves(options with { Skip = [], NoDependencies = false }).SelectMany(wave => wave).ToList();
         var known = PatternVariables(options, variables, templated, order);
-        return SelectAffected(changes, RequestedTargets(options), order, known, workingDirectory);
+        return SelectAffected(changes, RequestedTargets(options), order, known, workingDirectory, inHook: options.HookFiles is not null);
     }
 
     /// <summary>A copy of the variables with those the patterns use resolved, as the run would resolve them.</summary>
@@ -102,8 +103,9 @@ public sealed partial class Workflow
     /// Whatever runs also needs everything it depends on.
     /// </summary>
     private AffectedPlan SelectAffected(
-        ChangedFiles changes, IReadOnlyList<string> requested, List<string> order, IReadOnlyDictionary<string, string> variables, string workingDirectory)
+        ChangedFiles changes, IReadOnlyList<string> requested, List<string> order, IReadOnlyDictionary<string, string> variables, string workingDirectory, bool inHook)
     {
+        var hookFiles = inHook ? new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase) : null;
         var reasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -116,13 +118,18 @@ public sealed partial class Workflow
         {
             var target = _targets[name];
             var scope = ScopeOf(target, variables, workingDirectory, warnings);
+            if (hookFiles is not null)
+            {
+                // One that doesn't say which files it's about gets them all.
+                hookFiles[name] = scope.Description is null ? changes.Files : scope.Changed(changes, workingDirectory).Distinct(StringComparer.Ordinal).ToList();
+            }
 
             if (affectsAll is not null)
             {
                 changed.Add(name);
                 reasons[name] = $"{affectsAll} changed, which affects everything";
             }
-            else if (scope.FirstChanged(changes, workingDirectory) is { } file)
+            else if (scope.Changed(changes, workingDirectory).FirstOrDefault() is { } file)
             {
                 changed.Add(name);
                 reasons[name] = $"{file} changed";
@@ -165,7 +172,7 @@ public sealed partial class Workflow
             Visit(name);
         }
 
-        return new AffectedPlan(changes, running, reasons, onlyNeeded, warnings);
+        return new AffectedPlan(changes, running, reasons, onlyNeeded, warnings, hookFiles);
 
         void Visit(string name)
         {
@@ -241,14 +248,16 @@ public sealed partial class Workflow
     /// <param name="UnknownVariable">The variable that stops Loom knowing, if that's why it doesn't.</param>
     private sealed record TargetScope(IReadOnlyList<string> Patterns, IReadOnlyList<string> Folders, string? Description, string? UnknownVariable = null)
     {
-        public string? FirstChanged(ChangedFiles changes, string workingDirectory)
+        /// <summary>The changed files it's about; one can be listed twice.</summary>
+        public IEnumerable<string> Changed(ChangedFiles changes, string workingDirectory)
         {
             // Only excludes means "everything else", unless there are folders for them to exclude from.
             var excludes = Patterns.Where(pattern => pattern.StartsWith('!')).ToList();
             var matchesByItself = Patterns.Count > excludes.Count || (Patterns.Count > 0 && Folders.Count == 0);
-            if (matchesByItself && FileGlob.FirstMatch(workingDirectory, Patterns, changes.InWorkingDirectory) is { } match)
+            var matches = matchesByItself ? FileGlob.Matching(workingDirectory, Patterns, changes.InWorkingDirectory) : [];
+            if (Folders.Count == 0)
             {
-                return match;
+                return matches;
             }
 
             var prefixes = Folders.Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToList();
@@ -257,10 +266,10 @@ public sealed partial class Workflow
                 .ToList();
 
             // A pattern can't match a file outside the working directory, so it can't exclude one either.
-            return excludes.Count == 0
-                ? inFolders.FirstOrDefault()
-                : inFolders.FirstOrDefault(file => file.StartsWith("../", StringComparison.Ordinal))
-                    ?? FileGlob.FirstMatch(workingDirectory, excludes, inFolders.Where(file => !file.StartsWith("../", StringComparison.Ordinal)));
+            return matches.Concat(excludes.Count == 0
+                ? inFolders
+                : inFolders.Where(file => file.StartsWith("../", StringComparison.Ordinal))
+                    .Concat(FileGlob.Matching(workingDirectory, excludes, inFolders.Where(file => !file.StartsWith("../", StringComparison.Ordinal)))));
         }
     }
 

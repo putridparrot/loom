@@ -10,6 +10,11 @@
   pushed, affect run. Hooks already in `.git/hooks` still run first, and another tool's
   `core.hooksPath` isn't replaced without `--force`. `loom hooks list`, `run` and `uninstall` do the
   rest; `LOOM_HOOKS=0` turns them off, and they don't run in CI.
+- In a hook, `$(hook.files)` gives a step the files its target is about, so a formatter does only
+  those: `["prettier", "--write", "$(hook.files)"]`. `$(hook.message_file)` is the commit message's file.
+- `.Hook("pre-commit", ["format"], restage: true)`, or `"restage": true` in JSON, adds what the targets
+  change in the staged files to the commit. It stops the commit instead if a file they change also
+  has changes that aren't staged.
 - `--list --json` has the workflow's `hooks`.
 
 ## 0.11.0

@@ -1018,7 +1018,7 @@ Then, once in each clone, with the [`loom` tool](#packages) installed:
 ```
 loom hooks install                  # the only workflow in this folder, or name it
 loom hooks list                     # what each hook runs, and whether it's installed
-loom hooks run pre-commit           # try one without committing
+loom hooks run pre-commit           # try one without committing; --verbose shows all the output
 loom hooks uninstall
 ```
 
@@ -1028,8 +1028,8 @@ loom hooks uninstall
   `pre-commit`, `prepare-commit-msg`, `commit-msg` and `pre-merge-commit`; those in the commits
   being pushed for `pre-push`; and those the merge changed for `post-merge`. Any other hook runs all
   its targets.
-- Targets see the files as they are on disk, including changes you haven't staged. Loom doesn't stage
-  what a target changes, so a formatter's fixes need adding to the commit.
+- Targets see the files as they are on disk, including changes you haven't staged.
+- A hook prints a line per target. If a target fails, it prints that target's output too.
 - The workflow can be in any folder of the repository. Its targets run in that folder. In JSON,
   `hooks` goes in the main file, not an included one.
 - `install` writes a script for each hook to `.loom/hooks` at the repository's root, which git
@@ -1042,6 +1042,38 @@ loom hooks uninstall
   (`dotnet loom`). Otherwise they use the `loom` on the `PATH`.
 - `git commit --no-verify` skips the hooks once, and `LOOM_HOOKS=0` turns Loom's off. They never run
   in CI.
+
+A step can work on just the hook's files, and a formatter's fixes can go into the commit:
+
+```csharp
+.Target("format", t => t
+    .Paths("apps/web/**/*.ts")
+    .Step("Prettier", new ExecTask { Command = "npx", Arguments = ["prettier", "--write", "$(hook.files)"] }))
+.Hook("pre-commit", ["format", "lint"], restage: true)
+```
+
+```json
+"hooks": { "pre-commit": { "targets": ["format", "lint"], "restage": true } },
+"targets": {
+  "format": {
+    "paths": ["apps/web/**/*.ts"],
+    "steps": [ { "task": "exec", "inputs": { "command": "npx", "arguments": ["prettier", "--write", "$(hook.files)"] } } ]
+  }
+}
+```
+
+- `$(hook.files)` is the hook's files that the target is about, or all of them if it doesn't say.
+  Deleted files are left out. It has to be a whole item of a list input, and becomes one item per
+  file, relative to the folder the step runs in. A step that uses it is skipped when there are none.
+  An inline C# step has them in `context.HookFiles`.
+- It isn't set in other runs. To use the same target there, give it a value for them, such as
+  `.WithVariable("hook.files", ".")`; a hook uses its files instead.
+- All the files go on one command line, and Windows limits how long that can be. If a hook can have
+  hundreds of files, as a `pre-push` might, give the tool a folder instead.
+- With `restage`, for `pre-commit` only, staged files that the targets change are added to the commit.
+  If they change a file that also has changes you haven't staged, the commit stops, since adding it
+  would commit those too: stage or stash them first. New files that a target makes aren't added.
+- In `commit-msg` and `prepare-commit-msg`, `$(hook.message_file)` is the file with the commit message.
 
 ### Run summary
 
@@ -2271,6 +2303,7 @@ loom hooks install [<file>]         Set up git hooks that run the workflow's tar
 loom hooks uninstall                Remove them
 loom hooks list [<file>]            Show the workflow's hooks and whether they're installed
 loom hooks run <hook> [<file>]      Run a hook's targets, as git would
+                                    (--verbose: with all their output)
 loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
 loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
 loom schema [--output <file>] [--plugins <dir>]

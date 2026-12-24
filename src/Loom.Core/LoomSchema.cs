@@ -38,6 +38,11 @@ public static class LoomSchema
                         ["items"] = new JsonObject { ["type"] = "string" },
                         ["minItems"] = 1,
                     },
+                    ["restage"] = new JsonObject
+                    {
+                        ["description"] = "For pre-commit: add what the targets change in the staged files, such as a formatter's fixes, to the commit. Defaults to false.",
+                        ["type"] = "boolean",
+                    },
                 },
                 ["required"] = new JsonArray("targets"),
                 ["additionalProperties"] = false,

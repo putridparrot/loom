@@ -303,6 +303,10 @@
             "type": "string"
           },
           "minItems": 1
+        },
+        "restage": {
+          "description": "For pre-commit: add what the targets change in the staged files, such as a formatter's fixes, to the commit. Defaults to false.",
+          "type": "boolean"
         }
       },
       "required": [

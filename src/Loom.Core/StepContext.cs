@@ -17,6 +17,13 @@ public sealed class StepContext
     public IReadOnlyDictionary<string, IReadOnlyList<string>> ListInputs { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// In a git hook, the files it's about that this step's target is about too, leaving out deleted ones:
+    /// what <c>$(hook.files)</c> is in a list input. Relative to the folder the step runs in. Null in any
+    /// other run, and in a hook that isn't about files.
+    /// </summary>
+    public IReadOnlyList<string>? HookFiles { get; init; }
+
     public string GetRequiredInput(string key) =>
         GetInputOrDefault(key) is { } value && !string.IsNullOrWhiteSpace(value)
             ? value
@@ -43,5 +50,7 @@ public sealed class StepContext
     public string? GetInputOrDefault(string key) =>
         ListInputs.ContainsKey(key)
             ? throw new LoomTaskException($"Step '{DisplayName}': input '{key}' takes one value, not a list.")
+            : HookFiles is not null && Inputs.TryGetValue(key, out var value) && HookFileList.IsUsedIn(value)
+            ? throw new LoomTaskException($"Step '{DisplayName}': input '{key}' takes one value, but $({HookFileList.Files}) is a list of files.")
             : Inputs.GetValueOrDefault(key);
 }

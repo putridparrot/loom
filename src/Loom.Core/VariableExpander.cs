@@ -21,7 +21,7 @@ public static partial class VariableExpander
 
             return variables.TryGetValue(name, out var value)
                 ? value
-                : throw new LoomException($"Variable '{name}' referenced in \"{input}\" is not defined. To pass the text itself, write $$({name}).");
+                : throw new LoomException($"Variable '{name}' referenced in \"{input}\" is not defined. To pass the text itself, write $$({name}).{HookFileList.Hint(name)}");
         });
 
     /// <summary>
@@ -90,12 +90,17 @@ public static partial class VariableExpander
     /// <summary>Expands every item of every list on its own, so a value never splits or merges items.</summary>
     public static Dictionary<string, IReadOnlyList<string>> ExpandLists(
         IReadOnlyDictionary<string, IReadOnlyList<string>>? lists,
-        IReadOnlyDictionary<string, string> variables)
+        IReadOnlyDictionary<string, string> variables) => ExpandLists(lists, variables, hookFiles: null);
+
+    internal static Dictionary<string, IReadOnlyList<string>> ExpandLists(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? lists,
+        IReadOnlyDictionary<string, string> variables,
+        IReadOnlyList<string>? hookFiles)
     {
         var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, items) in lists ?? new Dictionary<string, IReadOnlyList<string>>())
         {
-            result[key] = items.Select(item => Expand(item, variables)).ToList();
+            result[key] = items.SelectMany(item => HookFileList.ExpandItem(item, hookFiles, variables)).ToList();
         }
 
         return result;

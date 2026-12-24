@@ -201,6 +201,7 @@ static void PrintUsage()
           loom hooks uninstall                Remove them
           loom hooks list [<file>]            Show the workflow's hooks and whether they're installed
           loom hooks run <hook> [<file>]      Run a hook's targets, as git would
+                                              (--verbose: with all their output)
           loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
           loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
           loom schema [--output <file>] [--plugins <dir>]
