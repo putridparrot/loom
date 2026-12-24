@@ -4,6 +4,7 @@ using System.Text;
 namespace Loom.Cli.Tests;
 
 /// <summary><c>loom hooks</c> in real repositories, with git running the scripts it installs.</summary>
+[Collection(RepositoryPaths.BuildsLoomFromSource)]
 public sealed class HooksCommandTests : IDisposable
 {
     // "web" and "api" are each about a folder; each target notes its name, and what git set for the hook, if it can see it.
@@ -265,6 +266,9 @@ public sealed class HooksCommandTests : IDisposable
     public void Install_ReadsACSharpWorkflowsHooks()
     {
         var core = Path.Combine(RepositoryPaths.Root(), "src", "Loom.Core", "Loom.Core.csproj").Replace('\\', '/');
+
+        // Outside the repository, the newest SDK installed would be used, which may not build its projects.
+        File.Copy(Path.Combine(RepositoryPaths.Root(), "global.json"), Path.Combine(_repository, "global.json"));
         Write(_repository, "workflow.loom.cs", $$"""
             #:project {{core}}
             using Loom.Core;
@@ -279,6 +283,18 @@ public sealed class HooksCommandTests : IDisposable
         Commit("a.txt");
 
         Assert.Equal(["note"], Ran());
+    }
+
+    [Fact]
+    public void Install_ShowsWhyACSharpWorkflowDoesNotCompile()
+    {
+        Write(_repository, "workflow.loom.cs", "return nonsense;\n");
+
+        var (exitCode, output) = RunLoom(_repository, "hooks", "install");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("error CS0103", output);
+        Assert.Contains("Couldn't read the hooks from 'workflow.loom.cs'", output);
     }
 
     [Fact]
@@ -372,6 +388,11 @@ public sealed class HooksCommandTests : IDisposable
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
+        }
+
+        foreach (var name in RepositoryPaths.SdkVariables)
+        {
+            startInfo.Environment.Remove(name);
         }
 
         foreach (var (name, value) in _environment)

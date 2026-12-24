@@ -214,6 +214,8 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
             : await CaptureAsync([workflow, "--list", "--json"]);
         if (exitCode != 0)
         {
+            // dotnet writes a C# workflow's compile errors to standard output.
+            Console.Error.Write(output);
             throw new LoomException($"Couldn't read the hooks from '{Path.GetFileName(workflow)}' (exit code {exitCode}).");
         }
 
