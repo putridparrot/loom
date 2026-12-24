@@ -1,0 +1,42 @@
+{
+  "name": "Shop",
+  "variables": { "hook.files": "." },
+  "affectsEverything": ["global.json", "Directory.Build.props"],
+  "hooks": {
+    "pre-commit": { "targets": ["format-api", "format-web"], "restage": true },
+    "pre-push": { "targets": ["test"] }
+  },
+  "targets": {
+    "format-api": {
+      "paths": ["src/Api/**/*.cs"],
+      "steps": [
+        { "task": "exec",
+          "inputs": { "command": "dotnet", "workingDirectory": "src/Api",
+                      "arguments": ["format", "whitespace", "--include", "$(hook.files)"] } }
+      ]
+    },
+    "format-web": {
+      "paths": ["apps/web/**/*.{js,ts,css}"],
+      "steps": [
+        { "task": "exec",
+          "inputs": { "command": "npx", "workingDirectory": "apps/web",
+                      "arguments": ["prettier", "--write", "$(hook.files)"] } }
+      ]
+    },
+    "test-api": {
+      "project": "tests/Api.Tests/Api.Tests.csproj",
+      "steps": [
+        { "task": "dotnet-test", "inputs": { "project": "tests/Api.Tests/Api.Tests.csproj" } }
+      ]
+    },
+    "test-web": {
+      "paths": ["apps/web/**"],
+      "steps": [
+        { "task": "exec",
+          "inputs": { "command": "npm", "workingDirectory": "apps/web", "arguments": ["test"] } }
+      ]
+    },
+    "test": { "dependsOn": ["test-api", "test-web"] }
+  },
+  "defaultTarget": "test"
+}

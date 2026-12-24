@@ -114,6 +114,7 @@ samples/consumer/   a separate mini-workflow using #:package instead of #:projec
 samples/plugin/   a real plugin task (LoomSamplePlugin.csproj, references only the LoomRunner.Core
                   package) plus a demo.loom.json that runs it via loom's default plugin folder
 samples/plugin-tests/   the plugin's tests, using the LoomRunner.Testing package
+samples/website/   the whole-file examples on the website; a test checks that it shows the same text
 samples/azure-devops/   an Azure DevOps pipeline (azure-pipelines.yml) and its workflow: version, build,
                         test, then an image pushed to Azure Container Registry as a service principal
 local-packages/   packed .nupkg output for the samples (contents gitignored; recreated by `dotnet pack`)
