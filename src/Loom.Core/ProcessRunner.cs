@@ -14,6 +14,9 @@ public sealed record ProcessRunOptions
     /// <summary>False to keep stdout out of the log, for a command that prints a secret.</summary>
     public bool LogStandardOutput { get; init; } = true;
 
+    /// <summary>What the program writes stdout and stderr in, e.g. UTF-8 for git. Defaults to the console's encoding.</summary>
+    public Encoding? OutputEncoding { get; init; }
+
     /// <summary>When set, every stderr line is also appended to it.</summary>
     public StringBuilder? CapturedError { get; init; }
 
@@ -238,6 +241,8 @@ public static class ProcessRunner
             StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = options.OutputEncoding,
+            StandardErrorEncoding = options.OutputEncoding,
             UseShellExecute = false,
         };
 

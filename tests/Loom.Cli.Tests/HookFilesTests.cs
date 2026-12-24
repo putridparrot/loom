@@ -153,6 +153,19 @@ public sealed class HookFilesTests : HookRepository
     }
 
     [Fact]
+    public void CommitMessage_StopsACommitWhoseMessageIsWrong()
+    {
+        Install(Workflow("commit-msg", new { steps = (object[])[new { task = "commit-message", inputs = new { types = (string[])["feat", "fix"] } }] }));
+
+        Git("commit", "-q", "--allow-empty", "-m", "feat: café");
+        var (exitCode, output) = Run("git", _repository, "commit", "-q", "--allow-empty", "-m", "added a café");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("\"feat: added a café\"", output);
+        Assert.Equal("feat: café", Git("log", "-1", "--format=%s"));
+    }
+
+    [Fact]
     public void AHook_ShowsALinePerTarget_AndATargetsOutputOnlyWhenItFails()
     {
         Install(Workflow("pre-commit", new { steps = (object[])[Sh("echo the detail; test ! -f broken")] }));

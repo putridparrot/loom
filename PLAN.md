@@ -739,14 +739,14 @@ expected to matter.
 
 ## 29. Commit messages and per-project versions
 
-**Proposed.** Builds on 27 and 28, and on `git-version` and `release-notes`.
+**In progress.** Builds on 27 and 28, and on `git-version` and `release-notes`.
 
 - A `commit-message` task for the `commit-msg` hook. It checks conventional commits
   (`type(scope)!: subject`):
   - which types are allowed;
   - optionally, that the scope names a project;
   - the subject's length.
-- **Versions from commit messages.** `git-version`'s `bump` gains `conventional`: since the last
+- **Versions from commit messages.** `git-version`'s `increment` gains `conventional`: since the last
   release tag, a breaking change bumps major, `feat` minor, and anything else patch.
 - **Per-project versions in a monorepo.** `git-version` already takes a tag prefix, so
   `api/v1.4.0` works today. With phase 27 it can count only the commits that touch the project's
@@ -757,8 +757,13 @@ expected to matter.
 - **To decide:** whether the version and changelog belong in one task, as release-please does, or
   stay separate. Lean: separate; they're already separate tasks.
 
-- [ ] `commit-message`, `bump: conventional`, per-project counting in `git-version`, and
-  `changelog-update`.
+In three PRs:
+
+- [x] `commit-message`. Outside a hook it checks the commits since a branch (`since`), so the same
+  target catches `git commit --no-verify` in CI.
+- [ ] `git-version`: `increment: conventional`, and counting only a project's commits.
+- [ ] `changelog-update`.
+- [ ] Add the new tasks to the website's list in the release PR, since the site goes live from `main`.
 
 ## 30. `loom doctor`
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `commit-message` checks that commit messages are conventional commits, such as
+  `feat(api): add paging`: their type, scope and length. In a `commit-msg` hook it checks the message
+  being committed; elsewhere, such as in a pull request's build, the commits since a branch or tag.
+- `ProcessRunOptions.OutputEncoding`, for a task that runs a program whose output isn't in the
+  console's encoding.
+
 ## 0.12.0
 
 Git hooks that run a workflow's targets, for only the files in a commit or push, and C# workflows
