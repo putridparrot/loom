@@ -49,7 +49,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Core` | The engine: the `Workflow` builder, targets and steps, variables, parameters and secrets, CI logging, and `ITask` for writing your own tasks. | You write a workflow in C#, or a plugin task. Each task package below brings it in too. |
 | `LoomRunner.Tasks` | General-purpose tasks: `exec` for any program, files (`copy-files`, `delete-files`, `clean-directory`, `zip`, `unzip`, `replace-in-file`, `download-file`), config (`transform-config`, `render-template`, `xml-peek`, `xml-poke`, `json-peek`, `json-poke`), `release-notes` (from a changelog), `ci-build-number`, `ci-build-tag`, Docker (`docker-build`, `docker-login`, `docker-push`, `docker-compose-up`, `docker-compose-down`), `wait-for-http` and `http-request`. | Almost every C# workflow: `exec` alone covers any tool without a task of its own. |
 | `LoomRunner.Tasks.DotNet` | Building and shipping .NET code: `dotnet-restore`, `dotnet-build`, `dotnet-test`, `dotnet-format`, `dotnet-pack`, `dotnet-publish`, `dotnet-tool-restore` and `nuget-push`. | A C# workflow builds, tests or publishes .NET projects. |
-| `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag`, `git-push` and `commit-message` (checks for conventional commits). | A C# workflow versions from tags, tags a release, checks commit messages, or works with another repository. |
+| `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag`, `git-push`, `commit-message` (checks for conventional commits) and `changelog-update` (writes the changelog from them). | A C# workflow versions from tags, tags a release, checks commit messages, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
 | `LoomRunner.Tasks.Azure` | Azure, through the Azure CLI: `azure-login` (signs in as a service principal) `acr-login` (logs Docker in to Azure Container Registry with a short-lived token), `acr-build` (builds and pushes an image in ACR, with no Docker on the agent), `acr-clean-tags` (deletes old tags) and `azure-keyvault-secret` (reads a Key Vault secret into a redacted variable). | A workflow builds or pushes images in ACR, reads secrets from Key Vault, or runs `az` as a build service principal. |
 | `LoomRunner.Cli` | The `loom` command, a .NET tool: runs C# workflows and `*.loom.json` projects (`loom run`), installs git hooks (`loom hooks`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON, use git hooks, or want a shorter command than `dotnet run`. |
@@ -90,7 +90,7 @@ src/
                       ci-build-tag
   Loom.Tasks.DotNet/  dotnet-restore, dotnet-build, dotnet-test, dotnet-format, dotnet-tool-restore,
                       dotnet-pack, dotnet-publish, nuget-push
-  Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push, commit-message
+  Loom.Tasks.Git/     git-clone, git-checkout, git-info, git-version, git-tag, git-push, commit-message, changelog-update
   Loom.Tasks.GitHub/  github-release
   Loom.Tasks.Azure/   azure-login, acr-login, acr-build, acr-clean-tags,
                       azure-keyvault-secret
@@ -1784,6 +1784,56 @@ skips the hook. That needs the history: in GitHub Actions, check out with `fetch
 - When the hook stops a commit, git still has the message: `git commit --edit --file=.git/COMMIT_EDITMSG`
   opens it to correct.
 
+### Updating the changelog from commits
+
+**`changelog-update`** adds the [conventional commits](#commit-messages) since the last release to the
+changelog's `## Unreleased` section, making the section, or the file, if it isn't there:
+
+```markdown
+## Unreleased
+
+### Breaking changes
+
+- **api:** drop v1
+  Use v2, which has the same calls.
+
+### Added
+
+- **api:** add paging
+```
+
+- `feat` goes under Added, `fix` under Fixed and `perf` under Changed. `Sections` replaces those, e.g.
+  `["feat=Features", "fix=Bug fixes"]`. A breaking change of any type is always listed, with what its
+  message says after `BREAKING CHANGE:`. Other commits are left out, and the log says how many.
+- Edit the entries as you like. A comment above the section, which Markdown doesn't show, says which
+  commit it was updated at, so running it again adds only newer commits, and one you reworded or
+  deleted doesn't come back. If that commit is gone, because a pull request was squashed for
+  example, it warns you and goes back to the last release, skipping entries that are still there word for word.
+- A commit that changes the changelog itself is left out: whoever made it has written its entry.
+- A commit and the one that reverts it are both left out.
+- It sets `changelog_added` to the number of entries added, and leaves the file alone if there are none.
+- For a project in a repository with several, give it a `File`, a `TagPrefix`, and `Paths` or
+  `Projects`, as for [`git-version`](#git-clone-checkout-commit-info-versions-tag-and-push).
+
+With `git-version`, that's a release from the commits alone:
+
+```csharp
+.Target("prepare-release", t => t
+    .Step("Version", new GitVersionTask { Increment = "conventional" })
+    .Step("Changelog", new ChangelogUpdateTask())
+    .Step("Name the release", new ReplaceInFileTask
+    {
+        Files = ["CHANGELOG.md"],
+        Find = "## Unreleased",
+        Replace = "## $(build_version_core)",
+    })
+    .Step("Commit", new ExecTask { Command = "git", Arguments = ["commit", "-m", "chore: release $(build_version_core)", "CHANGELOG.md"] })
+    .Step("Tag", new GitTagTask { Tag = "v$(build_version_core)" }))
+```
+
+If no commit is worth an entry, there's no section to name, so the run fails before anything is tagged.
+To look over the changelog before releasing, run `changelog-update` in a target of its own first.
+
 ### Release notes from the changelog
 
 **`release-notes`** reads one version's section from a changelog written in the
@@ -2557,6 +2607,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `git-tag` | `directory`, `tag`, `message`, `commit`, `force` |
 | `git-push` | `directory`, `remote`, `ref` (*list*, `Refs`), `tags`, `forceWithLease` |
 | `commit-message` | `directory`, `types` (*list*), `scopes` (*list*), `requireScope`, `maxLength`, `since` |
+| `changelog-update` | `file`, `directory`, `tagPrefix`, `paths` (*list*), `project` (*list*, `Projects`), `sections` (*list*), `allowShallow` |
 
 Every task that runs a program (`exec`, the `docker-`, `dotnet-`, `git-` tasks and
 `nuget-push`) also takes `environmentVariables` (*list*), as `KEY=VALUE` items set for that

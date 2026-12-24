@@ -33,7 +33,14 @@ public sealed class CommitMessageTaskTests : IDisposable
     [InlineData("feat: x\n\nmore\n\nBREAKING-CHANGE: y is gone", "feat", null, true, "x")]
     [InlineData("feat: x\n\nThis isn't a BREAKING CHANGE: at all", "feat", null, false, "x")]
     public void Parse_ReadsAConventionalCommit(string message, string type, string? scope, bool breaking, string subject) =>
-        Assert.Equal(new ConventionalCommit(type, scope, breaking, subject), ConventionalCommit.Parse(message));
+        Assert.Equal(new ConventionalCommit(type, scope, breaking, subject), ConventionalCommit.Parse(message)! with { BreakingNote = null });
+
+    [Theory]
+    [InlineData("feat!: x", null)]
+    [InlineData("feat: x\n\nBREAKING CHANGE: y is gone", "y is gone")]
+    [InlineData("feat: x\r\n\r\nBREAKING CHANGE: y is gone.\r\nUse z.\r\nReviewed-by: Z\r\n", "y is gone. Use z.")]
+    [InlineData("feat: x\n\nBREAKING CHANGE: y is gone\n\nmore", "y is gone")]
+    public void Parse_ReadsWhatBreaks(string message, string? note) => Assert.Equal(note, ConventionalCommit.Parse(message)!.BreakingNote);
 
     [Theory]
     [InlineData("add paging")]

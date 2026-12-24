@@ -12,9 +12,9 @@ internal static class CommitLog
     private const char CommitStart = '\u001e';
     private const char MessageEnd = '\u001f';
 
-    /// <summary>The commits in a range such as <c>main..HEAD</c>, newest first.</summary>
+    /// <summary>The commits that <c>git log</c> finds for revisions such as <c>main..HEAD</c>, or <c>HEAD</c> and <c>^main</c>, newest first.</summary>
     public static async Task<IReadOnlyList<LoggedCommit>> ReadAsync(
-        StepContext context, string repository, string range, bool withFiles, bool withMerges, CancellationToken cancellationToken)
+        StepContext context, string repository, IReadOnlyList<string> revisions, bool withFiles, bool withMerges, CancellationToken cancellationToken)
     {
         // The -c settings undo any of the user's that would add to the output or leave something out of it.
         List<string> arguments = ["-c", "log.showSignature=false", "-c", "log.showRoot=true", "log", "-z", "--format=%x1e%h %B%x1f"];
@@ -32,9 +32,9 @@ internal static class CommitLog
         var output = new StringBuilder();
         await ProcessRunner.RunCheckedAsync(
             context,
-            $"git log {range}",
+            $"git log {string.Join(' ', revisions)}",
             "git",
-            [.. arguments, "--end-of-options", range],
+            [.. arguments, "--end-of-options", .. revisions],
             new ProcessRunOptions { CapturedOutput = output, LogStandardOutput = false, OutputEncoding = Encoding.UTF8 },
             cancellationToken,
             repository).ConfigureAwait(false);

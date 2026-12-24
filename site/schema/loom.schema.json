@@ -472,6 +472,7 @@
                 "acr-login",
                 "azure-keyvault-secret",
                 "azure-login",
+                "changelog-update",
                 "ci-build-number",
                 "ci-build-tag",
                 "clean-directory",
@@ -519,6 +520,7 @@
                 "Logs Docker in to an Azure Container Registry with a short-lived token from the Azure CLI's signed-in identity (az acr login --expose-token), so no registry password is stored; the token never reaches the log or a command line.",
                 "Reads a secret from Azure Key Vault into a variable (az keyvault secret show), as whoever az is signed in as. The variable is made a secret, so its value is redacted wherever Loom logs.",
                 "Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it.",
+                "Adds the conventional commits since the last release to the Unreleased section of CHANGELOG.md, grouped by type, leaving what's there as it is. Sets changelog_added to the number of entries added.",
                 "Sets the CI run's build number, e.g. to $(build_version) from git-version: in Azure Pipelines the run's name and $(Build.BuildNumber). Does nothing outside Azure Pipelines.",
                 "Tags the CI run, e.g. with $(build_version) or release: in Azure Pipelines, tags shown on the run that can filter runs and trigger release pipelines. Does nothing outside Azure Pipelines.",
                 "Empties directories, creating any that don't exist, e.g. an output folder before a build. A root, the working directory or one of its parents is refused.",
@@ -739,6 +741,28 @@
             "required": [
               "inputs"
             ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task": {
+                "const": "changelog-update"
+              }
+            },
+            "required": [
+              "task"
+            ]
+          },
+          "then": {
+            "properties": {
+              "task": {
+                "description": "Adds the conventional commits since the last release to the Unreleased section of CHANGELOG.md, grouped by type, leaving what's there as it is. Sets changelog_added to the number of entries added."
+              },
+              "inputs": {
+                "$ref": "#/definitions/inputs-changelog-update"
+              }
+            }
           }
         },
         {
@@ -2040,6 +2064,68 @@
         "clientId",
         "tenantId"
       ],
+      "additionalProperties": false
+    },
+    "inputs-changelog-update": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "The changelog, relative to the working directory. Made if it isn't there. Defaults to CHANGELOG.md.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "directory": {
+          "description": "The repository, relative to the working directory. Defaults to the working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "tagPrefix": {
+          "description": "What a release tag starts with, followed by a version such as 1.2.0. Defaults to v. Commits before the nearest one are left out.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "paths": {
+          "description": "Only the commits that change files matching these patterns, relative to the workflow's working directory, e.g. src/Api/**. One starting with ! excludes. With project as well, either counts.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "project": {
+          "description": "Only the commits that change files in these .NET projects' folders, or in those of the projects they reference, e.g. src/Api/Api.csproj. Relative to the workflow's working directory.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "sections": {
+          "description": "The commit types to include and the heading each goes under, as type=Heading, in the order of the headings. Defaults to feat=Added, fix=Fixed and perf=Changed. Breaking changes of any type are always included, under Breaking changes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/list"
+            }
+          ]
+        },
+        "allowShallow": {
+          "description": "Work in a shallow clone anyway, where tags and commits may be missing. Defaults to false: a shallow clone is an error.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/flag"
+            }
+          ]
+        }
+      },
       "additionalProperties": false
     },
     "inputs-ci-build-number": {
