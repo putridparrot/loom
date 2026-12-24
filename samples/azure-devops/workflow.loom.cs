@@ -7,11 +7,11 @@
 //   dotnet run workflow.loom.cs -- --target test
 //   dotnet run workflow.loom.cs -- --target image --set acr_name=myregistry --set key_vault=my-vault
 //   dotnet run workflow.loom.cs -- --list
-#:package LoomRunner.Core@0.13.0
-#:package LoomRunner.Tasks@0.13.0
-#:package LoomRunner.Tasks.DotNet@0.13.0
-#:package LoomRunner.Tasks.Git@0.13.0
-#:package LoomRunner.Tasks.Azure@0.13.0
+#:package LoomRunner.Core@0.14.0
+#:package LoomRunner.Tasks@0.14.0
+#:package LoomRunner.Tasks.DotNet@0.14.0
+#:package LoomRunner.Tasks.Git@0.14.0
+#:package LoomRunner.Tasks.Azure@0.14.0
 
 using Loom.Core;
 using Loom.Tasks;
