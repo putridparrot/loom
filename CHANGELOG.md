@@ -5,6 +5,12 @@
 - `loom run workflow.loom.cs --target test` runs a C# workflow, as `dotnet run workflow.loom.cs --
   --target test` does, without the `--`. The word `run` is optional for both kinds of workflow:
   `loom workflow.loom.cs`, `loom build.loom.json`. `dotnet run` still works and doesn't need the tool.
+- Git hooks that run a workflow's targets: `.Hook("pre-commit", "lint")`, or `"hooks"` in JSON, then
+  `loom hooks install` in each clone. Only the targets that the staged files, or the commits being
+  pushed, affect run. Hooks already in `.git/hooks` still run first, and another tool's
+  `core.hooksPath` isn't replaced without `--force`. `loom hooks list`, `run` and `uninstall` do the
+  rest; `LOOM_HOOKS=0` turns them off, and they don't run in CI.
+- `--list --json` has the workflow's `hooks`.
 
 ## 0.11.0
 

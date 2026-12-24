@@ -136,6 +136,16 @@ public sealed class LoomIncremental
     internal Dictionary<string, JsonElement>? UnknownProperties { get; set; }
 }
 
+/// <summary>What a git hook runs, as <see cref="Workflow.Hook"/> takes in C#.</summary>
+public sealed class LoomHook
+{
+    /// <summary>The targets to run, if the hook's files affect them.</summary>
+    public List<string> Targets { get; set; } = new();
+
+    [JsonInclude, JsonExtensionData]
+    internal Dictionary<string, JsonElement>? UnknownProperties { get; set; }
+}
+
 /// <summary>A value the run needs, as <see cref="Workflow.WithParameter"/> declares in C#.</summary>
 public sealed class LoomParameter
 {
@@ -168,6 +178,9 @@ public sealed class LoomProject
     /// project takes in. <see cref="LoomProjectLoader"/> merges them, so after loading it's empty.
     /// </summary>
     public List<string> Include { get; set; } = new();
+
+    /// <summary>Git hooks and the targets each runs, keyed by the hook's name. See <see cref="Workflow.Hook"/>.</summary>
+    public Dictionary<string, LoomHook> Hooks { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>File patterns that matter to every target, as <see cref="Workflow.AffectsEverything"/>.</summary>
     public List<string> AffectsEverything { get; set; } = new();

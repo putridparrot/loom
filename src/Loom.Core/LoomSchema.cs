@@ -26,6 +26,22 @@ public static class LoomSchema
             [ValueDefinition(TaskInputKind.NumberList)] = Value(TaskInputKind.NumberList),
             ["conditions"] = Conditions(),
             ["parameter"] = Parameter(),
+            ["hook"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["targets"] = new JsonObject
+                    {
+                        ["description"] = "The targets to run, if the hook's files affect them.",
+                        ["type"] = "array",
+                        ["items"] = new JsonObject { ["type"] = "string" },
+                        ["minItems"] = 1,
+                    },
+                },
+                ["required"] = new JsonArray("targets"),
+                ["additionalProperties"] = false,
+            },
             ["incremental"] = Incremental(),
             ["target"] = Target(),
             ["steps"] = new JsonObject { ["type"] = "array", ["items"] = Ref("step") },
@@ -50,6 +66,13 @@ public static class LoomSchema
                 ["$schema"] = new JsonObject { ["type"] = "string" },
                 ["name"] = Described("string", "The project's name."),
                 ["include"] = Described(Ref("stringList"), "Other files, relative to this one, whose variables, secrets, parameters and targets this project takes in. An included file can hold only include, variables, secrets, parameters and targets. This file's variables and parameters win over an included file's, and a later include's over an earlier one's; a target defined twice is an error."),
+                ["hooks"] = new JsonObject
+                {
+                    ["description"] = "Git hooks and the targets each runs, once 'loom hooks install' has set them up. Only the targets the hook's files affect run.",
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject(GitHooks.Names.Select(name => KeyValuePair.Create<string, JsonNode?>(name, Ref("hook")))),
+                    ["additionalProperties"] = false,
+                },
                 ["affectsEverything"] = Described(Ref("stringList"), "Files that matter to every target, such as global.json or Directory.Build.props: with --affected-since or --affected-files, a change to one makes every target affected. This file and the ones it includes always count."),
                 ["variables"] = new JsonObject
                 {

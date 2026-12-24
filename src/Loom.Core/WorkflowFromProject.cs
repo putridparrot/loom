@@ -40,6 +40,11 @@ public sealed partial class Workflow
         workflow.AffectsEverything([.. project.AffectsEverything]);
         workflow.DefinedIn(project.SourceFiles);
 
+        foreach (var (name, hook) in project.Hooks)
+        {
+            workflow.Hook(name, [.. hook.Targets]);
+        }
+
         if (project.MaxParallel is { } maxParallel)
         {
             workflow.MaxParallel(maxParallel);

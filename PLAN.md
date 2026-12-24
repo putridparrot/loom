@@ -661,8 +661,9 @@ In C#, it's `.Hook("pre-commit", "format", "lint")`. A hook runs its targets wit
 - `post-merge`: `ORIG_HEAD..HEAD`.
 - Any other hook: no list, so its targets all run.
 
- The hook's name is any git hook; `pre-commit`,
-`commit-msg`, `pre-push` and `post-merge` are the ones expected to matter.
+The hook's name is any hook git runs on a developer's machine, and anything else is an error, since a
+misspelt one would never run. `pre-commit`, `commit-msg`, `pre-push` and `post-merge` are the ones
+expected to matter.
 
 **Installing.**
 - `loom hooks install` writes a short `sh` script per configured hook into `.loom/hooks/`
@@ -672,19 +673,17 @@ In C#, it's `.Hook("pre-commit", "format", "lint")`. A hook runs its targets wit
   tool manifest (`dotnet loom`) when there is one, otherwise the global tool.
 - If `core.hooksPath` already points somewhere else, from another tool, install refuses and says
   so, unless given `--force`.
-- **To decide:** chaining hooks already in `.git/hooks`, run first so nothing is lost. Lean: yes,
-  and say so.
+- **Decided:** hooks already in `.git/hooks` run first, and install says so. Git ignores that folder
+  once `core.hooksPath` is set, so those Loom doesn't configure, such as Git LFS's, get a script that
+  passes on to them.
+- A linked worktree needs its own install, since `.loom/hooks` isn't in git.
 - `loom hooks uninstall` puts `core.hooksPath` back. `loom hooks list` shows what's installed and
   what each hook runs.
 - **Several workflows in one repository**, the case Husky handles worst: `install` takes several
   workflow files, and the dispatcher runs each one with staged files in its folder.
-- **Installing for everyone.** **To decide:** how a fresh clone gets the hooks without each person
-  remembering. Options:
-  - an opt-in MSBuild package that installs on restore, as Husky.Net does, and never in CI;
-  - `loom run` warning when the workflow has hooks and they aren't installed;
-  - both.
-
-  Lean: the warning first; the MSBuild package if people ask.
+- **Installing for everyone.** **Decided:** `loom run` warns when the workflow has hooks and they
+  aren't installed, except in CI. An opt-in MSBuild package that installs on restore, as Husky.Net
+  does, only if people ask.
 
 **Running.**
 - `loom hooks run pre-commit` reads the staged files (`git diff --cached --name-only`) and runs the
@@ -701,6 +700,9 @@ In C#, it's `.Hook("pre-commit", "format", "lint")`. A hook runs its targets wit
   changed it, the hook fails and says to stage or stash the rest. lint-staged instead stashes the
   unstaged changes before running and restores them after; that's more convenient, but it's where
   lint-staged's worst bugs have been. Revisit only if people ask.
+- Git sets `GIT_DIR`, `GIT_INDEX_FILE` and the like for a hook. Targets don't get them, or a test that
+  makes its own repository would act on this one. For `git commit -a`, whose index is a temporary
+  one, Loom still reads the right list.
 - **Ways out:**
   - `git commit --no-verify` still works;
   - `LOOM_HOOKS=0` turns every hook off;
@@ -718,9 +720,10 @@ In C#, it's `.Hook("pre-commit", "format", "lint")`. A hook runs its targets wit
   workflow, so the CLI does too. The docs show `dotnet run` as well, since it needs only the SDK.
 - [ ] On the website, show `loom run workflow.loom.cs` beside `dotnet run`, in the 0.12.0 release PR,
   since the site goes live from `main`. Keep `dotnet run` for its CI sample.
-- [ ] `hooks` in JSON and `.Hook(...)` in C#; `loom hooks install | uninstall | list | run`.
+- [x] `hooks` in JSON and `.Hook(...)` in C#; `loom hooks install | uninstall | list | run`; refusing a
+  foreign `core.hooksPath`; `LOOM_HOOKS=0`.
 - [ ] `$(hook.files)` per target, `$(hook.message_file)`, `restage`, and the partly-staged rule.
-- [ ] Several workflows in one repository; refusing a foreign `core.hooksPath`; `LOOM_HOOKS=0`.
+- [ ] Several workflows in one repository; `loom run` warning when hooks aren't installed.
 - [ ] A README section, including moving from Husky, Husky.Net and lefthook, and a monorepo
   sample: a .NET API and a JavaScript front end with their own hook targets.
 - [ ] The VS Code extension shows hooks beside targets, and runs one on the staged files.

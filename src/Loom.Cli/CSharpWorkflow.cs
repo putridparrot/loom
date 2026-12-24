@@ -29,14 +29,19 @@ internal static class CSharpWorkflow
     /// Runs the workflow in the current directory, as <c>dotnet run</c> does, and returns its exit code. It
     /// shares this process's console, so colours, questions and redirection work as they would without <c>loom</c>.
     /// </summary>
-    public static async Task<int> RunAsync(string file, IReadOnlyList<string> options)
+    public static async Task<int> RunAsync(string file, IReadOnlyList<string> options) => (await StartAsync(file, options, capture: false)).ExitCode;
+
+    /// <summary>Runs it and returns what it wrote to standard output.</summary>
+    public static Task<(int ExitCode, string Output)> CaptureAsync(string file, IReadOnlyList<string> options) => StartAsync(file, options, capture: true);
+
+    private static async Task<(int ExitCode, string Output)> StartAsync(string file, IReadOnlyList<string> options, bool capture)
     {
         if (!File.Exists(file))
         {
             throw new LoomException($"Workflow file not found: '{file}'.");
         }
 
-        var startInfo = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+        var startInfo = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = capture };
         foreach (var argument in Arguments(file, options))
         {
             startInfo.ArgumentList.Add(argument);
@@ -48,8 +53,9 @@ internal static class CSharpWorkflow
         try
         {
             using var process = Process.Start(startInfo)!;
+            var output = capture ? await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false) : "";
             await process.WaitForExitAsync().ConfigureAwait(false);
-            return process.ExitCode;
+            return (process.ExitCode, output);
         }
         catch (Win32Exception ex)
         {

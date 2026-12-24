@@ -1,9 +1,8 @@
 using System.Text;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Loom.Core;
 
-/// <summary>The files a run with <c>--affected-since</c> or <c>--affected-files</c> takes as changed.</summary>
+/// <summary>The files a run with <c>--affected-since</c> or <c>--affected-files</c>, or a git hook, takes as changed.</summary>
 /// <param name="Files">Paths relative to the working directory, with forward slashes; one outside it starts with <c>../</c>.</param>
 /// <param name="Source">Where they came from, to follow "N changed file(s)", e.g. <c>since origin/main (1a2b3c4)</c>.</param>
 internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
@@ -14,6 +13,9 @@ internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
     /// <summary>Takes a list of paths, each absolute or relative to <paramref name="workingDirectory"/>.</summary>
     public static ChangedFiles FromList(IEnumerable<string> files, string workingDirectory) =>
         new(Normalize(files, workingDirectory), "given with --affected-files");
+
+    /// <summary>Takes paths that are already as <see cref="Files"/> has them, in any order.</summary>
+    public static ChangedFiles Of(IEnumerable<string> files, string source) => new(Tidy(files), source);
 
     /// <summary>
     /// Asks git what changed between the merge base of <paramref name="reference"/> and HEAD, and,
@@ -29,7 +31,8 @@ internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
             throw new LoomException($"--affected-since expects a branch, tag or commit, got '{reference}'.");
         }
 
-        var (exitCode, output, error) = await GitAsync("rev-parse", "--is-shallow-repository").ConfigureAwait(false);
+        var git = new GitQuery("--affected-since", workingDirectory, processes, cancellationToken);
+        var (exitCode, output, error) = await git.RunAsync("rev-parse", "--is-shallow-repository").ConfigureAwait(false);
         if (exitCode != 0)
         {
             throw new LoomException($"--affected-since needs a git repository, and git can't read one in '{workingDirectory}': {error}");
@@ -37,15 +40,14 @@ internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
 
         var shallow = output == "true";
 
-        (exitCode, _, _) = await GitAsync("rev-parse", "--verify", "--quiet", reference + "^{commit}").ConfigureAwait(false);
-        if (exitCode != 0)
+        if (!await git.HasCommitAsync(reference).ConfigureAwait(false))
         {
             throw new LoomException(
                 $"--affected-since: git doesn't know '{reference}'. Check the name, or fetch it first: "
                 + "a CI checkout often has only the branch being built (in GitHub Actions, use actions/checkout with fetch-depth: 0).");
         }
 
-        (exitCode, var mergeBase, error) = await GitAsync("merge-base", reference, "HEAD").ConfigureAwait(false);
+        (exitCode, var mergeBase, error) = await git.RunAsync("merge-base", reference, "HEAD").ConfigureAwait(false);
         if (exitCode != 0)
         {
             throw new LoomException(shallow
@@ -54,51 +56,15 @@ internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
                 : $"--affected-since: HEAD and '{reference}' have no commit in common{(error.Length == 0 ? "" : $" ({error})")}.");
         }
 
-        // Git lists paths from the repository's root; this is where the working directory is in it, e.g. "src/app/".
-        (_, var prefix, _) = await GitAsync("rev-parse", "--show-prefix").ConfigureAwait(false);
-        if (!prefix.All(char.IsAscii))
-        {
-            // Unlike the lists below, git doesn't quote this, so the console's encoding may have garbled it.
-            var depth = prefix.Count(c => c == '/');
-            prefix = string.Join('/', Path.GetFullPath(workingDirectory).Replace('\\', '/').TrimEnd('/').Split('/')[^depth..]) + "/";
-        }
-
-        // --no-renames lists a rename as the old path and the new one. Without a second commit, the
-        // diff is against the working tree, so it covers staged and unstaged changes too.
-        string[] range = uncommitted ? [mergeBase] : [mergeBase, "HEAD"];
-        var files = new List<string>(await ListAsync(["diff", "--name-only", "--no-renames", "--no-relative", .. range, "--"]).ConfigureAwait(false));
+        // Without a second commit, the diff is against the working tree, so it covers staged and unstaged changes too.
+        var files = await (uncommitted ? git.DiffAsync(mergeBase) : git.DiffAsync(mergeBase, "HEAD")).ConfigureAwait(false);
         if (uncommitted)
         {
-            files.AddRange(await ListAsync(["ls-files", "--others", "--exclude-standard", "--full-name", "--", ":/"]).ConfigureAwait(false));
+            files.AddRange(await git.ListAsync("ls-files", "--others", "--exclude-standard", "--full-name", "--", ":/").ConfigureAwait(false));
         }
 
         var commit = mergeBase.Length > 7 ? mergeBase[..7] : mergeBase;
-        return new ChangedFiles(Tidy(files.Select(file => FromRoot(file, prefix))), $"since {reference} ({commit}{(uncommitted ? ", and uncommitted" : "")})");
-
-        async Task<List<string>> ListAsync(string[] arguments)
-        {
-            var (code, text, message) = await GitAsync(arguments).ConfigureAwait(false);
-            return code == 0
-                ? ParseList(text)
-                : throw new LoomException($"--affected-since: 'git {arguments[0]}' failed with exit code {code}: {message}");
-        }
-
-        async Task<(int ExitCode, string Output, string Error)> GitAsync(params string[] arguments)
-        {
-            var standardOutput = new StringBuilder();
-            var standardError = new StringBuilder();
-
-            // Quoted paths are plain ASCII, so they read the same whatever the console's encoding.
-            var code = await processes.RunAsync(
-                new ProcessRequest(
-                    "git",
-                    ["-c", "core.quotePath=true", .. arguments],
-                    workingDirectory,
-                    new ProcessRunOptions { CapturedOutput = standardOutput, CapturedError = standardError, LogStandardOutput = false, LogStandardError = false }),
-                NullLogger.Instance,
-                cancellationToken).ConfigureAwait(false);
-            return (code, standardOutput.ToString().Trim(), standardError.ToString().Trim());
-        }
+        return Of(files, $"since {reference} ({commit}{(uncommitted ? ", and uncommitted" : "")})");
     }
 
     /// <summary>Reads an <c>--affected-files</c> list from a file, or from standard input for <c>-</c>.</summary>
@@ -164,20 +130,6 @@ internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
         }
 
         return Encoding.UTF8.GetString([.. bytes]);
-    }
-
-    // Worked out from the text alone, so it's right even where the working directory's path goes through a link.
-    private static string FromRoot(string file, string prefix)
-    {
-        var folders = prefix.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var parts = file.Split('/');
-        var common = 0;
-        while (common < folders.Length && common < parts.Length - 1 && folders[common] == parts[common])
-        {
-            common++;
-        }
-
-        return string.Join('/', Enumerable.Repeat("..", folders.Length - common).Concat(parts.Skip(common)));
     }
 
     private static List<string> Normalize(IEnumerable<string> files, string workingDirectory) =>
