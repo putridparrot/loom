@@ -8,7 +8,39 @@ public sealed partial class Workflow
     /// <param name="Changes">The changed files it was worked out from.</param>
     /// <param name="Running">The targets to run.</param>
     /// <param name="Reasons">Why each target runs or doesn't, for <c>--dry-run</c>.</param>
-    private sealed record AffectedPlan(ChangedFiles Changes, IReadOnlySet<string> Running, IReadOnlyDictionary<string, string> Reasons);
+    /// <param name="Warnings">What couldn't be worked out, such as a project reference that needs MSBuild.</param>
+    private sealed record AffectedPlan(
+        ChangedFiles Changes, IReadOnlySet<string> Running, IReadOnlyDictionary<string, string> Reasons, IReadOnlyCollection<string> Warnings);
+
+    private readonly List<string> _affectsEverything = [];
+
+    // A file-based app (dotnet run workflow.loom.cs) knows the file it was built from; a compiled one doesn't.
+    private readonly List<string> _workflowFiles =
+        AppContext.GetData("EntryPointFilePath") is string { Length: > 0 } entryPoint ? [entryPoint] : [];
+
+    /// <summary>
+    /// Files that matter to every target, such as <c>global.json</c> or <c>Directory.Build.props</c>: with
+    /// <c>--affected-since</c> or <c>--affected-files</c>, a change to one makes every target affected.
+    /// The workflow file itself always counts, and so does each file a JSON project includes.
+    /// </summary>
+    /// <param name="patterns">File patterns, as <see cref="TargetBuilder.Paths"/> takes; at least one mustn't be an exclude.</param>
+    public Workflow AffectsEverything(params string[] patterns)
+    {
+        if (patterns.Any(string.IsNullOrWhiteSpace) || (patterns.Length > 0 && patterns.All(pattern => pattern.StartsWith('!'))))
+        {
+            throw new LoomException("What affects everything needs at least one pattern that isn't an exclude, and none that is empty.");
+        }
+
+        _affectsEverything.AddRange(patterns);
+        return this;
+    }
+
+    /// <summary>Adds files, as full paths, that define this workflow, so a change to one affects everything.</summary>
+    internal Workflow DefinedIn(IEnumerable<string> files)
+    {
+        _workflowFiles.AddRange(files);
+        return this;
+    }
 
     /// <summary>
     /// Null when the run isn't limited to what a change affects. Needs the run's variables, for
@@ -48,17 +80,17 @@ public sealed partial class Workflow
         var toResolve = templated.ToList();
         ResolveParameters(options, known, new HashSet<string>(), toResolve);
 
-        var used = order.SelectMany(name => Patterns(_targets[name])).SelectMany(VariableExpander.References).Where(known.ContainsKey);
+        var used = order.SelectMany(name => Patterns(_targets[name]).Concat(_targets[name].ProjectFiles)).Concat(_affectsEverything).SelectMany(VariableExpander.References).Where(known.ContainsKey);
         VariableExpander.ResolveReferences(known, toResolve, used);
         return known;
     }
 
     private static IReadOnlyList<string> Patterns(TargetBuilder target) =>
-        target.PathPatterns.Count > 0 ? target.PathPatterns : target.IncrementalSpec?.Inputs ?? [];
+        target.PathPatterns.Count > 0 || target.ProjectFiles.Count > 0 ? target.PathPatterns : target.IncrementalSpec?.Inputs ?? [];
 
     /// <summary>
-    /// A target is affected when a changed file matches its patterns, or when something it depends
-    /// on is affected. One with steps but no patterns runs, since Loom can't tell, but doesn't make
+    /// A target is affected when a changed file is one it's about, or when something it depends on
+    /// is affected, or by a file that affects everything. One with steps that says nothing about files runs, since Loom can't tell, but doesn't make
     /// what depends on it affected; one with neither only groups others, so it follows them.
     /// Whatever runs also needs everything it depends on.
     /// </summary>
@@ -70,13 +102,20 @@ public sealed partial class Workflow
         var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unknownReasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var groups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var warnings = new HashSet<string>(StringComparer.Ordinal);
+        var affectsAll = FileAffectingEverything(changes, variables, workingDirectory);
 
         foreach (var name in order)
         {
             var target = _targets[name];
-            var patterns = ExpandPatterns(target, variables, out var unknownVariable);
+            var scope = ScopeOf(target, variables, workingDirectory, warnings);
 
-            if (patterns.Count > 0 && FileGlob.FirstMatch(workingDirectory, patterns, changes.Files) is { } file)
+            if (affectsAll is not null)
+            {
+                changed.Add(name);
+                reasons[name] = $"{affectsAll} changed, which affects everything";
+            }
+            else if (scope.FirstChanged(changes, workingDirectory) is { } file)
             {
                 changed.Add(name);
                 reasons[name] = $"{file} changed";
@@ -86,9 +125,9 @@ public sealed partial class Workflow
                 changed.Add(name);
                 reasons[name] = $"it depends on '{dependency}', which is affected";
             }
-            else if (patterns.Count > 0)
+            else if (scope.Description is not null)
             {
-                reasons[name] = $"no changed file matches {string.Join(", ", patterns)}";
+                reasons[name] = $"no changed file {scope.Description}";
             }
             else if (target.Steps.Count > 0)
             {
@@ -100,14 +139,14 @@ public sealed partial class Workflow
                 reasons[name] = "nothing it depends on is affected";
             }
 
-            if (patterns.Count == 0 && target.Steps.Count == 0)
+            if (scope.Description is null && target.Steps.Count == 0)
             {
                 groups.Add(name);
             }
 
-            if (unknown.Contains(name) && unknownVariable is not null)
+            if (unknown.Contains(name) && scope.UnknownVariable is not null)
             {
-                unknownReasons[name] = $"its incremental inputs use $({unknownVariable}), which isn't known until the run";
+                unknownReasons[name] = $"its incremental inputs use $({scope.UnknownVariable}), which isn't known until the run";
             }
         }
 
@@ -118,7 +157,7 @@ public sealed partial class Workflow
             Visit(name);
         }
 
-        return new AffectedPlan(changes, running, reasons);
+        return new AffectedPlan(changes, running, reasons, warnings);
 
         void Visit(string name)
         {
@@ -143,7 +182,7 @@ public sealed partial class Workflow
             {
                 if (unknown.Contains(name))
                 {
-                    reasons[name] = unknownReasons.GetValueOrDefault(name, "it has no paths, so Loom can't tell");
+                    reasons[name] = unknownReasons.GetValueOrDefault(name, "it doesn't say which files it's about, so Loom can't tell");
                 }
 
                 Run(name);
@@ -167,6 +206,92 @@ public sealed partial class Workflow
                 Run(dependency);
             }
         }
+    }
+
+    private string? FileAffectingEverything(ChangedFiles changes, IReadOnlyDictionary<string, string> variables, string workingDirectory)
+    {
+        var workflowFiles = _workflowFiles
+            .Select(file => ChangedFiles.RelativePath(workingDirectory, file))
+            .ToHashSet(StringComparer.FromComparison(FileGlob.PathComparison));
+        if (changes.Files.FirstOrDefault(workflowFiles.Contains) is { } workflowFile)
+        {
+            return workflowFile;
+        }
+
+        // With no patterns at all, everything would match.
+        return _affectsEverything.Count == 0
+            ? null
+            : FileGlob.FirstMatch(workingDirectory, _affectsEverything.Select(pattern => VariableExpander.Expand(pattern, variables)), changes.InWorkingDirectory);
+    }
+
+    /// <summary>The files a target is about.</summary>
+    /// <param name="Patterns">Its patterns, expanded.</param>
+    /// <param name="Folders">Full paths of folders whose every file counts, unless an exclude in <paramref name="Patterns"/> matches it.</param>
+    /// <param name="Description">What a changed file would have to do, after "no changed file"; null when the target doesn't say.</param>
+    /// <param name="UnknownVariable">The variable that stops Loom knowing, if that's why it doesn't.</param>
+    private sealed record TargetScope(IReadOnlyList<string> Patterns, IReadOnlyList<string> Folders, string? Description, string? UnknownVariable = null)
+    {
+        public string? FirstChanged(ChangedFiles changes, string workingDirectory)
+        {
+            // Only excludes means "everything else", unless there are folders for them to exclude from.
+            var excludes = Patterns.Where(pattern => pattern.StartsWith('!')).ToList();
+            var matchesByItself = Patterns.Count > excludes.Count || (Patterns.Count > 0 && Folders.Count == 0);
+            if (matchesByItself && FileGlob.FirstMatch(workingDirectory, Patterns, changes.InWorkingDirectory) is { } match)
+            {
+                return match;
+            }
+
+            var prefixes = Folders.Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToList();
+            var inFolders = changes.Files
+                .Where(file => Path.GetFullPath(file, Path.GetFullPath(workingDirectory)) is var full && prefixes.Any(prefix => full.StartsWith(prefix, FileGlob.PathComparison)))
+                .ToList();
+
+            // A pattern can't match a file outside the working directory, so it can't exclude one either.
+            return excludes.Count == 0
+                ? inFolders.FirstOrDefault()
+                : inFolders.FirstOrDefault(file => file.StartsWith("../", StringComparison.Ordinal))
+                    ?? FileGlob.FirstMatch(workingDirectory, excludes, inFolders.Where(file => !file.StartsWith("../", StringComparison.Ordinal)));
+        }
+    }
+
+    private static TargetScope ScopeOf(TargetBuilder target, IReadOnlyDictionary<string, string> variables, string workingDirectory, ICollection<string> warnings)
+    {
+        var patterns = ExpandPatterns(target, variables, out var unknownVariable);
+        var descriptions = new List<string>();
+        if (patterns.Count > 0)
+        {
+            descriptions.Add($"matches {string.Join(", ", patterns)}");
+        }
+
+        var folders = new List<string>();
+        foreach (var projectFile in target.ProjectFiles)
+        {
+            try
+            {
+                var project = VariableExpander.Expand(projectFile, variables);
+                folders.AddRange(ProjectFolders.Find(Path.GetFullPath(project, Path.GetFullPath(workingDirectory)), warnings));
+                descriptions.Add($"is in the folder of {project} or a project it references");
+            }
+            catch (LoomException ex)
+            {
+                throw new LoomException($"Target '{target.Name}': project: {ex.Message}");
+            }
+        }
+
+        // An included file in a project's own folder is about that project. One beside the working
+        // directory's own files, or outside it, is shared, so where it is says nothing.
+        if (descriptions.Count == 0 && unknownVariable is null && target.Steps.Count > 0 && target.IncludedFrom is { } includedFrom)
+        {
+            var folder = Path.GetDirectoryName(includedFrom)!;
+            var relative = ChangedFiles.RelativePath(workingDirectory, folder);
+            if (relative != "." && relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relative))
+            {
+                folders.Add(folder);
+                descriptions.Add($"is in {relative}, the folder of the file that defines it");
+            }
+        }
+
+        return new TargetScope(patterns, folders, descriptions.Count == 0 ? null : string.Join(", or ", descriptions), unknownVariable);
     }
 
     // A pattern in .Paths must be known now. An incremental input may use a variable an earlier step

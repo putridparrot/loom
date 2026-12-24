@@ -91,6 +91,12 @@ public sealed class LoomTarget
     /// <summary>The files this target is about, for <c>--affected-since</c> and <c>--affected-files</c>. See <see cref="TargetBuilder.Paths"/>.</summary>
     public List<string> Paths { get; set; } = new();
 
+    /// <summary>The .NET project this target is about: its folder and those of the projects it references. See <see cref="TargetBuilder.Project"/>.</summary>
+    public string? Project { get; set; }
+
+    /// <summary>The full path of the included file that defines the target; null for the main project's own.</summary>
+    internal string? IncludedFrom { get; set; }
+
     /// <summary>
     /// Ask before running the target: <c>true</c>, or the question to show, e.g. <c>"Deploy $(version) to
     /// production?"</c>. See <see cref="TargetBuilder.RequireConfirmation"/>.
@@ -162,6 +168,12 @@ public sealed class LoomProject
     /// project takes in. <see cref="LoomProjectLoader"/> merges them, so after loading it's empty.
     /// </summary>
     public List<string> Include { get; set; } = new();
+
+    /// <summary>File patterns that matter to every target, as <see cref="Workflow.AffectsEverything"/>.</summary>
+    public List<string> AffectsEverything { get; set; } = new();
+
+    /// <summary>The full paths of the project file and everything it includes; set by <see cref="LoomProjectLoader"/>.</summary>
+    internal IReadOnlyList<string> SourceFiles { get; set; } = [];
 
     /// <summary>Default variable values; a CLI <c>--set</c>/<c>--environment</c> override of the same key wins.</summary>
     public Dictionary<string, string> Variables { get; set; } = new(StringComparer.OrdinalIgnoreCase);

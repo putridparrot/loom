@@ -8,6 +8,11 @@
   need. The rest show as `not affected`, and `--dry-run` says why each target runs or doesn't.
   Uncommitted changes count except in CI (`--uncommitted`, `--no-uncommitted`). `--affected-files`
   takes the list of changed files from a file or standard input instead.
+- `.Project("src/Api/Api.csproj")`, or `"project"` in JSON, does the same for a .NET project: its
+  folder and those of the projects it references. `.AffectsEverything("global.json")`, or
+  `"affectsEverything"` in JSON, lists files that affect every target; the workflow file and the
+  files it includes always do. A JSON target that says nothing, in an included file in a subfolder,
+  is about that folder.
 
 ## 0.10.0
 

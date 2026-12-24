@@ -924,10 +924,10 @@ dotnet run workflow.loom.cs -- --target test --affected-since origin/main
 
 A target runs when:
 
-- a changed file matches its paths, or a target it depends on is affected: a change to
+- a changed file matches its paths or is in its project (below), or a target it depends on is affected: a change to
   `libs/core` runs `test-api` too;
 - something that runs needs it: `test-api` still gets `restore` and `lib`, changed or not;
-- it has steps but no paths, so Loom can't tell, and it was asked for, by name or through a
+- it has steps but doesn't say which files it's about, so Loom can't tell, and it was asked for, by name or through a
   target such as `test` that only groups others. `restore` was only asked for by `lib`, so it runs
   when `lib` does, and doesn't make `lib` affected.
 
@@ -945,20 +945,34 @@ target runs and the run succeeds. `--dry-run` says why each target runs or doesn
 
 - Paths work like `.Incremental(...)`'s patterns: relative to the working directory, which they
   can't leave, with `!` to exclude and `$(name)` expanded. With only excludes, everything else
-  counts. An incremental target with no paths uses its `inputs`.
+  counts. An incremental target with neither paths nor a project uses its `inputs`.
+- `.Project("src/Api/Api.csproj")` is about a .NET project: its folder, and the folder of each
+  project it references, directly or not. With paths as well, either counts, and their excludes
+  apply to the folders too: `.Project("src/Api/Api.csproj").Paths("!**/*.md")`. References are read
+  from the project files' XML, so one that an import adds is missed; add its folder with
+  `.Paths(...)`. One that needs an MSBuild property is missed too, with a warning.
+- `.AffectsEverything("global.json", "Directory.Build.props")` on the workflow lists the files that
+  matter to every target: a change to one makes them all affected. The workflow file always counts,
+  and so do the files a JSON project includes. Other code a C# workflow uses, such as a
+  `#:project` it references, doesn't unless you list it. Nor does the workflow file if you compile
+  the workflow into an ordinary project.
 - `--affected-since <ref>` takes a branch, tag or commit, and compares with the commit where `HEAD`
   split from it, so what others have since added to `main` doesn't count. A deleted file counts,
   and a renamed one counts as both paths. Uncommitted and untracked files count too, except in CI;
   `--uncommitted` and `--no-uncommitted` choose.
 - In CI, fetch the full history (`fetch-depth: 0`), or that commit may not be there, which is an error.
 - `--affected-files <file>` takes the list from elsewhere: one path per line, relative to the
-  working directory, or separated by NULs as `git diff -z` writes them. `-` reads standard input:
+  working directory (or absolute), or separated by NULs as `git diff -z` writes them. `-` reads standard input:
   `git diff --name-only --relative HEAD~1 | loom run build.loom.json --affected-files -`.
-- Changes outside the working directory don't count, and nor does the workflow file unless a
-  target's paths include it. List files that matter to several targets, such as
-  `Directory.Build.props`, in each one's paths.
-- In JSON it's `"paths": ["apps/web/**"]` on a target; in a matrix, `$(matrix.axis)` gives each
-  combination its own.
+- Patterns can't match a change outside the working directory, but a project reference or an
+  included file there still counts.
+- In JSON, a target has `"paths": ["apps/web/**"]` and `"project": "src/Api/Api.csproj"`, and
+  `"affectsEverything"` goes at the top level. In a matrix, `$(matrix.axis)` gives each combination
+  its own.
+- A JSON target with none of these, defined in an included file in a subfolder, such as
+  `apps/web/web.loom.json`, is about that folder. If the file's targets work on something else,
+  give them `paths`; `["**"]` is every file. An included file beside the main one or outside the
+  working directory, such as `../shared/dotnet.loom.json`, gets no such default.
 
 ### Run summary
 
@@ -2042,7 +2056,8 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
   top-level `maxParallel` works like `.MaxParallel(n)`.
 - `exclusive` lists shared resources the target needs to itself, as `.Exclusive(...)` does in C#:
   targets naming the same one never run at the same time (see [Parallelism](#parallelism)).
-- `paths` lists the files the target is about, as `.Paths(...)` does in C#, so `--affected-since` can
+- `paths` lists the files the target is about, and `project` names a .NET project it's about, as
+  `.Paths(...)` and `.Project(...)` do in C#, so `--affected-since` can
   leave it out when none of them changed (see
   [Running only what a change affects](#running-only-what-a-change-affects---affected-since-and---affected-files)).
 - `confirm` makes the target ask before the run starts, as `.RequireConfirmation(...)` does in C#:
@@ -2053,7 +2068,7 @@ Top-level `"steps"` form a target named `default`, as in C#. For more than one, 
   `variables` is optional.
 - `matrix` makes a target per combination of its axes' values, as `.Matrix(...)` does in C#
   (see [Matrix targets](#matrix-targets-matrix)). `$(matrix.axis)` is the combination's value
-  anywhere in the target: its description, `dependsOn`, `requires`, `exclusive`, `paths`, `confirm`,
+  anywhere in the target: its description, `dependsOn`, `requires`, `exclusive`, `paths`, `project`, `confirm`,
   `when` values, `incremental`, and its steps' display names and inputs. `exclude` lists
   combinations to leave out: an entry leaves out every combination with all of its values.
 
@@ -2114,6 +2129,9 @@ projects can share one set of targets:
 - Paths inside an included file's steps, such as a `project` input, are relative to the working
   directory, as every other path is (by default the main project file's folder), not to the
   included file. Use variables, as above, for what differs between projects.
+- With `--affected-since`, a target in an included file in a subfolder is about that folder unless it
+  says otherwise (see
+  [Running only what a change affects](#running-only-what-a-change-affects---affected-since-and---affected-files)).
 - Naming a shared file `*.loom.json` gets it the schema's completion in VS Code.
 
 In C#, a workflow is code, so share targets with an extension method in a class library that

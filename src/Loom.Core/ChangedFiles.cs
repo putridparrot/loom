@@ -4,10 +4,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Loom.Core;
 
 /// <summary>The files a run with <c>--affected-since</c> or <c>--affected-files</c> takes as changed.</summary>
-/// <param name="Files">Paths relative to the working directory, with forward slashes. Changes outside it aren't here: no pattern can match them.</param>
+/// <param name="Files">Paths relative to the working directory, with forward slashes; one outside it starts with <c>../</c>.</param>
 /// <param name="Source">Where they came from, to follow "N changed file(s)", e.g. <c>since origin/main (1a2b3c4)</c>.</param>
 internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
 {
+    /// <summary>The files a pattern can match: those in the working directory.</summary>
+    public IReadOnlyList<string> InWorkingDirectory { get; } = Files.Where(file => !file.StartsWith("../", StringComparison.Ordinal)).ToList();
+
     /// <summary>Takes a list of paths, each absolute or relative to <paramref name="workingDirectory"/>.</summary>
     public static ChangedFiles FromList(IEnumerable<string> files, string workingDirectory) =>
         new(Normalize(files, workingDirectory), "given with --affected-files");
@@ -51,17 +54,26 @@ internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
                 : $"--affected-since: HEAD and '{reference}' have no commit in common{(error.Length == 0 ? "" : $" ({error})")}.");
         }
 
+        // Git lists paths from the repository's root; this is where the working directory is in it, e.g. "src/app/".
+        (_, var prefix, _) = await GitAsync("rev-parse", "--show-prefix").ConfigureAwait(false);
+        if (!prefix.All(char.IsAscii))
+        {
+            // Unlike the lists below, git doesn't quote this, so the console's encoding may have garbled it.
+            var depth = prefix.Count(c => c == '/');
+            prefix = string.Join('/', Path.GetFullPath(workingDirectory).Replace('\\', '/').TrimEnd('/').Split('/')[^depth..]) + "/";
+        }
+
         // --no-renames lists a rename as the old path and the new one. Without a second commit, the
         // diff is against the working tree, so it covers staged and unstaged changes too.
         string[] range = uncommitted ? [mergeBase] : [mergeBase, "HEAD"];
-        var files = new List<string>(await ListAsync(["diff", "--name-only", "--no-renames", "--relative", .. range, "--"]).ConfigureAwait(false));
+        var files = new List<string>(await ListAsync(["diff", "--name-only", "--no-renames", "--no-relative", .. range, "--"]).ConfigureAwait(false));
         if (uncommitted)
         {
-            files.AddRange(await ListAsync(["ls-files", "--others", "--exclude-standard"]).ConfigureAwait(false));
+            files.AddRange(await ListAsync(["ls-files", "--others", "--exclude-standard", "--full-name", "--", ":/"]).ConfigureAwait(false));
         }
 
         var commit = mergeBase.Length > 7 ? mergeBase[..7] : mergeBase;
-        return new ChangedFiles(Normalize(files, workingDirectory), $"since {reference} ({commit}{(uncommitted ? ", and uncommitted" : "")})");
+        return new ChangedFiles(Tidy(files.Select(file => FromRoot(file, prefix))), $"since {reference} ({commit}{(uncommitted ? ", and uncommitted" : "")})");
 
         async Task<List<string>> ListAsync(string[] arguments)
         {
@@ -154,10 +166,29 @@ internal sealed record ChangedFiles(IReadOnlyList<string> Files, string Source)
         return Encoding.UTF8.GetString([.. bytes]);
     }
 
+    // Worked out from the text alone, so it's right even where the working directory's path goes through a link.
+    private static string FromRoot(string file, string prefix)
+    {
+        var folders = prefix.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var parts = file.Split('/');
+        var common = 0;
+        while (common < folders.Length && common < parts.Length - 1 && folders[common] == parts[common])
+        {
+            common++;
+        }
+
+        return string.Join('/', Enumerable.Repeat("..", folders.Length - common).Concat(parts.Skip(common)));
+    }
+
+    private static List<string> Normalize(IEnumerable<string> files, string workingDirectory) =>
+        Tidy(files.Select(file => RelativePath(workingDirectory, Path.GetFullPath(file, Path.GetFullPath(workingDirectory)))));
+
+    /// <summary><paramref name="fullPath"/> as <see cref="Files"/> would have it.</summary>
+    internal static string RelativePath(string workingDirectory, string fullPath) =>
+        Path.GetRelativePath(workingDirectory, fullPath).Replace('\\', '/');
+
     // Loom's own state in .loom/ changes on every run, so it never counts.
-    private static List<string> Normalize(IEnumerable<string> files, string workingDirectory) => files
-        .Select(file => Path.GetRelativePath(workingDirectory, Path.GetFullPath(file, Path.GetFullPath(workingDirectory))).Replace('\\', '/'))
-        .Where(file => file != ".." && !file.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(file))
+    private static List<string> Tidy(IEnumerable<string> files) => files
         .Where(file => !file.StartsWith(IncrementalState.DirectoryName + "/", StringComparison.Ordinal))
         .Distinct(StringComparer.Ordinal)
         .Order(StringComparer.Ordinal)

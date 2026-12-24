@@ -18,6 +18,14 @@
         }
       ]
     },
+    "affectsEverything": {
+      "description": "Files that matter to every target, such as global.json or Directory.Build.props: with --affected-since or --affected-files, a change to one makes every target affected. This file and the ones it includes always count.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/stringList"
+        }
+      ]
+    },
     "variables": {
       "description": "Default variable values; --set and --environment override them.",
       "type": "object",
@@ -315,12 +323,16 @@
           ]
         },
         "paths": {
-          "description": "The files this target is about, relative to the working directory; a leading ! excludes. With --affected-since or --affected-files the target runs only if one of them, or a target it depends on, changed. Defaults to incremental's inputs; with neither, Loom can't tell, so it runs.",
+          "description": "The files this target is about, relative to the working directory; a leading ! excludes. With --affected-since or --affected-files the target runs only if one of them, or a target it depends on, changed. Defaults to incremental's inputs, unless the target has a project, or else to the folder of the included file that defines the target, when that's a subfolder. With none of these, Loom can't tell, so it runs.",
           "allOf": [
             {
               "$ref": "#/definitions/stringList"
             }
           ]
+        },
+        "project": {
+          "description": "The .NET project file this target is about, relative to the working directory: with --affected-since or --affected-files, a change in its folder, or in that of a project it references, affects the target. With paths as well, either counts.",
+          "type": "string"
         },
         "confirm": {
           "description": "Ask before running the target: true, or the question to show, e.g. \"Deploy $(version) to production?\". Where nobody can answer, as in CI, the run fails unless given --yes.",

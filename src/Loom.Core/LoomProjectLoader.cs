@@ -6,7 +6,7 @@ namespace Loom.Core;
 public static class LoomProjectLoader
 {
     private const string ProjectProperties =
-        "name, include, variables, secrets, parameters, userSecretsId, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi, ciSummary, groupOutput";
+        "name, include, affectsEverything, variables, secrets, parameters, userSecretsId, steps, targets, finally, defaultTarget, continueOnError, maxParallel, exportToCi, ciSummary, groupOutput";
 
     /// <summary>What an included file may hold: the rest are settings for the whole run, which only the main project file gives.</summary>
     private static readonly HashSet<string> IncludedProperties = new(StringComparer.Ordinal) { "$schema", "include", "variables", "secrets", "parameters", "targets" };
@@ -40,6 +40,7 @@ public static class LoomProjectLoader
             throw new LoomException($"Project file '{path}' defines no steps or targets.");
         }
 
+        project.SourceFiles = [.. includes.Loaded];
         return project;
     }
 
@@ -77,6 +78,12 @@ public static class LoomProjectLoader
             throw new LoomException($"{owner} has maxParallel {project.MaxParallel}; it must be at least 1.");
         }
 
+        if (project.AffectsEverything.Any(string.IsNullOrWhiteSpace)
+            || (project.AffectsEverything.Count > 0 && project.AffectsEverything.All(pattern => pattern.StartsWith('!'))))
+        {
+            throw new LoomException($"{owner}: 'affectsEverything' needs at least one pattern that isn't an exclude, and none that is empty.");
+        }
+
         ReadSteps(project.Steps, owner);
         ReadSteps(project.Finally, $"{owner}: finally");
 
@@ -88,11 +95,16 @@ public static class LoomProjectLoader
         foreach (var (name, target) in project.Targets)
         {
             var targetOwner = $"{owner}: target '{name}'";
-            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, requires, exclusive, paths, confirm, matrix, incremental, steps, finally");
+            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, requires, exclusive, paths, project, confirm, matrix, incremental, steps, finally");
 
             if (target.Paths.Any(string.IsNullOrWhiteSpace))
             {
                 throw new LoomException($"{targetOwner}: 'paths' has an empty pattern.");
+            }
+
+            if (target.Project is not null && string.IsNullOrWhiteSpace(target.Project))
+            {
+                throw new LoomException($"{targetOwner}: 'project' is empty.");
             }
 
             if (target.Incremental is { } incremental)
@@ -108,6 +120,7 @@ public static class LoomProjectLoader
 
             ReadConditions(target.When, targetOwner);
             target.Source = path;
+            target.IncludedFrom = included ? fullPath : null;
         }
 
         if (project.Include.Count > 0)
