@@ -88,7 +88,12 @@ public static class LoomProjectLoader
         foreach (var (name, target) in project.Targets)
         {
             var targetOwner = $"{owner}: target '{name}'";
-            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, requires, exclusive, confirm, matrix, incremental, steps, finally");
+            RejectUnknown(target.UnknownProperties?.Keys, targetOwner, "description, dependsOn, parallel, when, requires, exclusive, paths, confirm, matrix, incremental, steps, finally");
+
+            if (target.Paths.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new LoomException($"{targetOwner}: 'paths' has an empty pattern.");
+            }
 
             if (target.Incremental is { } incremental)
             {

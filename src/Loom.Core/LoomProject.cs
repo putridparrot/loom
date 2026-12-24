@@ -88,6 +88,9 @@ public sealed class LoomTarget
     /// <summary>Shared resources this target needs to itself: targets naming the same one never run at once. See <see cref="TargetBuilder.Exclusive"/>.</summary>
     public List<string> Exclusive { get; set; } = new();
 
+    /// <summary>The files this target is about, for <c>--affected-since</c> and <c>--affected-files</c>. See <see cref="TargetBuilder.Paths"/>.</summary>
+    public List<string> Paths { get; set; } = new();
+
     /// <summary>
     /// Ask before running the target: <c>true</c>, or the question to show, e.g. <c>"Deploy $(version) to
     /// production?"</c>. See <see cref="TargetBuilder.RequireConfirmation"/>.

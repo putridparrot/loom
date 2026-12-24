@@ -516,6 +516,251 @@ method in a shared library, documented in the README.
   confirmation (phase 23), grouped output (phase 24), matrix targets (phase 25) and includes (this
   phase).
 
+## Monorepos and git hooks: design (phases 27 to 30)
+
+Written 2026-12-23. Phase 27 was decided and started on 2026-12-24. Phases 28 to 30 are still
+proposed, with their open questions marked **To decide**.
+
+**The problem.** Git has one set of hooks per repository, but a monorepo holds many projects.
+Husky ties installing hooks to one `package.json` and npm's `prepare` step, so an app in
+`apps/web/` needs workarounds (`"prepare": "cd ../.. && husky apps/web/.husky"`), and the other
+projects share its hooks or go without. Husky.Net makes the same root-folder assumption, through
+MSBuild instead of npm. Hooks also drift from CI: the pre-commit check and the pipeline are
+written twice, and stop agreeing.
+
+**The idea.** Install one dispatcher at the repository root. When a hook fires, it works out
+which projects the staged files belong to, and runs only their checks. The checks are ordinary
+Loom targets, the same ones CI runs. That needs Loom to know which targets a change affects,
+which is useful on its own: in CI, a pull request that touches one service shouldn't test all
+twelve. So the order is:
+
+1. Phase 27, affected targets: the engine.
+2. Phase 28, `loom hooks`: a thin layer on top of it.
+3. Phase 29, commit messages and per-project versions: builds on both.
+4. Phase 30, `loom doctor`: independent, small.
+
+**Others in this space:**
+- lefthook (Go) handles monorepos reasonably well: a `root` per command, and staged files filtered
+  by glob.
+- pre-commit (Python) has a large library of ready-made hooks.
+- Nx and Turborepo do "affected" for JavaScript monorepos.
+
+A plain "better Husky" would be a crowded field. What Loom adds is one definition for hooks, local
+runs and CI, aware of .NET projects, with the engine's parallelism, incremental skipping, secret
+redaction and summaries.
+
+**Not in these phases:** a shared build cache, like Turborepo's remote cache: incremental outputs
+from CI reused on a laptop, stored in Azure Blob Storage. It's large and pays off only in big
+repos; it stays in the backlog.
+
+## 27. Affected targets
+
+**In progress**, in three pull requests:
+
+1. The core: `paths`, `--affected-files`, `--affected-since`, choosing the targets, and "not
+   affected" in the output.
+2. .NET projects and includes: `project`, the folder default for included files, and
+   `affectsEverything`.
+3. CI: a bare `--affected`, `--list --affected --json`, and the pipeline documentation.
+
+Run only the targets a change affects: `--affected-since origin/main` in CI, and the staged files
+in a hook.
+
+**Which files a target is about.** A target says which files it depends on, by any of these:
+- `"paths": ["apps/web/**", "libs/ui/**"]` (`.Paths(...)` in C#): explicit globs, for any
+  language. The same glob rules as `incremental`, including `!` excludes.
+- `incremental`'s `inputs`, when it has no `paths`: they already say which files matter.
+- `"project": "src/Api/Api.csproj"` (`.Project(...)`): the project's folder, plus the folders of
+  every project it references (`ProjectReference`s, followed transitively).
+- **Decided:** a target in an included file, with none of the above, defaults to that file's
+  folder. A project's own `*.loom.json` in its folder then needs no `paths`. Only for included
+  files, and `--dry-run` says so.
+
+With none of these, Loom can't tell, so the target runs if it was asked for (see "What runs").
+
+**What changed.**
+- `--affected-since <ref>` takes the files changed between the merge base of `<ref>` and `HEAD`.
+  Renames count both paths, and deletions count.
+- **Decided:** uncommitted changes and untracked files count locally but not in CI;
+  `--uncommitted` and `--no-uncommitted` override it.
+- `--affected-files <file>` takes a list of files from a file or stdin, which hooks and other tools
+  can use.
+- In CI, a bare `--affected` reads the pull request's target branch: `System.PullRequest.TargetBranch`
+  in Azure Pipelines, `GITHUB_BASE_REF` in GitHub Actions. Outside a pull request it is an error
+  that says to give a ref.
+- A shallow clone without the merge base is a clear error naming `fetch-depth: 0`, as `git-version`
+  does.
+- `"affectsEverything": ["global.json", "Directory.Build.props", "Directory.Packages.props"]`:
+  changing one of these makes every target affected. The workflow file and its includes are
+  always on the list.
+
+**What runs.** Of the requested targets and their dependencies:
+- **Affected:** a changed file matches the target, or it depends on an affected target. If only a
+  library changed, the tests of everything built on it run too, as in Nx; otherwise a change to it
+  could break them unseen. `--skip` and `--no-deps` don't change what counts as affected.
+- **Needed:** every dependency of something that runs, affected or not, since it needs their
+  outputs (incremental targets can still skip themselves).
+- **Can't tell:** a target with steps but no paths runs if it was requested, directly or through a
+  group. It doesn't make what depends on it affected: otherwise one `restore` without paths would
+  make everything run every time. When only targets with paths need it, it runs when they do.
+- **Groups:** a target with neither steps nor paths, such as `all` or a matrix's own target, only
+  passes the request on to each of its dependencies. It doesn't pull in the unaffected ones.
+
+A target left out shows as "not affected" in the summary and the run report, and isn't a failure.
+`--dry-run` says why each target runs or doesn't ("no changed file matches apps/web/**").
+`--list --affected --json` prints the affected targets, so a pipeline can fan out jobs from them.
+
+**Matrices:** the paths apply to every combination; a `$(matrix.axis)` in `paths` gives each
+combination its own.
+
+- [x] `paths` / `.Paths(...)`, with `incremental`'s inputs as the default.
+- [x] `--affected-since` and `--affected-files`.
+- [x] "Not affected" in the summary, the report and `--dry-run`.
+- [ ] `project` / `.Project(...)` with `ProjectReference`s followed, and the default for included
+  files.
+- [ ] `affectsEverything`, with the workflow file and its includes always on it.
+- [ ] `--affected` in CI, and `--list --affected --json`.
+- [ ] A README section for a monorepo pipeline, and an Azure Pipelines example that fans out over
+  `--list --affected --json`.
+- **Decided:** read `ProjectReference`s by parsing the XML, not by MSBuild evaluation, which is
+  right more often but slower and a heavy dependency. `paths` is the way out for references set by
+  conditions or imports, which parsing misses.
+
+## 28. `loom hooks`
+
+**Proposed.** Git hooks that run Loom targets, in any folder layout. Part of the existing CLI, so
+one `dotnet tool restore` gets everything. It also works in a repository with no Loom workflow,
+where hook targets just run commands, so it can stand alone as the "better Husky".
+
+**Configuration.** Hooks belong to the main project. A project's own targets can live in its own
+folder's file, brought in with `include`:
+
+```json
+{
+  "include": ["apps/web/web.loom.json", "src/Api/api.loom.json"],
+  "hooks": {
+    "pre-commit": { "targets": ["format", "lint"], "restage": true },
+    "commit-msg": { "targets": ["commit-message"] },
+    "pre-push": { "targets": ["test"] }
+  }
+}
+```
+
+In C#, it's `.Hook("pre-commit", "format", "lint")`. A hook runs its targets with
+`--affected-files` (phase 27) set to the files the hook is about, so a change under `apps/web/` runs
+`apps/web`'s `format` and `lint` and nothing else. Which files those are depends on the hook:
+- `pre-commit` and `commit-msg`: the staged files.
+- `pre-push`: the files changed by the commits being pushed, since nothing need be staged by then.
+  Git gives the hook each ref's local and remote commits on standard input. For a new branch,
+  whose remote commit is all zeros, compare with where it split from the remote's default branch.
+  Deleting a remote branch runs nothing.
+- `post-merge`: `ORIG_HEAD..HEAD`.
+- Any other hook: no list, so its targets all run.
+
+ The hook's name is any git hook; `pre-commit`,
+`commit-msg`, `pre-push` and `post-merge` are the ones expected to matter.
+
+**Installing.**
+- `loom hooks install` writes a short `sh` script per configured hook into `.loom/hooks/`
+  (gitignored) and sets `core.hooksPath` to it. Git for Windows runs `sh` hooks, so one script
+  works everywhere.
+- The script runs `loom hooks run <hook> "$@"` through the same `loom` the install used: the local
+  tool manifest (`dotnet loom`) when there is one, otherwise the global tool.
+- If `core.hooksPath` already points somewhere else, from another tool, install refuses and says
+  so, unless given `--force`.
+- **To decide:** chaining hooks already in `.git/hooks`, run first so nothing is lost. Lean: yes,
+  and say so.
+- `loom hooks uninstall` puts `core.hooksPath` back. `loom hooks list` shows what's installed and
+  what each hook runs.
+- **Several workflows in one repository**, the case Husky handles worst: `install` takes several
+  workflow files, and the dispatcher runs each one with staged files in its folder.
+- **Installing for everyone.** **To decide:** how a fresh clone gets the hooks without each person
+  remembering. Options:
+  - an opt-in MSBuild package that installs on restore, as Husky.Net does, and never in CI;
+  - `loom run` warning when the workflow has hooks and they aren't installed;
+  - both.
+
+  Lean: the warning first; the MSBuild package if people ask.
+
+**Running.**
+- `loom hooks run pre-commit` reads the staged files (`git diff --cached --name-only`) and runs the
+  hook's targets for them. Deleted files count towards what's affected, but aren't in
+  `$(hook.files)`, since a formatter can't open them.
+- A target's steps see the hook's files as `$(hook.files)`, a list input filtered to that target's
+  paths. As with `$(matrix.axis)`, it's filled in per target, since variables are shared by the
+  run. Example: `dotnet format --include $(hook.files)`. `commit-msg` gets the message file as
+  `$(hook.message_file)`.
+- **`restage`:** after the targets succeed, staged files they changed are added again, so a
+  formatter's fixes go into the commit.
+- **Partly staged files** (some changes staged, some not) are the hard case: re-adding one would
+  commit the unstaged changes too. **Decided for the first version:** never re-add one. If a target
+  changed it, the hook fails and says to stage or stash the rest. lint-staged instead stashes the
+  unstaged changes before running and restores them after; that's more convenient, but it's where
+  lint-staged's worst bugs have been. Revisit only if people ask.
+- **Ways out:**
+  - `git commit --no-verify` still works;
+  - `LOOM_HOOKS=0` turns every hook off;
+  - hooks never run in CI (detected as now);
+  - during a rebase, `pre-commit` runs as git runs it.
+- **Output:** short when everything passes (one line per target); on a failure, that target's
+  output as one block (`--group-output`), and the exit code git expects.
+- **Speed.** A hook runs on every commit:
+  - the packaged `loom` tool starts in a fraction of a second;
+  - a `*.loom.cs` workflow costs about 1.7 s through `dotnet run`, which makes the backlog's
+    "start from the cached build" worth doing first for C# workflows;
+  - affected-only running and incremental targets keep the work itself small.
+
+- [ ] `hooks` in JSON and `.Hook(...)` in C#; `loom hooks install | uninstall | list | run`.
+- [ ] `$(hook.files)` per target, `$(hook.message_file)`, `restage`, and the partly-staged rule.
+- [ ] Several workflows in one repository; refusing a foreign `core.hooksPath`; `LOOM_HOOKS=0`.
+- [ ] A README section, including moving from Husky, Husky.Net and lefthook, and a monorepo
+  sample: a .NET API and a JavaScript front end with their own hook targets.
+- [ ] The VS Code extension shows hooks beside targets, and runs one on the staged files.
+
+## 29. Commit messages and per-project versions
+
+**Proposed.** Builds on 27 and 28, and on `git-version` and `release-notes`.
+
+- A `commit-message` task for the `commit-msg` hook. It checks conventional commits
+  (`type(scope)!: subject`):
+  - which types are allowed;
+  - optionally, that the scope names a project;
+  - the subject's length.
+- **Versions from commit messages.** `git-version`'s `bump` gains `conventional`: since the last
+  release tag, a breaking change bumps major, `feat` minor, and anything else patch.
+- **Per-project versions in a monorepo.** `git-version` already takes a tag prefix, so
+  `api/v1.4.0` works today. With phase 27 it can count only the commits that touch the project's
+  paths, so a commit to the front end doesn't bump the API.
+- **Writing the changelog.** A `changelog-update` task adds the commits since the last release to
+  `## Unreleased`, grouped by type, without touching what's been edited by hand. Per project with
+  a path to its own changelog.
+- **To decide:** whether the version and changelog belong in one task, as release-please does, or
+  stay separate. Lean: separate; they're already separate tasks.
+
+- [ ] `commit-message`, `bump: conventional`, per-project counting in `git-version`, and
+  `changelog-update`.
+
+## 30. `loom doctor`
+
+**Proposed.** Independent of 27 to 29, and small: checks that a machine can run the workflow.
+
+It checks:
+- the .NET SDK against `global.json`;
+- that the tools the workflow's tasks run are on the `PATH`: `git`, `docker`, `az`, `helm` and so
+  on;
+- the parameters that have no value from any source;
+- whether hooks are configured and installed;
+- whether the Loom packages a C# workflow references match the CLI's version.
+
+Output: a list with a tick or a reason and the fix ("az not found: install the Azure CLI,
+https://..."), and exit code 1 if anything fails.
+
+- [ ] A task can say which programs it runs (`ITask` gains an optional list; built-in tasks fill
+  it in), so `doctor` and `--dry-run` can check them.
+- [ ] `loom doctor` and `--doctor` for a C# workflow, with `--json` for tools.
+- [ ] **To decide:** whether a workflow can pin tool versions (`"tools": { "node": ">=20" }`), as
+  mise and Volta do. Lean: not at first; `dotnet tool restore` and `global.json` cover .NET.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.

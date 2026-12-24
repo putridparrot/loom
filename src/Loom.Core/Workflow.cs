@@ -580,6 +580,29 @@ public sealed partial class Workflow(string name)
 
         // Values written in the workflow may use $(other); values from --set and the environment are used as given.
         var templated = _variables.Keys.Where(key => !options.VariableOverrides.ContainsKey(key)).ToList();
+
+        // The whole plan, for the summary; with --affected-since or --affected-files only part of it runs.
+        var plan = waves.SelectMany(wave => wave).ToList();
+        AffectedPlan? affected;
+        try
+        {
+            affected = await ResolveAffectedAsync(options, variables, templated, cancellationToken).ConfigureAwait(false);
+        }
+        catch (LoomException ex)
+        {
+            Console.Error.WriteLine($"loom: {ex.Message}");
+            return 1;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return CancelledExitCode;
+        }
+
+        if (affected is not null)
+        {
+            waves = ResolveWaves(options, affected.Running);
+        }
+
         var missing = ResolveParameters(options, variables, waves.SelectMany(wave => wave).ToHashSet(StringComparer.OrdinalIgnoreCase), templated);
         if (missing.Count > 0)
         {
@@ -606,7 +629,7 @@ public sealed partial class Workflow(string name)
 
         if (options.DryRun)
         {
-            return PrintDryRun(options, waves, variables, redactor, environmentFile is null ? null : $"{Path.GetFileName(environmentFile)} ({environmentFileCount} variable(s))") ? 0 : 1;
+            return PrintDryRun(options, waves, variables, redactor, environmentFile is null ? null : $"{Path.GetFileName(environmentFile)} ({environmentFileCount} variable(s))", plan, affected) ? 0 : 1;
         }
 
         // Before anything runs, so declining leaves nothing half done.
@@ -639,6 +662,20 @@ public sealed partial class Workflow(string name)
                 environmentFileCount,
                 variables.TryGetValue("environment", out var environmentName) ? environmentName : "",
                 Path.GetFileName(environmentFile));
+        }
+
+        if (affected is not null)
+        {
+            logger.LogInformation(
+                "{Files} changed file(s) {Source}: running {Running} of {Total} target(s).",
+                affected.Changes.Files.Count,
+                affected.Changes.Source,
+                plan.Count(affected.Running.Contains),
+                plan.Count);
+            foreach (var file in affected.Changes.Files)
+            {
+                logger.LogDebug("Changed: {File}", file);
+            }
         }
 
         if (options.Yes)
@@ -718,6 +755,11 @@ public sealed partial class Workflow(string name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToDictionary(resource => resource, _ => new ExclusiveGate(), StringComparer.OrdinalIgnoreCase);
         var outcomes = new ConcurrentDictionary<string, TargetOutcome>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in plan.Where(name => affected?.Running.Contains(name) == false))
+        {
+            outcomes[name] = new TargetOutcome(TargetStatus.NotAffected, null);
+        }
+
         TargetOutcome? finallyOutcome = null;
 
         Console.CancelKeyPress += onCancelKeyPress;
@@ -770,7 +812,6 @@ public sealed partial class Workflow(string name)
             }
         }
 
-        var plan = waves.SelectMany(wave => wave).ToList();
         if (options.Skip.Count > 0)
         {
             logger.LogInformation("Left out with --skip: {Targets}", string.Join(", ", options.Skip));
@@ -1394,6 +1435,7 @@ public sealed partial class Workflow(string name)
                 TargetStatus.Failed => "❌ failed",
                 TargetStatus.SkippedCondition => "⏭️ skipped: condition not met",
                 TargetStatus.UpToDate => "✅ up to date",
+                TargetStatus.NotAffected => "➖ not affected",
                 TargetStatus.SkippedDependencyFailed => "⏭️ skipped: a dependency failed",
                 _ => outcome.Duration is null ? "➖ not run" : "⛔ cancelled",
             };
@@ -1452,6 +1494,7 @@ public sealed partial class Workflow(string name)
         TargetStatus.Failed => $"failed after {FormatDuration(outcome.Duration)}",
         TargetStatus.SkippedCondition => "skipped: condition not met",
         TargetStatus.UpToDate => "up to date",
+        TargetStatus.NotAffected => "not affected",
         TargetStatus.SkippedDependencyFailed => "skipped: a dependency failed",
         _ => outcome.Duration is null ? "not run" : $"cancelled after {FormatDuration(outcome.Duration)}",
     };
@@ -1605,7 +1648,7 @@ public sealed partial class Workflow(string name)
     }
 
     /// <summary>Prints the plan, then what it found wrong with it; false when it found a problem a real run would fail on.</summary>
-    private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor, string? environmentFile = null)
+    private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor, string? environmentFile, List<string> plan, AffectedPlan? affected)
     {
         var planned = new List<(string Location, StepDefinition Step)>();
         var requested = RequestedTargets(options);
@@ -1624,6 +1667,15 @@ public sealed partial class Workflow(string name)
         if (asking.Count > 0)
         {
             Console.WriteLine($"Asks before running: {string.Join(", ", asking)} (--yes runs them without asking)");
+        }
+
+        if (affected is not null)
+        {
+            Console.WriteLine($"{affected.Changes.Files.Count} changed file(s) {affected.Changes.Source}:");
+            foreach (var name in plan)
+            {
+                Console.WriteLine($"  [{name}] {(affected.Running.Contains(name) ? "runs" : "not affected")}: {redactor.Redact(affected.Reasons[name])}");
+            }
         }
 
         Console.WriteLine();
@@ -1816,7 +1868,8 @@ public sealed partial class Workflow(string name)
     /// everything it depends on. <c>--no-deps</c> keeps only the requested targets; <c>--skip</c> leaves
     /// targets out. A target still waits for a dependency that is in the plan.
     /// </summary>
-    private List<List<string>> ResolveWaves(RunArguments options)
+    /// <param name="only">When given, leave out every other target too.</param>
+    private List<List<string>> ResolveWaves(RunArguments options, IReadOnlySet<string>? only = null)
     {
         var requested = RequestedTargets(options);
 
@@ -1838,6 +1891,11 @@ public sealed partial class Workflow(string name)
 
         var plan = new HashSet<string>(options.NoDependencies ? requested : order, StringComparer.OrdinalIgnoreCase);
         plan.ExceptWith(options.Skip);
+        if (only is not null)
+        {
+            plan.IntersectWith(only);
+        }
+
         order = order.Where(plan.Contains).ToList();
 
         var levels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -1919,6 +1977,7 @@ public sealed partial class Workflow(string name)
         SkippedDependencyFailed,
         Cancelled,
         UpToDate,
+        NotAffected,
     }
 
     private sealed record TargetOutcome(TargetStatus Status, TimeSpan? Duration);

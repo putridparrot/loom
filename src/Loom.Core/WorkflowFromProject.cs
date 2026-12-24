@@ -90,6 +90,7 @@ public sealed partial class Workflow
         t.DependsOn([.. target.DependsOn.Select(fill)]);
         t.Requires([.. target.Requires.Select(fill)]);
         t.Exclusive([.. target.Exclusive.Select(fill)]);
+        t.Paths([.. target.Paths.Select(fill)]);
 
         switch (target.Confirm)
         {

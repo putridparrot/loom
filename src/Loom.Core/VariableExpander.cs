@@ -28,13 +28,14 @@ public static partial class VariableExpander
     /// Expands the <c>$(name)</c> tokens in the values of the variables named in <paramref name="templated"/>,
     /// which may refer to each other in any order. Other values are used as they are, never expanded.
     /// </summary>
+    /// <param name="only">When given, resolve just these and what they refer to, leaving the rest.</param>
     /// <exception cref="LoomException">A value refers to a variable that isn't there, or variables refer to each other in a loop.</exception>
-    internal static void ResolveReferences(ConcurrentDictionary<string, string> variables, IEnumerable<string> templated)
+    internal static void ResolveReferences(ConcurrentDictionary<string, string> variables, IEnumerable<string> templated, IEnumerable<string>? only = null)
     {
         var pending = new HashSet<string>(templated, StringComparer.OrdinalIgnoreCase);
         var resolving = new List<string>();
 
-        foreach (var name in pending.ToList())
+        foreach (var name in (only ?? pending).ToList())
         {
             Resolve(name);
         }
