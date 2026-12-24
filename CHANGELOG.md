@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
+
+Git hooks that run a workflow's targets, for only the files in a commit or push, and C# workflows
+run with the `loom` command. No breaking changes.
 
 - `loom run workflow.loom.cs --target test` runs a C# workflow, as `dotnet run workflow.loom.cs --
   --target test` does, without the `--`. The word `run` is optional for both kinds of workflow:

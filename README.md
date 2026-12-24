@@ -52,7 +52,7 @@ Which ones you need depends on how you write your workflows.
 | `LoomRunner.Tasks.Git` | Git: `git-info` (commit, branch, tag and version as variables), `git-version` (a version for any commit, from the nearest tag), `git-clone`, `git-checkout`, `git-tag` and `git-push`. | A C# workflow versions from tags, tags a release, or works with another repository. |
 | `LoomRunner.Tasks.GitHub` | GitHub: `github-release` (creates a release for a tag and uploads its assets). | A C# workflow publishes a GitHub release. |
 | `LoomRunner.Tasks.Azure` | Azure, through the Azure CLI: `azure-login` (signs in as a service principal) `acr-login` (logs Docker in to Azure Container Registry with a short-lived token), `acr-build` (builds and pushes an image in ACR, with no Docker on the agent), `acr-clean-tags` (deletes old tags) and `azure-keyvault-secret` (reads a Key Vault secret into a redacted variable). | A workflow builds or pushes images in ACR, reads secrets from Key Vault, or runs `az` as a build service principal. |
-| `LoomRunner.Cli` | The `loom` command, a .NET tool: runs `*.loom.json` projects (`loom run`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON instead of C#. |
+| `LoomRunner.Cli` | The `loom` command, a .NET tool: runs C# workflows and `*.loom.json` projects (`loom run`), installs git hooks (`loom hooks`), shows the tasks and their inputs (`loom tasks`) and writes the JSON schema (`loom schema`). Every task above is built in. | You write workflows as JSON, use git hooks, or want a shorter command than `dotnet run`. |
 | `LoomRunner.Templates` | `dotnet new loom`, which writes a starter `workflow.loom.cs` with build, test and pack targets. | You're starting a new C# workflow. |
 | `LoomRunner.Testing` | Helpers for testing a task: `TaskHarness` gives it a `StepContext` with inputs, variables and secrets, records what it logs, and fakes the programs it runs. Works with any test framework. | You write a plugin task, or your own `ITask`, and want unit tests for it. |
 
@@ -60,8 +60,8 @@ How you get them:
 
 ```csharp
 // A C# workflow references the task packages it uses, with "#:package" at the top of the file:
-#:package LoomRunner.Core@0.11.0
-#:package LoomRunner.Tasks.DotNet@0.11.0
+#:package LoomRunner.Core@0.12.0
+#:package LoomRunner.Tasks.DotNet@0.12.0
 ```
 
 ```sh
@@ -2923,8 +2923,8 @@ Reference only what a workflow uses; one that only runs git tasks needs `LoomRun
 looks like:
 
 ```csharp
-#:package LoomRunner.Core@0.11.0
-#:package LoomRunner.Tasks@0.11.0
+#:package LoomRunner.Core@0.12.0
+#:package LoomRunner.Tasks@0.12.0
 
 using Loom.Core;
 using Loom.Tasks;
@@ -2973,7 +2973,7 @@ dotnet run workflow.loom.cs -- --environment staging
 ```
 
 NuGet caches a package by ID and version, so after changing Loom, clear the cached copy
-(`dotnet nuget locals global-packages --clear`) or pack a new version (`-p:Version=0.11.0-dev.1`).
+(`dotnet nuget locals global-packages --clear`) or pack a new version (`-p:Version=0.12.0-dev.1`).
 
 ### Releasing
 
@@ -2982,20 +2982,20 @@ Source Link and this README) into `artifacts/packages/`, and a `publish` target,
 them to nuget.org:
 
 ```sh
-dotnet run workflow.loom.cs -- --target pack --set build_version=0.11.0-local
+dotnet run workflow.loom.cs -- --target pack --set build_version=0.12.0-local
 NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 ```
 
 `pack` takes the version from `git-version`: a `v*` tag on the commit gives that version, and a
-commit after `v0.11.0` gives a pre-release such as `0.11.1-alpha.3`, so packages built between
+commit after `v0.12.0` gives a pre-release such as `0.12.1-alpha.3`, so packages built between
 releases never carry a released version number. `--set build_version=...` picks one by hand. It
 needs the full history, so CI checks out with `fetch-depth: 0`. `<Version>` in
 `Directory.Build.props` is the version of a plain `dotnet build` or `dotnet pack`; when you change
 it, change the template's `loomVersion` default in
 `templates/Loom.Templates/content/workflow/.template.config/template.json` to match, since a test
-checks they agree. CI packs every build and publishes only a tag: pushing `v0.11.0` tests on
-Windows and Linux, packs version `0.11.0` and publishes it. Then the `release` target makes the
-GitHub release for the tag, titled "Loom 0.11.0", with the `## 0.11.0` section of `CHANGELOG.md` as
+checks they agree. CI packs every build and publishes only a tag: pushing `v0.12.0` tests on
+Windows and Linux, packs version `0.12.0` and publishes it. Then the `release` target makes the
+GitHub release for the tag, titled "Loom 0.12.0", with the `## 0.12.0` section of `CHANGELOG.md` as
 its notes and the packages attached. It fails if the changelog has no section for the version,
 so rename `## Unreleased` to the version before tagging. A re-run updates the release rather
 than failing.

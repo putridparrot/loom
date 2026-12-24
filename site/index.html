@@ -201,7 +201,7 @@
 <main>
 <section class="hero" style="padding-top: 96px">
   <div class="wrap">
-    <div class="pill"><span class="dot"></span>v0.11.0 &middot; .NET 10 &middot; MIT</div>
+    <div class="pill"><span class="dot"></span>v0.12.0 &middot; .NET 10 &middot; MIT</div>
     <h1>Your build pipeline, woven from <span>C#</span>.</h1>
     <p class="lede">Loom is a task runner for .NET. Write your build, test, package and deploy steps in one C# file, and run it the same way on your machine and in CI.</p>
     <div class="cta">
@@ -249,9 +249,9 @@
     <h2>A workflow is an ordinary C# file.</h2>
     <p class="intro">No project file, and nothing to install besides the .NET 10 SDK. Task options are typed properties, so a misspelling won't compile.</p>
     <div class="annotated">
-<pre><span class="k">#:package</span> LoomRunner.Core@0.11.0<span class="pin">1</span>
-<span class="k">#:package</span> LoomRunner.Tasks.DotNet@0.11.0
-<span class="k">#:package</span> LoomRunner.Tasks.Git@0.11.0
+<pre><span class="k">#:package</span> LoomRunner.Core@0.12.0<span class="pin">1</span>
+<span class="k">#:package</span> LoomRunner.Tasks.DotNet@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks.Git@0.12.0
 
 <span class="k">using</span> Loom.Core;
 <span class="k">using</span> Loom.Tasks.DotNet;
@@ -335,7 +335,7 @@
       <div class="feature"><span class="num">09</span><h3>Verified downloads</h3><p><code>download-file</code> checks a SHA-256 hash before the file lands, so a tampered or partial download never reaches the build.</p></div>
       <div class="feature"><span class="num">10</span><h3>A picture of the build</h3><p><code>--graph</code> prints the targets and what they depend on as a Mermaid flowchart, which GitHub draws in a README or pull request.</p></div>
       <div class="feature"><span class="num">11</span><h3>Tasks you can test</h3><p>Write your own task, then test it with <code>LoomRunner.Testing</code>: give it inputs, fake the programs it runs, and check what it logged.</p></div>
-      <div class="feature"><span class="num">12</span><h3>Start from a template</h3><p><code>dotnet new loom</code> writes a workflow with build, test and pack targets, ready to run with <code>dotnet run</code>.</p></div>
+      <div class="feature"><span class="num">12</span><h3>Git hooks that match CI</h3><p>Run the same targets before a commit or push, for only the files in it. A formatter's fixes go into the commit, and each project in a repository can have its own hooks.</p></div>
     </div>
   </div>
 </section>
@@ -472,8 +472,8 @@
     <div class="start">
       <div class="card">
         <div class="head"><span class="num">01</span><h3>Cast on</h3><p>Write the workflow, and save it as <code>workflow.loom.cs</code>.</p></div>
-<pre><span class="k">#:package</span> LoomRunner.Core@0.11.0
-<span class="k">#:package</span> LoomRunner.Tasks@0.11.0
+<pre><span class="k">#:package</span> LoomRunner.Core@0.12.0
+<span class="k">#:package</span> LoomRunner.Tasks@0.12.0
 
 <span class="k">using</span> Loom.Core;
 <span class="k">using</span> Loom.Tasks;
@@ -497,9 +497,11 @@
     --target test --skip build</pre>
       </div>
       <div class="card">
-        <div class="head"><span class="num">03</span><h3>Finish</h3><p>Or install the <code>loom</code> tool and run a JSON project.</p></div>
+        <div class="head"><span class="num">03</span><h3>Finish</h3><p>Install the <code>loom</code> tool for shorter commands, JSON projects and git hooks.</p></div>
 <pre><span class="g">$</span> dotnet tool install -g LoomRunner.Cli
+<span class="g">$</span> loom run workflow.loom.cs --target test
 <span class="g">$</span> loom run build.loom.json --target test
+<span class="g">$</span> loom hooks install
 <span class="g">$</span> loom tasks</pre>
       </div>
     </div>
@@ -509,7 +511,7 @@
 
 <footer>
   <div class="wrap">
-    <span>Loom 0.11.0 &middot; MIT license</span>
+    <span>Loom 0.12.0 &middot; MIT license</span>
     <nav>
       <a href="https://github.com/putridparrot/loom">GitHub</a>
       <a href="https://github.com/putridparrot/loom#readme">Docs</a>

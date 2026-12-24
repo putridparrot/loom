@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.12
 
 - The Loom Targets view lists a workflow's git hooks (Loom 0.12.0), with a button to run one's targets:
   for `pre-commit`, those the staged files affect. A task can do the same with `"hook"`.
