@@ -961,7 +961,7 @@ target runs and the run succeeds. `--dry-run` says why each target runs or doesn
 ```
 
 - Paths work like `.Incremental(...)`'s patterns: relative to the working directory, which they
-  can't leave, with `!` to exclude and `$(name)` expanded. With only excludes, everything else
+  can't leave, with `!` to exclude, `{js,ts}` for either and `$(name)` expanded. With only excludes, everything else
   counts. An incremental target with neither paths nor a project uses its `inputs`.
 - `.Project("src/Api/Api.csproj")` is about a .NET project: its folder, and the folder of each
   project it references, directly or not. With paths as well, either counts, and their excludes
@@ -1102,7 +1102,7 @@ a front end in JavaScript share a `pre-commit` hook:
       "steps": [ { "task": "dotnet-test", "inputs": { "project": "tests/Api.Tests/Api.Tests.csproj" } } ]
     },
     "format-web": {
-      "paths": ["apps/web/**/*.js", "apps/web/**/*.ts"],
+      "paths": ["apps/web/**/*.{js,ts}"],
       "steps": [ { "task": "exec", "inputs": { "command": "npx", "workingDirectory": "apps/web", "arguments": ["prettier", "--write", "$(hook.files)"] } } ]
     },
     "test-web": {
@@ -1139,8 +1139,8 @@ Make each command a target, name the targets in `hooks`, remove the old tool as 
 | Husky.Net | `.husky/pre-commit`, `.husky/task-runner.json` | `${staged}` | `git add` in a task | `git config --unset core.hooksPath`, delete `.husky`, take `Husky` out of the tool manifest, and any target that runs `husky install` out of the project files |
 | lefthook | `lefthook.yml` | `{staged_files}` | `stage_fixed: true` | `lefthook uninstall`, since its scripts are in `.git/hooks` and would still run before Loom's |
 
-- A `glob` or `include` pattern becomes the target's `paths`, relative to the workflow's folder. Braces
-  match nothing in Loom, so `*.{js,ts}` becomes two patterns: `**/*.js` and `**/*.ts`.
+- A `glob` or `include` pattern becomes the target's `paths`, relative to the workflow's folder.
+  `*` stays in one folder: for every folder, `*.{js,ts}` becomes `**/*.{js,ts}`.
 - lint-staged hides unstaged changes in a partly staged file while it runs. Loom doesn't: it checks the
   file as it is on disk, and with `restage` stops the commit if a target changes it.
 
@@ -1506,7 +1506,7 @@ manifest given in `ToolManifest`), before a step that runs one with `exec`.
 ### Files: copy, delete, clean and zip
 
 These take glob patterns relative to `From` (default: the working directory): `*` matches
-within a folder, `**` across folders, and a pattern starting with `!` excludes.
+within a folder, `**` across folders, `{js,ts}` either, and a pattern starting with `!` excludes.
 
 ```csharp
 .Step("Clean output", new CleanDirectoryTask { Directories = ["dist", "artifacts"] })

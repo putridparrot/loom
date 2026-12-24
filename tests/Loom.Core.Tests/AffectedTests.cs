@@ -60,6 +60,16 @@ public sealed class AffectedTests : IDisposable
     public async Task OnlyTheTargetWhosePathsMatch_AndWhatItNeeds_Run() =>
         Assert.Equal(["restore", "web"], await Ran(Monorepo(), Changed("apps/web/index.ts")));
 
+    [Theory]
+    [InlineData("apps/web/a.ts", "web")]
+    [InlineData("apps/web/a.css", "")]
+    public async Task Paths_CanUseBraces(string file, string expected)
+    {
+        var workflow = new Workflow("test").Target("web", t => t.Paths("apps/**/*.{js,ts}").Step("web", _ => Record("web")));
+
+        Assert.Equal(expected, string.Join(",", await Ran(workflow, Changed(file))));
+    }
+
     [Fact]
     public async Task ATargetIsAffected_WhenOneItDependsOnIs() =>
         Assert.Equal(["api", "lib"], await Ran(Monorepo(), Changed("libs/core/a.cs")));

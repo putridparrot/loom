@@ -19,6 +19,8 @@
   Installing one keeps the others, and a change in one's folder doesn't run another's targets.
 - Running a workflow whose git hooks aren't installed in this clone says so, except in CI.
 - `--list --json` has the workflow's `hooks`.
+- File patterns can have braces wherever Loom takes them: `**/*.{js,ts}` is `**/*.js` and `**/*.ts`. Before,
+  one with braces silently matched nothing.
 
 ## 0.11.0
 
