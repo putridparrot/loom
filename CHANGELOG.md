@@ -5,6 +5,11 @@
 - `commit-message` checks that commit messages are conventional commits, such as
   `feat(api): add paging`: their type, scope and length. In a `commit-msg` hook it checks the message
   being committed; elsewhere, such as in a pull request's build, the commits since a branch or tag.
+- `git-version` can go by the commit messages since the last tag: with `increment` set to
+  `conventional`, a breaking change bumps major (minor before 1.0.0), `feat` minor and anything else patch.
+- `git-version` can give each project in a repository its own version: `paths` and `project` count only
+  the commits that change its files, or those of projects it references. Use a `tagPrefix` for each, such as `api/v`.
+- `FileScope`, for a task that works on one project's files, by the same rules as `.Paths` and `.Project`.
 - `ProcessRunOptions.OutputEncoding`, for a task that runs a program whose output isn't in the
   console's encoding.
 

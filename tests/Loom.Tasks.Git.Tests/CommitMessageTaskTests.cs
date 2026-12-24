@@ -28,6 +28,7 @@ public sealed class CommitMessageTaskTests : IDisposable
     [InlineData("fix(api): stop at the last page", "fix", "api", false, "stop at the last page")]
     [InlineData("feat(api)!: drop v1", "feat", "api", true, "drop v1")]
     [InlineData("refactor!: drop v1", "refactor", null, true, "drop v1")]
+    [InlineData("Merged PR 12: feat(api): add paging", "feat", "api", false, "add paging")]
     [InlineData("feat: x\n\nBREAKING CHANGE: y is gone", "feat", null, true, "x")]
     [InlineData("feat: x\n\nmore\n\nBREAKING-CHANGE: y is gone", "feat", null, true, "x")]
     [InlineData("feat: x\n\nThis isn't a BREAKING CHANGE: at all", "feat", null, false, "x")]

@@ -5,8 +5,9 @@ namespace Loom.Tasks.Git;
 /// <summary>A commit message in the form <c>type(scope)!: subject</c>, from conventionalcommits.org.</summary>
 internal sealed record ConventionalCommit(string Type, string? Scope, bool IsBreaking, string Subject)
 {
+    // Azure DevOps puts its own words before a squashed pull request's title.
     private static readonly Regex Header = new(
-        @"^(?<type>[A-Za-z][A-Za-z0-9_-]*)(?:\((?<scope>[^()]+)\))?(?<breaking>!)?: +(?<subject>\S.*)$",
+        @"^(?:Merged PR \d+: )?(?<type>[A-Za-z][A-Za-z0-9_-]*)(?:\((?<scope>[^()]+)\))?(?<breaking>!)?: +(?<subject>\S.*)$",
         RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
