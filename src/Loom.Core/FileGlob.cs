@@ -57,10 +57,14 @@ public static class FileGlob
     /// The first of <paramref name="files"/>, paths relative to <paramref name="baseDirectory"/> that
     /// needn't exist, that <paramref name="patterns"/> match by the same rules as <see cref="Match"/>; null when none does.
     /// </summary>
-    internal static string? FirstMatch(string baseDirectory, IEnumerable<string> patterns, IEnumerable<string> files)
+    internal static string? FirstMatch(string baseDirectory, IEnumerable<string> patterns, IEnumerable<string> files) =>
+        Matching(baseDirectory, patterns, files).FirstOrDefault();
+
+    /// <summary>Like <see cref="FirstMatch"/>, every one that matches.</summary>
+    internal static IEnumerable<string> Matching(string baseDirectory, IEnumerable<string> patterns, IEnumerable<string> files)
     {
         var matcher = NewMatcher(baseDirectory, patterns);
-        return files.FirstOrDefault(file => matcher.Match(baseDirectory, file).HasMatches);
+        return files.Where(file => matcher.Match(baseDirectory, file).HasMatches);
     }
 
     private static Matcher NewMatcher(string baseDirectory, IEnumerable<string> patterns)

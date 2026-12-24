@@ -58,6 +58,9 @@ public sealed record RunArguments
     /// <summary>What git wrote to the hook's standard input, for a test; null reads the real one.</summary>
     internal string? HookInput { get; init; }
 
+    /// <summary>A line per target, with a target's own output only if it fails, as a hook shows.</summary>
+    internal bool Brief { get; init; }
+
     /// <summary>The files the hook is about, once worked out; null when it isn't about any.</summary>
     internal ChangedFiles? HookFiles { get; init; }
 

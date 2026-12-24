@@ -13,6 +13,9 @@ internal static class GitHooks
         "pre-rebase", "post-rewrite", "post-checkout", "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-auto-gc",
     ];
 
+    /// <summary>The hooks git gives the file holding the commit message, as the first argument.</summary>
+    public static readonly IReadOnlyList<string> WithMessageFile = ["commit-msg", "prepare-commit-msg", "applypatch-msg"];
+
     /// <summary>True when hooks are turned off with <c>LOOM_HOOKS=0</c>, or this is a CI run, where they'd repeat the pipeline.</summary>
     public static bool TurnedOff => Environment.GetEnvironmentVariable("LOOM_HOOKS") == "0" || CiEnvironment.Detect() != CiSystem.None;
 
@@ -27,8 +30,7 @@ internal static class GitHooks
     public static async Task<(ChangedFiles? Files, bool NothingToDo)> FilesAsync(
         string name, IReadOnlyList<string> arguments, string? input, string workingDirectory, IProcessRunner processes, CancellationToken cancellationToken)
     {
-        var index = Environment.GetEnvironmentVariable(IndexVariable);
-        var git = new GitQuery($"The {name} hook", workingDirectory, processes, cancellationToken, string.IsNullOrEmpty(index) ? null : index);
+        var git = Git(name, workingDirectory, processes, cancellationToken);
         switch (name)
         {
             case "pre-commit" or "prepare-commit-msg" or "commit-msg" or "pre-merge-commit":
@@ -44,6 +46,10 @@ internal static class GitHooks
                 return (null, false);
         }
     }
+
+    /// <summary>Git, reading the index of the commit being made.</summary>
+    public static GitQuery Git(string hook, string workingDirectory, IProcessRunner processes, CancellationToken cancellationToken) =>
+        new($"The {hook} hook", workingDirectory, processes, cancellationToken, Environment.GetEnvironmentVariable(IndexVariable) is { Length: > 0 } index ? index : null);
 
     // Git writes "<local ref> <local commit> <remote ref> <remote commit>" for each ref it pushes.
     private static async Task<(ChangedFiles? Files, bool NothingToDo)> PushedAsync(GitQuery git, string? remote, string input)
@@ -64,13 +70,11 @@ internal static class GitHooks
             var from = !IsZero(there) && await git.HasCommitAsync(there).ConfigureAwait(false)
                 ? there
                 : await SplitFromDefaultBranchAsync(git, remote, local).ConfigureAwait(false);
-            if (from is null)
-            {
-                // Nothing to compare with, such as the first push to an empty repository.
-                return (null, false);
-            }
 
-            files.AddRange(await git.DiffAsync(from, local).ConfigureAwait(false));
+            // With nothing to compare with, such as the first push to an empty repository, it's every file.
+            files.AddRange(await (from is null
+                ? git.ListAsync("ls-tree", "-r", "--name-only", "--full-tree", local)
+                : git.DiffAsync(from, local)).ConfigureAwait(false));
         }
 
         return (ChangedFiles.Of(files, "in the commits being pushed"), false);

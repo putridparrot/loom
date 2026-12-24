@@ -14,7 +14,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
     // In every script Loom writes, so it only ever replaces or removes its own.
     private const string Marker = "# Written by 'loom hooks install', which replaces it.";
     private const string PreviousSetting = "loom.previousHooksPath";
-    private const string Usage = "Usage: loom hooks install [<file>] [--force] | uninstall | list [<file>] | run <hook> [<file>]";
+    private const string Usage = "Usage: loom hooks install [<file>] [--force] | uninstall | list [<file>] | run <hook> [<file>] [--verbose]";
 
     // What git sets for a hook. Left in place, a target's own git commands, in a repository a test
     // makes for example, would act on this one.
@@ -28,6 +28,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
         var hookArguments = separator < 0 ? [] : args[(separator + 1)..];
         var own = (separator < 0 ? args : args[..separator]).ToList();
         var force = own.Remove("--force");
+        var verbose = own.Remove("--verbose");
         if (own.FirstOrDefault(argument => argument.StartsWith('-')) is { } option)
         {
             throw new LoomException($"Unknown option '{option}' for 'loom hooks'. {Usage}");
@@ -40,8 +41,8 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
             ["uninstall"] => Uninstall(),
             ["list"] => await ListAsync(FindWorkflow()),
             ["list", var file] => await ListAsync(file),
-            ["run", var hook] => await RunAsync(hook, FindWorkflow(), hookArguments),
-            ["run", var hook, var file] => await RunAsync(hook, file, hookArguments),
+            ["run", var hook] => await RunAsync(hook, FindWorkflow(), hookArguments, verbose),
+            ["run", var hook, var file] => await RunAsync(hook, file, hookArguments, verbose),
             _ => throw new LoomException(Usage),
         };
     }
@@ -170,7 +171,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
         return 0;
     }
 
-    private async Task<int> RunAsync(string hook, string file, string[] hookArguments)
+    private async Task<int> RunAsync(string hook, string file, string[] hookArguments, bool verbose)
     {
         // The workflow checks this too, but starting a C# one only to find out takes a second or two.
         if (GitHooks.TurnedOff)
@@ -185,7 +186,12 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
             return 0;
         }
 
-        // Git's paths are relative to where the hook starts, so read this before moving to the workflow's folder.
+        // Git's paths are relative to where the hook starts, so read these before moving to the workflow's folder.
+        if (GitHooks.WithMessageFile.Contains(hook) && hookArguments.Length > 0)
+        {
+            hookArguments[0] = Path.GetFullPath(hookArguments[0]);
+        }
+
         var index = Environment.GetEnvironmentVariable("GIT_INDEX_FILE");
         Environment.SetEnvironmentVariable(GitHooks.IndexVariable, string.IsNullOrEmpty(index) ? null : Path.GetFullPath(index));
         foreach (var variable in GitVariables)
@@ -195,7 +201,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
 
         var (fullPath, folder) = Locate(file);
         Environment.CurrentDirectory = folder;
-        return await runWorkflow([Path.GetFileName(fullPath), "--hook", hook, .. hookArguments.SelectMany(argument => (string[])["--hook-arg", argument])]);
+        return await runWorkflow([Path.GetFileName(fullPath), "--hook", hook, .. verbose ? (string[])["--verbose"] : [], .. hookArguments.SelectMany(argument => (string[])["--hook-arg", argument])]);
     }
 
     private static (string FullPath, string Folder) Locate(string file)

@@ -32,7 +32,8 @@ internal sealed class HeldOutput(ILogger output, CiReporter ci)
     }
 
     /// <summary>Prints what <paramref name="target"/> logged as one block, then forgets it.</summary>
-    public void Release(string target)
+    /// <param name="print">False only forgets it.</param>
+    public void Release(string target, bool print = true)
     {
         lock (_lock)
         {
@@ -42,7 +43,7 @@ internal sealed class HeldOutput(ILogger output, CiReporter ci)
             }
 
             var entries = held.TakeAll();
-            if (entries.Count == 0)
+            if (entries.Count == 0 || !print)
             {
                 return;
             }

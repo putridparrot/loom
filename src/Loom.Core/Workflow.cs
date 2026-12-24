@@ -525,20 +525,7 @@ public sealed partial class Workflow(string name)
 
         if (options.Hook is not null)
         {
-            try
-            {
-                if (await ResolveHookAsync(options, cancellationToken).ConfigureAwait(false) is not { } forHook)
-                {
-                    return 0;
-                }
-
-                options = forHook;
-            }
-            catch (LoomException ex)
-            {
-                Console.Error.WriteLine($"loom: {ex.Message}");
-                return 1;
-            }
+            return await RunHookAsync(options, logger, cancellationToken).ConfigureAwait(false);
         }
 
         // With --affected and the like, the list needs the variables first; see below.
@@ -732,10 +719,10 @@ public sealed partial class Workflow(string name)
         var ci = CiReporter.For(options.Ci ?? CiEnvironment.Detect());
 
         // Holding lines back only pays when two targets could run at once; otherwise they stream.
-        var held = (options.GroupOutput ?? _groupOutput) && waves.Any(wave => wave.Count > 1) ? new HeldOutput(logger, ci) : null;
+        var held = options.Brief || ((options.GroupOutput ?? _groupOutput) && waves.Any(wave => wave.Count > 1)) ? new HeldOutput(logger, ci) : null;
         if (held is not null)
         {
-            logger = held.Live;
+            logger = options.Brief ? new WarningsLogger(held.Live) : held.Live;
         }
 
         var workflowContext = new WorkflowContext
@@ -993,7 +980,20 @@ public sealed partial class Workflow(string name)
                 ReleaseResources(heldResources);
 
                 // Its lines as one block, now that it's finished (with --group-output).
-                held?.Release(targetName);
+                if (options.Brief)
+                {
+                    // A target that was skipped, or only groups others, has nothing to say.
+                    var outcome = outcomes[targetName];
+                    held!.Release(targetName, print: outcome.Status == TargetStatus.Failed);
+                    if (outcome.Duration is not null && _targets[targetName].Steps.Count > 0)
+                    {
+                        held.Live.LogInformation("{Target}  {Status}", targetName, DescribeOutcome(outcome));
+                    }
+                }
+                else
+                {
+                    held?.Release(targetName);
+                }
             }
         }
 
@@ -1028,7 +1028,10 @@ public sealed partial class Workflow(string name)
             // --step runs part of a target, which says nothing about the whole, so it skips the check
             // and records nothing. --force skips the check but still records a successful run.
             string? fingerprint = null;
-            if (target.IncrementalSpec is { } spec && options.OnlyStep is null)
+
+            // Nor does running it on a hook's files alone.
+            var partOfFiles = affected?.HookFiles is not null && steps.Any(HookFileList.IsUsedBy);
+            if (target.IncrementalSpec is { } spec && options.OnlyStep is null && !partOfFiles)
             {
                 try
                 {
@@ -1182,6 +1185,29 @@ public sealed partial class Workflow(string name)
                 }
             }
 
+            IReadOnlyList<string>? hookFiles = null;
+            if (affected?.HookFiles?.GetValueOrDefault(targetName, affected.Changes.Files) is { } filesOfTarget)
+            {
+                try
+                {
+                    hookFiles = HookFileList.For(step, filesOfTarget, workflowContext.WorkingDirectory, variables);
+                }
+                catch (LoomException ex)
+                {
+                    RecordFailure(targetName, displayName, ex);
+                    RecordStep(targetName, displayName, teardown, "failed", 0, TimeSpan.Zero, ex.Message);
+                    return false;
+                }
+
+                // Given no files, a formatter would do them all, or complain.
+                if (hookFiles.Count == 0 && HookFileList.IsUsedBy(step))
+                {
+                    TargetLogger(targetName).LogInformation("Skipping step '{DisplayName}': none of the hook's files are for it.", displayName);
+                    RecordStep(targetName, displayName, teardown, "skipped-condition", 0, TimeSpan.Zero, null);
+                    return true;
+                }
+            }
+
             // With --max-parallel, wait for a free slot; the wait doesn't count as the step running.
             SlotRelease? slot = null;
             if (slots is not null)
@@ -1240,9 +1266,10 @@ public sealed partial class Workflow(string name)
                     {
                         Workflow = stepWorkflow,
                         DisplayName = displayName,
-                        Inputs = VariableExpander.ExpandAll(step.Inputs, variables),
+                        Inputs = ExpandInputs(step, hookFiles),
                         RawInputs = step.Inputs,
-                        ListInputs = VariableExpander.ExpandLists(step.ListInputs, variables),
+                        ListInputs = VariableExpander.ExpandLists(step.ListInputs, variables, hookFiles),
+                        HookFiles = hookFiles,
                     };
 
                     await step.Task.ExecuteAsync(stepContext, stepToken).ConfigureAwait(false);
@@ -1301,6 +1328,13 @@ public sealed partial class Workflow(string name)
                 return result;
             }
         }
+
+        // One using $(hook.files) stays as written: whether it may depends on whether the task takes a list.
+        Dictionary<string, string> ExpandInputs(StepDefinition step, IReadOnlyList<string>? hookFiles) =>
+            step.Inputs.ToDictionary(
+                input => input.Key,
+                input => hookFiles is not null && HookFileList.IsUsedIn(input.Value) ? input.Value : VariableExpander.Expand(input.Value, variables),
+                StringComparer.OrdinalIgnoreCase);
 
         // Where a target's lines go: held until it finishes with --group-output, else straight out.
         // The workflow's own finally steps run after every target, so they're never held.
@@ -1817,7 +1851,7 @@ public sealed partial class Workflow(string name)
             Console.WriteLine();
         }
 
-        var findings = PlanCheck.Check(planned, variables);
+        var findings = PlanCheck.Check(planned, variables, inHook: affected?.HookFiles is not null);
         var problems = findings.Where(finding => finding.IsError).ToList();
         var unknowns = findings.Where(finding => !finding.IsError).ToList();
         if (problems.Count > 0)

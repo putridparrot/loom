@@ -44,7 +44,7 @@ public sealed class TaskOptions
 
         if (property is not null)
         {
-            return property.Select(item => item.Expand(_context)).ToList();
+            return property.SelectMany(item => HookFileList.ExpandItem(item.Template ?? "", _context.HookFiles, _context.Workflow.Variables)).ToList();
         }
 
         if (_context.ListInputs.TryGetValue(name, out var list))
@@ -59,12 +59,14 @@ public sealed class TaskOptions
 
         if (splitString is null)
         {
-            return string.IsNullOrWhiteSpace(value) ? [] : [value];
+            return string.IsNullOrWhiteSpace(value) ? []
+                : _context.HookFiles is not null && HookFileList.IsUsedIn(value) ? HookFileList.ExpandItem(value, _context.HookFiles, _context.Workflow.Variables).ToList()
+                : [value];
         }
 
         // A context built without raw inputs (a unit test) only has the expanded value.
         return _context.RawInputs.TryGetValue(name, out var raw)
-            ? splitString(raw).Select(item => VariableExpander.Expand(item, _context.Workflow.Variables)).ToList()
+            ? splitString(raw).SelectMany(item => HookFileList.ExpandItem(item, _context.HookFiles, _context.Workflow.Variables)).ToList()
             : splitString(value);
     }
 

@@ -89,7 +89,7 @@ public static class LoomProjectLoader
 
         foreach (var (name, hook) in project.Hooks)
         {
-            RejectUnknown(hook.UnknownProperties?.Keys, $"{owner}: hook '{name}'", "targets");
+            RejectUnknown(hook.UnknownProperties?.Keys, $"{owner}: hook '{name}'", "targets, restage");
         }
 
         foreach (var (name, parameter) in project.Parameters)

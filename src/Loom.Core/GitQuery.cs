@@ -8,6 +8,8 @@ namespace Loom.Core;
 /// <param name="indexFile">The index to read instead of the repository's own: the one a commit being made uses.</param>
 internal sealed class GitQuery(string owner, string workingDirectory, IProcessRunner processes, CancellationToken cancellationToken, string? indexFile = null)
 {
+    public string? IndexFile => indexFile;
+
     public async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] arguments)
     {
         var standardOutput = new StringBuilder();

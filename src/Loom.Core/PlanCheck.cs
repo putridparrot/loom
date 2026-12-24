@@ -11,11 +11,16 @@ internal static class PlanCheck
 {
     /// <param name="steps">The steps in the order they'd run, each with where it is (e.g. its target) for the report.</param>
     /// <param name="variables">The variables and parameters known when the run starts.</param>
-    public static List<PlanFinding> Check(IEnumerable<(string Location, StepDefinition Step)> steps, IReadOnlyDictionary<string, string> variables)
+    /// <param name="inHook">Whether the run is a git hook's that is about files, so <c>$(hook.files)</c> is known.</param>
+    public static List<PlanFinding> Check(IEnumerable<(string Location, StepDefinition Step)> steps, IReadOnlyDictionary<string, string> variables, bool inHook = false)
     {
         var findings = new List<PlanFinding>();
         var defined = new HashSet<string>(variables.Keys, StringComparer.OrdinalIgnoreCase);
         string? inlineStepBefore = null;
+        if (inHook)
+        {
+            defined.Add(HookFileList.Files);
+        }
 
         foreach (var (location, step) in steps)
         {
@@ -39,7 +44,7 @@ internal static class PlanCheck
 
                 findings.Add(inlineStepBefore is not null
                     ? new PlanFinding(where, $"$({name}) is unknown until run: nothing defines it, but the inline step '{inlineStepBefore}' runs first and may set it.", IsError: false)
-                    : new PlanFinding(where, $"$({name}) isn't defined: no variable, parameter or earlier step sets it. Set it with --set {name}=<value>, or write $$({name}) for the text itself.", IsError: true));
+                    : new PlanFinding(where, $"$({name}) isn't defined: no variable, parameter or earlier step sets it. Set it with --set {name}=<value>, or write $$({name}) for the text itself.{HookFileList.Hint(name)}", IsError: true));
             }
 
             switch (step.Task)
@@ -106,7 +111,10 @@ internal static class PlanCheck
     };
 
     // Every $(name) a real run would expand for this step: its display name, its inputs, and its task's text options.
-    private static IEnumerable<string> References(StepDefinition step, Dictionary<string, string> inputs, Dictionary<string, IReadOnlyList<string>> listInputs)
+    internal static IEnumerable<string> References(StepDefinition step) =>
+        References(step, step.Inputs, step.ListInputs ?? new Dictionary<string, IReadOnlyList<string>>());
+
+    private static IEnumerable<string> References(StepDefinition step, IReadOnlyDictionary<string, string> inputs, IReadOnlyDictionary<string, IReadOnlyList<string>> listInputs)
     {
         var templates = new List<string> { step.DisplayName };
         templates.AddRange(inputs.Values);

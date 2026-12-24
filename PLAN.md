@@ -656,7 +656,8 @@ In C#, it's `.Hook("pre-commit", "format", "lint")`. A hook runs its targets wit
 - `pre-commit` and `commit-msg`: the staged files.
 - `pre-push`: the files changed by the commits being pushed, since nothing need be staged by then.
   Git gives the hook each ref's local and remote commits on standard input. For a new branch,
-  whose remote commit is all zeros, compare with where it split from the remote's default branch.
+  whose remote commit is all zeros, compare with where it split from the remote's default branch,
+  or if there's none, such as for the first push to an empty repository, take every file.
   Deleting a remote branch runs nothing.
 - `post-merge`: `ORIG_HEAD..HEAD`.
 - Any other hook: no list, so its targets all run.
@@ -691,7 +692,8 @@ expected to matter.
   `$(hook.files)`, since a formatter can't open them.
 - A target's steps see the hook's files as `$(hook.files)`, a list input filtered to that target's
   paths. As with `$(matrix.axis)`, it's filled in per target, since variables are shared by the
-  run. Example: `dotnet format --include $(hook.files)`. `commit-msg` gets the message file as
+  run. It's relative to the folder the step runs in, since `dotnet format` silently ignores absolute
+  paths, and a step with no files is skipped. Example: `dotnet format --include $(hook.files)`. `commit-msg` gets the message file as
   `$(hook.message_file)`.
 - **`restage`:** after the targets succeed, staged files they changed are added again, so a
   formatter's fixes go into the commit.
@@ -722,7 +724,7 @@ expected to matter.
   since the site goes live from `main`. Keep `dotnet run` for its CI sample.
 - [x] `hooks` in JSON and `.Hook(...)` in C#; `loom hooks install | uninstall | list | run`; refusing a
   foreign `core.hooksPath`; `LOOM_HOOKS=0`.
-- [ ] `$(hook.files)` per target, `$(hook.message_file)`, `restage`, and the partly-staged rule.
+- [x] Short output, `$(hook.files)` per target, `$(hook.message_file)`, `restage`, and the partly-staged rule.
 - [ ] Several workflows in one repository; `loom run` warning when hooks aren't installed.
 - [ ] A README section, including moving from Husky, Husky.Net and lefthook, and a monorepo
   sample: a .NET API and a JavaScript front end with their own hook targets.
