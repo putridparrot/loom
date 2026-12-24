@@ -761,7 +761,8 @@ In three PRs:
 
 - [x] `commit-message`. Outside a hook it checks the commits since a branch (`since`), so the same
   target catches `git commit --no-verify` in CI.
-- [ ] `git-version`: `increment: conventional`, and counting only a project's commits.
+- [x] `git-version`: `increment: conventional`, and counting only a project's commits (`paths`,
+  `project`). Before 1.0.0 a breaking change bumps minor, so 1.0.0 is a person's decision.
 - [ ] `changelog-update`.
 - [ ] Add the new tasks to the website's list in the release PR, since the site goes live from `main`.
 

@@ -72,6 +72,112 @@ public class GitVersionTaskTests : IDisposable
         Assert.Equal(expected, variables["build_version"]);
     }
 
+    [Theory]
+    [InlineData("v1.2.0", "1.2.1-alpha.2", "fix: a", "tidy up")]
+    [InlineData("v1.2.0", "1.3.0-alpha.3", "fix: a", "feat(api): b", "docs: c")]
+    [InlineData("v1.2.0", "2.0.0-alpha.3", "fix!: a", "feat: b", "docs: c")]
+    [InlineData("v1.2.0", "2.0.0-alpha.1", "fix: a\n\nBREAKING CHANGE: b")]
+    [InlineData("v0.2.0", "0.3.0-alpha.1", "feat!: a")]
+    [InlineData("v0.2.3", "0.2.4-alpha.1", "fix: a")]
+    [InlineData("v2.0.0-rc.1", "2.0.0-rc.1.1", "feat!: a")]
+    [InlineData("v1.2.0", "1.2.0")]
+    [InlineData(null, "0.1.0-alpha.2", "feat: a")]
+    public async Task ExecuteAsync_BumpsWhatTheMessagesSay_WithConventional(string? tag, string expected, params string[] messages)
+    {
+        // One before the tag doesn't count.
+        GitTestRepository.RunGit(_repo, "commit", "--amend", "-m", "chore: start");
+        if (tag is not null)
+        {
+            GitTestRepository.RunGit(_repo, "commit", "--allow-empty", "-m", "feat!: released already");
+            GitTestRepository.RunGit(_repo, "tag", tag);
+        }
+
+        foreach (var message in messages)
+        {
+            GitTestRepository.RunGit(_repo, "commit", "--allow-empty", "-m", message);
+        }
+
+        var variables = await RunAsync(new GitVersionTask { Directory = "repo", Increment = "Conventional" });
+
+        Assert.Equal(expected, variables["build_version"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CountsOnlyTheProjectsCommits_WithPaths()
+    {
+        CommitFile("src/Api/a.cs", "feat: the api");
+        GitTestRepository.RunGit(_repo, "tag", "api/v1.4.0");
+        GitTestRepository.RunGit(_repo, "tag", "web/v3.0.0");
+        CommitFile("apps/web/é b.ts", "feat!: the web");
+        CommitFile("src/Api/README.md", "docs: the api");
+
+        GitVersionTask Api() => new() { Directory = "repo", TagPrefix = "api/v", Increment = "conventional", Paths = ["repo/src/Api/**", "!**/*.md"] };
+        var api = await RunAsync(Api());
+        var web = await RunAsync(new GitVersionTask { Directory = "repo", TagPrefix = "web/v", Increment = "conventional", Paths = ["repo/apps/web/é*.{js,ts}"] });
+
+        Assert.Equal("1.4.0", api["build_version"]);
+        Assert.Equal("0", api["build_height"]);
+        Assert.Equal("api/v1.4.0", api["build_tag"]);
+        Assert.Equal("4.0.0-alpha.1", web["build_version"]);
+
+        CommitFile("src/Api/a.cs", "fix: the api");
+        Assert.Equal("1.4.1-alpha.1", (await RunAsync(Api()))["build_version"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CountsTheProjectsItReferences_WithProject()
+    {
+        CommitFile("src/Api/Api.csproj", """<Project><ItemGroup><ProjectReference Include="..\Shared\Shared.csproj" /></ItemGroup></Project>""");
+        CommitFile("src/Shared/Shared.csproj", "<Project />");
+        GitTestRepository.RunGit(_repo, "tag", "v1.0.0");
+        CommitFile("src/Shared/a.cs", "fix: shared");
+        CommitFile("src/Other/a.cs", "fix: other");
+        GitTestRepository.RunGit(_repo, "mv", "src/Other/a.cs", "src/Api/a.cs");
+        GitTestRepository.RunGit(_repo, "commit", "-m", "refactor: move into the api");
+        GitTestRepository.RunGit(_repo, "mv", "src/Api/a.cs", "src/Other/a.cs");
+        GitTestRepository.RunGit(_repo, "commit", "-m", "refactor: move out of the api");
+
+        // From a subfolder, so git's paths, which start at the root, aren't relative to the working directory.
+        var context = NewContext(new() { ["project"] = "Api/Api.csproj" }, Path.Combine(_repo, "src"));
+        await new GitVersionTask().ExecuteAsync(context, CancellationToken.None);
+
+        Assert.Equal("1.0.1-alpha.3", context.Workflow.Variables["build_version"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithPaths_CountsAMergedBranchsCommits_NotTheMerge()
+    {
+        GitTestRepository.RunGit(_repo, "tag", "v1.0.0");
+        GitTestRepository.RunGit(_repo, "checkout", "-q", "-b", "feature");
+        CommitFile("src/a.cs", "feat: a");
+        CommitFile("src/a.cs", "fix: a");
+        GitTestRepository.RunGit(_repo, "checkout", "-q", "main");
+        CommitFile("other.txt", "feat!: not the project's");
+        GitTestRepository.RunGit(_repo, "merge", "-q", "--no-edit", "feature");
+
+        var variables = await RunAsync(new GitVersionTask { Directory = "repo", Increment = "conventional", Paths = ["repo/src/**"] });
+
+        Assert.Equal("1.1.0-alpha.2", variables["build_version"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithPaths_CountsFromTheFirstCommit_WithoutATag()
+    {
+        Commit(2);
+
+        Assert.Equal("0.0.1-alpha.1", (await RunAsync(new GitVersionTask { Directory = "repo", Paths = ["repo/file.txt"] }))["build_version"]);
+        Assert.Equal("0.0.1-alpha.0", (await RunAsync(new GitVersionTask { Directory = "repo", Paths = ["repo/none/**"] }))["build_version"]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RejectsPathsAndProjectsItCantUse()
+    {
+        GitTestRepository.RunGit(_repo, "tag", "v1.0.0");
+
+        Assert.Contains("../x", (await Assert.ThrowsAsync<LoomTaskException>(() => RunAsync(new GitVersionTask { Directory = "repo", Paths = ["../x"] }))).Message);
+        Assert.Contains("None.csproj", (await Assert.ThrowsAsync<LoomTaskException>(() => RunAsync(new GitVersionTask { Directory = "repo", Projects = ["None.csproj"] }))).Message);
+    }
+
     [Fact]
     public async Task ExecuteAsync_ContinuesAPrerelease()
     {
@@ -254,6 +360,16 @@ public class GitVersionTaskTests : IDisposable
         }
     }
 
+    // The message is the content too, so a second commit to a file changes it.
+    private void CommitFile(string file, string contentAndMessage)
+    {
+        var path = Path.Combine(_repo, file);
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, contentAndMessage);
+        GitTestRepository.RunGit(_repo, "add", ".");
+        GitTestRepository.RunGit(_repo, "commit", "-m", contentAndMessage);
+    }
+
     private async Task<IDictionary<string, string>> RunAsync(GitVersionTask task)
     {
         var context = NewContext();
@@ -261,9 +377,9 @@ public class GitVersionTaskTests : IDisposable
         return context.Workflow.Variables;
     }
 
-    private StepContext NewContext(Dictionary<string, string>? inputs = null) => new()
+    private StepContext NewContext(Dictionary<string, string>? inputs = null, string? workingDirectory = null) => new()
     {
-        Workflow = new WorkflowContext { WorkingDirectory = _root, Logger = NullLogger.Instance },
+        Workflow = new WorkflowContext { WorkingDirectory = workingDirectory ?? _root, Logger = NullLogger.Instance },
         DisplayName = "git-version",
         Inputs = inputs ?? new Dictionary<string, string>(),
     };

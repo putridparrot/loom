@@ -11,7 +11,8 @@ namespace Loom.Tasks.Git;
 /// releases get versions too: a tagged commit gets the tag's version (<c>v1.2.0</c> gives
 /// <c>1.2.0</c>); three commits later gives <c>1.2.1-alpha.3</c>; after a pre-release tag such
 /// as <c>v2.0.0-rc.1</c>, two commits give <c>2.0.0-rc.1.2</c>; with no tag at all,
-/// <c>0.0.1-alpha.N</c> for N commits. Sets <c>build_version</c>, <c>build_version_core</c>,
+/// <c>0.0.1-alpha.N</c> for N commits. With <see cref="Paths"/> or <see cref="Projects"/>, only the commits
+/// that change those files count, so each project in a repository has its own version. Sets <c>build_version</c>, <c>build_version_core</c>,
 /// <c>build_prerelease</c>, <c>build_height</c> and <c>build_tag</c> (with the default prefix).
 /// </summary>
 /// <remarks>
@@ -19,7 +20,7 @@ namespace Loom.Tasks.Git;
 /// <see cref="AllowShallow"/>; in GitHub Actions, check out with <c>fetch-depth: 0</c>.
 /// A variable given with <c>--set</c> isn't overwritten.
 /// </remarks>
-[TaskDescription("Works out a SemVer version for any commit from the nearest release tag: v1.2.0 gives 1.2.0, and three commits later 1.2.1-alpha.3. Sets build_version, build_version_core, build_prerelease, build_height and build_tag.")]
+[TaskDescription("Works out a SemVer version for any commit from the nearest release tag: v1.2.0 gives 1.2.0, and three commits later 1.2.1-alpha.3. Can bump by the commit messages, and count only one project's commits. Sets build_version, build_version_core, build_prerelease, build_height and build_tag.")]
 public sealed class GitVersionTask : ITask, ISetsVariables
 {
     private static readonly string[] VariableNames = ["version", "version_core", "prerelease", "height", "tag"];
@@ -35,9 +36,24 @@ public sealed class GitVersionTask : ITask, ISetsVariables
     [TaskInput(Description = "What a release tag starts with, followed by a version such as 1.2.0. Defaults to v. Other tags are ignored.")]
     public InputString TagPrefix { get; init; }
 
-    /// <summary>What a commit after a release tag bumps: <c>patch</c> (default), <c>minor</c> or <c>major</c>.</summary>
-    [TaskInput(Description = "What a commit after a release tag bumps: patch (the default), minor or major. 1.2.0 then gives 1.2.1, 1.3.0 or 2.0.0 as the core.")]
+    /// <summary>
+    /// What a commit after a release tag bumps: <c>patch</c> (default), <c>minor</c> or <c>major</c>; or
+    /// <c>conventional</c>, which goes by the messages of the commits since the tag: a breaking change bumps
+    /// major (minor before 1.0.0), <c>feat</c> minor, and anything else patch.
+    /// </summary>
+    [TaskInput(Description = "What a commit after a release tag bumps: patch (the default), minor or major. 1.2.0 then gives 1.2.1, 1.3.0 or 2.0.0 as the core. Or conventional, to go by the messages of the commits since the tag: a breaking change bumps major (minor before 1.0.0), feat minor, anything else patch.")]
     public InputString Increment { get; init; }
+
+    /// <summary>
+    /// Counts only the commits that change files matching these patterns, relative to the workflow's working
+    /// directory, e.g. <c>src/Api/**</c>. With <see cref="Projects"/> as well, either counts.
+    /// </summary>
+    [TaskInput(Description = "Count only the commits that change files matching these patterns, relative to the workflow's working directory, e.g. src/Api/**. One starting with ! excludes. With project as well, either counts. When no commit since the tag does, the version is the tag's.")]
+    public IReadOnlyList<InputString>? Paths { get; init; }
+
+    /// <summary>Counts only the commits that change files in these .NET projects' folders, or in those of the projects they reference.</summary>
+    [TaskInput(Name = "project", Description = "Count only the commits that change files in these .NET projects' folders, or in those of the projects they reference, e.g. src/Api/Api.csproj. Relative to the workflow's working directory.")]
+    public IReadOnlyList<InputString>? Projects { get; init; }
 
     /// <summary>The pre-release label for a commit after a release tag. Defaults to <c>alpha</c>.</summary>
     [TaskInput(Description = "The pre-release label for a commit after a release tag, before the commit count: alpha (the default) gives 1.2.1-alpha.3.")]
@@ -57,7 +73,7 @@ public sealed class GitVersionTask : ITask, ISetsVariables
 
     public async Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
-        var options = new TaskOptions(context, "directory", "tagPrefix", "increment", "prereleaseLabel", "buildMetadata", "variablePrefix", "allowShallow");
+        var options = new TaskOptions(context, "directory", "tagPrefix", "increment", "paths", "project", "prereleaseLabel", "buildMetadata", "variablePrefix", "allowShallow");
         var repository = Path.Combine(context.Workflow.WorkingDirectory, options.Get("directory", Directory, "."));
         var prefix = options.Get("variablePrefix", VariablePrefix, "build_");
         var label = options.Get("prereleaseLabel", PrereleaseLabel, "alpha").Trim();
@@ -78,10 +94,12 @@ public sealed class GitVersionTask : ITask, ISetsVariables
             throw Fail(context, $"'buildMetadata' must be dot-separated letters, digits and hyphens, got '{metadata}'.");
         }
 
-        if (increment is not ("patch" or "minor" or "major"))
+        if (increment is not ("patch" or "minor" or "major" or "conventional"))
         {
-            throw Fail(context, $"'increment' must be patch, minor or major, got '{increment}'.");
+            throw Fail(context, $"'increment' must be patch, minor, major or conventional, got '{increment}'.");
         }
+
+        var scope = Scope(context, options.GetList("paths", Paths), options.GetList("project", Projects));
 
         var shallow = await GitAsync(context, repository, cancellationToken, "rev-parse", "--is-shallow-repository").ConfigureAwait(false);
         if (shallow == "true" && !allowShallow)
@@ -92,6 +110,24 @@ public sealed class GitVersionTask : ITask, ISetsVariables
         }
 
         var (tag, baseVersion, height) = await NearestTagAsync(context, repository, tagPrefix, cancellationToken).ConfigureAwait(false);
+
+        if ((height > 0 || tag.Length == 0) && (scope is not null || increment == "conventional"))
+        {
+            var commits = await CommitLog.ReadAsync(
+                context, repository, tag.Length > 0 ? $"refs/tags/{tag}..HEAD" : "HEAD", withFiles: scope is not null, withMerges: true, cancellationToken).ConfigureAwait(false);
+            if (scope is not null)
+            {
+                // Ends with a slash, or is empty at the root. Unlike the root's path, it's plain ASCII.
+                var toRoot = Path.Combine(repository, await GitAsync(context, repository, cancellationToken, "rev-parse", "--show-cdup").ConfigureAwait(false));
+                commits = commits.Where(commit => scope.Matching(commit.Files.Select(file => Path.GetFullPath(Path.Combine(toRoot, file)))).Count > 0).ToList();
+                height = commits.Count;
+            }
+
+            if (increment == "conventional")
+            {
+                increment = ConventionalIncrement(context, commits, baseVersion);
+            }
+        }
 
         SemVersion version;
         if (height == 0 && tag.Length > 0)
@@ -124,7 +160,56 @@ public sealed class GitVersionTask : ITask, ISetsVariables
         context.Workflow.Logger.LogInformation(
             "Version {Version} ({Where})",
             version,
-            tag.Length == 0 ? $"no {tagPrefix}x.y.z tag; {height} commit(s)" : height == 0 ? $"tagged {tag}" : $"{height} commit(s) after {tag}");
+            tag.Length == 0 ? $"no {tagPrefix}x.y.z tag; {height} commit(s)"
+                : height == 0 ? scope is null ? $"tagged {tag}" : $"nothing it's about has changed since {tag}"
+                : $"{height} commit(s) after {tag}");
+    }
+
+    private static FileScope? Scope(StepContext context, IReadOnlyList<string> paths, IReadOnlyList<string> projects)
+    {
+        if (paths.Count == 0 && projects.Count == 0)
+        {
+            return null;
+        }
+
+        var warnings = new HashSet<string>(StringComparer.Ordinal);
+        FileScope scope;
+        try
+        {
+            scope = FileScope.Create(context.Workflow.WorkingDirectory, paths, projects, warnings);
+
+            // A pattern that isn't allowed would otherwise only fail once there are commits.
+            scope.Matching([]);
+        }
+        catch (LoomException ex)
+        {
+            throw Fail(context, ex.Message);
+        }
+
+        foreach (var warning in warnings)
+        {
+            context.Workflow.Logger.LogWarning("{Warning}", warning);
+        }
+
+        return scope;
+    }
+
+    private static string ConventionalIncrement(StepContext context, IReadOnlyList<LoggedCommit> commits, SemVersion from)
+    {
+        // Before 1.0.0 anything may change, and going to 1.0.0 is for a person to decide.
+        var breaking = from.Major == 0 ? "minor" : "major";
+        var parsed = commits.Select(commit => (Commit: commit, Conventional: ConventionalCommit.Parse(commit.Message))).ToList();
+        var (deciding, increment) =
+            parsed.FirstOrDefault(item => item.Conventional is { IsBreaking: true }).Commit is { } breaks ? (breaks, breaking)
+            : parsed.FirstOrDefault(item => "feat".Equals(item.Conventional?.Type, StringComparison.OrdinalIgnoreCase)).Commit is { } adds ? (adds, "minor")
+            : (null, "patch");
+        if (deciding is not null && from.Prerelease is null)
+        {
+            context.Workflow.Logger.LogInformation(
+                "Bumping the {Increment} version for {Commit} {Message}", increment, deciding.Hash, ConventionalCommit.FirstLine(deciding.Message));
+        }
+
+        return increment;
     }
 
     /// <summary>The five variables, each starting with <c>variablePrefix</c>.</summary>

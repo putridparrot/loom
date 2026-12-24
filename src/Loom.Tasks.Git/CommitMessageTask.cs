@@ -16,9 +16,6 @@ public sealed class CommitMessageTask : ITask
 {
     private const string MessageFileVariable = "hook.message_file";
 
-    // Ends each commit in git log's output; not something a message has in it.
-    private const char RecordSeparator = '\u001e';
-
     private static readonly string[] DefaultTypes =
         ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"];
 
@@ -86,34 +83,23 @@ public sealed class CommitMessageTask : ITask
 
     private static async Task CheckCommitsAsync(StepContext context, string repository, string since, Rules rules, CancellationToken cancellationToken)
     {
-        var output = new StringBuilder();
-        await ProcessRunner.RunCheckedAsync(
-            context,
-            $"git log {since}..HEAD",
-            "git",
-            ["log", "--no-merges", "--reverse", "--format=%h %B%x1e", "--end-of-options", $"{since}..HEAD"],
-            new ProcessRunOptions { CapturedOutput = output, LogStandardOutput = false, OutputEncoding = Encoding.UTF8 },
-            cancellationToken,
-            repository).ConfigureAwait(false);
-
-        var commits = output.ToString().Split(RecordSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var commits = await CommitLog.ReadAsync(context, repository, $"{since}..HEAD", withFiles: false, withMerges: false, cancellationToken).ConfigureAwait(false);
         var failed = 0;
-        foreach (var commit in commits)
+        foreach (var commit in commits.Reverse())
         {
-            var parts = commit.Split(' ', 2);
-            if (rules.Problem(parts.Length > 1 ? parts[1] : "") is { } problem)
+            if (rules.Problem(commit.Message) is { } problem)
             {
                 failed++;
-                context.Workflow.Logger.LogError("{Commit}: {Problem}", parts[0], problem);
+                context.Workflow.Logger.LogError("{Commit}: {Problem}", commit.Hash, problem);
             }
         }
 
         if (failed > 0)
         {
-            throw Fail(context, $"{failed} of the {commits.Length} commit(s) since {since} need a different message. git rebase -i {since} can reword them.");
+            throw Fail(context, $"{failed} of the {commits.Count} commit(s) since {since} need a different message. git rebase -i {since} can reword them.");
         }
 
-        context.Workflow.Logger.LogInformation("Checked the messages of {Count} commit(s) since {Since}.", commits.Length, since);
+        context.Workflow.Logger.LogInformation("Checked the messages of {Count} commit(s) since {Since}.", commits.Count, since);
     }
 
     /// <summary>What git leaves out of the message: comment lines, and everything after the line <c>git commit --verbose</c> puts above the diff.</summary>

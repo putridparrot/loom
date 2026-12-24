@@ -1677,7 +1677,7 @@ release tag, so builds between releases get versions that sort correctly:
 ```csharp
 .Step("Version", new GitVersionTask
 {
-    Increment = "minor",                  // optional: patch (default), minor or major; 1.2.0 then gives 1.3.0-alpha.3
+    Increment = "minor",                  // optional: patch (default), minor, major or conventional (below); 1.2.0 then gives 1.3.0-alpha.3
     PrereleaseLabel = "preview",          // optional, default alpha
     BuildMetadata = "$(build_number)",    // optional: 1.3.0-preview.3+42
 })
@@ -1695,6 +1695,45 @@ The commit count needs the history, so a shallow clone is an error unless `Allow
 in GitHub Actions, check out with `fetch-depth: 0`. A variable given with `--set` isn't
 overwritten. `git-info`'s `git_version` is still the tag's version alone, empty between releases.
 `workflow.loom.cs`'s `pack` target versions Loom's own packages with `git-version`.
+
+**Versions from commit messages.** With `Increment = "conventional"`, the messages of the commits since
+the tag decide, if they're [conventional commits](#commit-messages):
+
+| Since `v1.2.0` | The version |
+|---|---|
+| `fix: ...`, or any other message | `1.2.1-alpha.N` |
+| a `feat: ...` | `1.3.0-alpha.N` |
+| a breaking change: `feat!: ...`, or `BREAKING CHANGE: ...` at the start of a line in the body | `2.0.0-alpha.N` |
+
+Before 1.0.0 a breaking change bumps the minor version, so going to 1.0.0 stays your decision. After
+a pre-release tag such as `v2.0.0-rc.1` the messages don't matter: the next is `2.0.0-rc.1.1`. A pull
+request squashed with its title as the message counts by its title.
+
+**A version for each project in a repository.** Give each one its own tags with `TagPrefix`, and say
+which files it's about, so a commit to the front end doesn't change the API's version:
+
+```csharp
+.Target("release-api", t => t
+    .Step("Version", new GitVersionTask
+    {
+        TagPrefix = "api/v",                   // api/v1.4.0
+        Projects = ["src/Api/Api.csproj"],     // its folder, and those of the projects it references
+        Paths = ["Directory.Build.props"],     // optional: these files count as well
+        Increment = "conventional",
+        VariablePrefix = "api_",
+    })
+    .Step("Tag", new GitTagTask { Tag = "api/v$(api_version_core)" }, when: ctx => ctx.Variables["api_height"] != "0")
+    .Step("Push the tag", new GitPushTask { Refs = ["api/v$(api_version_core)"] }, when: ctx => ctx.Variables["api_height"] != "0"))
+```
+
+```json
+{ "task": "git-version", "inputs": { "tagPrefix": "web/v", "paths": ["apps/web/**", "!**/*.md"], "increment": "conventional" } }
+```
+
+- `Paths` and `Projects` work as a target's [`.Paths(...)` and `.Project(...)`](#running-only-what-a-change-affects---affected-since-and---affected-files)
+  do, relative to the workflow's working directory. With both, either counts. `git-version` doesn't use its target's own.
+- When no commit since the tag changes those files, the version is the tag's, and `build_height` is `0`.
+- A merge doesn't count, but the commits it brings in do.
 
 **`git-tag`** and **`git-push`** make and push a release tag:
 
@@ -2514,7 +2553,7 @@ below) takes an array, each item expanded on its own, or a single string as a on
 | `git-clone` | `repository`, `destination`, `branch`, `depth`, `submodules` |
 | `git-checkout` | `directory`, `ref`, `createBranch` |
 | `git-info` | `directory`, `tagPrefix`, `variablePrefix` |
-| `git-version` | `directory`, `tagPrefix`, `increment`, `prereleaseLabel`, `buildMetadata`, `variablePrefix`, `allowShallow` |
+| `git-version` | `directory`, `tagPrefix`, `increment`, `paths` (*list*), `project` (*list*, `Projects`), `prereleaseLabel`, `buildMetadata`, `variablePrefix`, `allowShallow` |
 | `git-tag` | `directory`, `tag`, `message`, `commit`, `force` |
 | `git-push` | `directory`, `remote`, `ref` (*list*, `Refs`), `tags`, `forceWithLease` |
 | `commit-message` | `directory`, `types` (*list*), `scopes` (*list*), `requireScope`, `maxLength`, `since` |

@@ -260,28 +260,8 @@ public sealed partial class Workflow
     private sealed record TargetScope(IReadOnlyList<string> Patterns, IReadOnlyList<string> Folders, string? Description, string? UnknownVariable = null)
     {
         /// <summary>The changed files it's about; one can be listed twice.</summary>
-        public IEnumerable<string> Changed(ChangedFiles changes, string workingDirectory)
-        {
-            // Only excludes means "everything else", unless there are folders for them to exclude from.
-            var excludes = Patterns.Where(pattern => pattern.StartsWith('!')).ToList();
-            var matchesByItself = Patterns.Count > excludes.Count || (Patterns.Count > 0 && Folders.Count == 0);
-            var matches = matchesByItself ? FileGlob.Matching(workingDirectory, Patterns, changes.InWorkingDirectory) : [];
-            if (Folders.Count == 0)
-            {
-                return matches;
-            }
-
-            var prefixes = Folders.Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToList();
-            var inFolders = changes.Files
-                .Where(file => Path.GetFullPath(file, Path.GetFullPath(workingDirectory)) is var full && prefixes.Any(prefix => full.StartsWith(prefix, FileGlob.PathComparison)))
-                .ToList();
-
-            // A pattern can't match a file outside the working directory, so it can't exclude one either.
-            return matches.Concat(excludes.Count == 0
-                ? inFolders
-                : inFolders.Where(file => file.StartsWith("../", StringComparison.Ordinal))
-                    .Concat(FileGlob.Matching(workingDirectory, excludes, inFolders.Where(file => !file.StartsWith("../", StringComparison.Ordinal)))));
-        }
+        public IEnumerable<string> Changed(ChangedFiles changes, string workingDirectory) =>
+            FileScope.Matching(workingDirectory, Patterns, Folders, changes.Files);
     }
 
     private static TargetScope ScopeOf(TargetBuilder target, IReadOnlyDictionary<string, string> variables, string workingDirectory, ICollection<string> warnings)
