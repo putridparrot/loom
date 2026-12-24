@@ -20,12 +20,15 @@ namespace Loom.Tasks.Git;
 /// A variable given with <c>--set</c> isn't overwritten.
 /// </remarks>
 [TaskDescription("Works out a SemVer version for any commit from the nearest release tag: v1.2.0 gives 1.2.0, and three commits later 1.2.1-alpha.3. Can bump by the commit messages, and count only one project's commits. Sets build_version, build_version_core, build_prerelease, build_height and build_tag.")]
-public sealed class GitVersionTask : ITask, ISetsVariables
+public sealed class GitVersionTask : ITask, IRunsPrograms, ISetsVariables
 {
     private static readonly string[] VariableNames = ["version", "version_core", "prerelease", "height", "tag"];
     private static readonly Regex Identifiers = new(@"^[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     public string Name => "git-version";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["git"];
 
     /// <summary>The repository, relative to the working directory. Defaults to <c>.</c>.</summary>
     [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]

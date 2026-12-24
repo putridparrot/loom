@@ -5,9 +5,12 @@ namespace Loom.Tasks;
 
 /// <summary>Runs <c>docker build</c> to produce an image.</summary>
 [TaskDescription("Runs docker build to produce an image.")]
-public sealed class DockerBuildTask : ITask
+public sealed class DockerBuildTask : ITask, IRunsPrograms
 {
     public string Name => "docker-build";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["docker"];
 
     /// <summary>Defaults to <c>Dockerfile</c>.</summary>
     [TaskInput(Description = "The Dockerfile. Defaults to Dockerfile.")]

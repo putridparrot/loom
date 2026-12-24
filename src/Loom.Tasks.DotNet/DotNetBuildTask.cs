@@ -7,9 +7,12 @@ namespace Loom.Tasks.DotNet;
 /// (<c>new DotNetBuildTask { Project = "MyApp.csproj" }</c>) or as string inputs, not both.
 /// </summary>
 [TaskDescription("Runs dotnet build on a project or solution.")]
-public sealed class DotNetBuildTask : ITask
+public sealed class DotNetBuildTask : ITask, IRunsPrograms
 {
     public string Name => "dotnet-build";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["dotnet"];
 
     /// <summary>The project or solution to build. Required.</summary>
     [TaskInput(Required = true, Description = "The project or solution to build.")]

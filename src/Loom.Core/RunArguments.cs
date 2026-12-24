@@ -98,10 +98,16 @@ public sealed record RunArguments
     /// <summary>Print the targets (with descriptions and dependencies) and parameters, then exit without running anything.</summary>
     public bool List { get; init; }
 
+    /// <summary>
+    /// Check that this machine has what the targets need, such as programs and parameters, then exit
+    /// without running anything: <c>--doctor</c>, which <c>loom doctor</c> uses.
+    /// </summary>
+    public bool Doctor { get; init; }
+
     /// <summary>Print the targets and their dependencies as a Mermaid flowchart, then exit without running anything (<c>--graph</c>).</summary>
     public bool Graph { get; init; }
 
-    /// <summary>With <see cref="List"/>: print the list as JSON, for editors and other tools (<c>--json</c>).</summary>
+    /// <summary>With <see cref="List"/> or <see cref="Doctor"/>: print it as JSON, for editors and other tools (<c>--json</c>).</summary>
     public bool Json { get; init; }
 
     /// <summary>Print usage, the options below, and the targets and parameters, then exit without running anything.</summary>
@@ -135,7 +141,9 @@ public sealed record RunArguments
           --log-file <file>            Also write the full log, debug included, to this file (replacing it)
           --list                       List the targets and parameters (with --affected and the like, only
                                        the targets that would run)
-          --json                       With --list: print the list as JSON, for editors and other tools
+          --doctor                     Check that this machine has what the targets need: programs, the .NET SDK,
+                                       parameters and git hooks
+          --json                       With --list or --doctor: print it as JSON, for editors and other tools
           --graph                      Print the targets and their dependencies as a Mermaid flowchart
                                        (with --target, only what it pulls in)
           --ci <auto|none|azure|github>
@@ -205,6 +213,7 @@ public sealed record RunArguments
         string? reportPath = null;
         string? logFile = null;
         var list = false;
+        var doctor = false;
         var json = false;
         var graph = false;
         var help = false;
@@ -327,6 +336,10 @@ public sealed record RunArguments
                     list = true;
                     break;
 
+                case "--doctor":
+                    doctor = true;
+                    break;
+
                 case "--json":
                     json = true;
                     break;
@@ -388,9 +401,14 @@ public sealed record RunArguments
             }
         }
 
-        if (json && !list)
+        if (json && !list && !doctor)
         {
-            throw new LoomException("--json only works with --list.");
+            throw new LoomException("--json only works with --list or --doctor.");
+        }
+
+        if (doctor && (list || dryRun || graph || hook is not null || onlyStep is not null || affected || affectedSince is not null || affectedFiles is not null))
+        {
+            throw new LoomException("--doctor can't be combined with --list, --graph, --dry-run, --hook, --step, or --affected and the like.");
         }
 
         if (graph && (list || dryRun))
@@ -456,6 +474,7 @@ public sealed record RunArguments
             ReportPath = reportPath is null ? null : Path.GetFullPath(reportPath),
             LogFile = logFile is null ? null : Path.GetFullPath(logFile),
             List = list,
+            Doctor = doctor,
             Json = json,
             Graph = graph,
             Help = help,

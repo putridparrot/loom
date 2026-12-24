@@ -16,11 +16,14 @@ namespace Loom.Tasks.Azure;
 /// <c>Key Vault Secrets User</c> role, or a <c>get</c> secret access policy on an older vault.
 /// </remarks>
 [TaskDescription("Reads a secret from Azure Key Vault into a variable (az keyvault secret show), as whoever az is signed in as. The variable is made a secret, so its value is redacted wherever Loom logs.")]
-public sealed class KeyVaultSecretTask : ITask, ISetsVariables
+public sealed class KeyVaultSecretTask : ITask, IRunsPrograms, ISetsVariables
 {
     private const int MaxNameLength = 127;
 
     public string Name => "azure-keyvault-secret";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["az"];
 
     /// <summary>The vault's name, e.g. <c>my-vault</c>, or its URL, <c>https://my-vault.vault.azure.net</c> (needed outside the public Azure cloud). Required.</summary>
     [TaskInput(Required = true, Description = "The vault's name, e.g. my-vault, or its URL, https://my-vault.vault.azure.net (needed outside the public Azure cloud).")]

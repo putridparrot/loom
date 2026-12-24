@@ -4,9 +4,12 @@ namespace Loom.Tasks.Git;
 
 /// <summary>Runs <c>git clone</c>.</summary>
 [TaskDescription("Runs git clone.")]
-public sealed class GitCloneTask : ITask
+public sealed class GitCloneTask : ITask, IRunsPrograms
 {
     public string Name => "git-clone";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["git"];
 
     /// <summary>The URL or path to clone. Required.</summary>
     [TaskInput(Required = true, Description = "The URL or path to clone.")]

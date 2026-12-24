@@ -18,6 +18,7 @@ try
     {
         "run" => await RunAsync(rest),
         "hooks" => await new HooksCommand(RunAsync).ExecuteAsync(rest),
+        "doctor" => await new DoctorCommand(RunAsync).ExecuteAsync(rest),
         "tasks" => ListTasks(rest),
         "schema" => WriteSchema(rest),
         "--help" or "-h" => Help(),
@@ -171,11 +172,7 @@ static List<ITask> LoadPluginTasks(string workingDirectory, IReadOnlyList<string
 // The informational version is e.g. "0.2.0+<commit>"; a short commit is plenty to identify a build.
 static int PrintVersion()
 {
-    var version = typeof(Workflow).Assembly
-        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), inherit: false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
-        .FirstOrDefault()?.InformationalVersion ?? "unknown";
-
+    var version = LoomVersion.Full;
     var plus = version.IndexOf('+');
     Console.WriteLine(plus >= 0 && version.Length > plus + 8 ? version[..(plus + 8)] : version);
     return 0;
@@ -202,6 +199,9 @@ static void PrintUsage()
           loom hooks list [<file>...]         Show the workflows' hooks and whether they're installed
           loom hooks run <hook> [<file>]      Run a hook's targets, as git would
                                               (--verbose: with all their output)
+          loom doctor [<file>] [options]      Check that this machine has what a workflow needs: programs, the
+                                              .NET SDK, parameters and git hooks (--target <name>: for that
+                                              target; --json: for tools)
           loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
           loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
           loom schema [--output <file>] [--plugins <dir>]

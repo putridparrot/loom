@@ -771,7 +771,7 @@ In three PRs:
 
 ## 30. `loom doctor`
 
-**Proposed.** Independent of 27 to 29, and small: checks that a machine can run the workflow.
+**Done.** Independent of 27 to 29, and small: checks that a machine can run the workflow.
 
 It checks:
 - the .NET SDK against `global.json`;
@@ -781,14 +781,17 @@ It checks:
 - whether hooks are configured and installed;
 - whether the Loom packages a C# workflow references match the CLI's version.
 
-Output: a list with a tick or a reason and the fix ("az not found: install the Azure CLI,
+Output: a list with `ok`, or a reason and the fix ("az not found: install the Azure CLI,
 https://..."), and exit code 1 if anything fails.
 
-- [ ] A task can say which programs it runs (`ITask` gains an optional list; built-in tasks fill
-  it in), so `doctor` and `--dry-run` can check them.
-- [ ] `loom doctor` and `--doctor` for a C# workflow, with `--json` for tools.
-- [ ] **To decide:** whether a workflow can pin tool versions (`"tools": { "node": ">=20" }`), as
-  mise and Volta do. Lean: not at first; `dotnet tool restore` and `global.json` cover .NET.
+- [x] A task can say which programs it runs (`IRunsPrograms`, an optional interface like
+  `ISetsVariables`; built-in tasks implement it), so `doctor` and `--dry-run` can check them. In a
+  dry run it's only a note, since the plan may be for another machine.
+- [x] `loom doctor` and `--doctor` for a C# workflow, with `--json` for tools.
+- [x] Only what the default target needs, or the targets named, is a failure. What other targets need is
+  a warning; otherwise every laptop would fail for want of the deploy target's secrets.
+- [x] **Decided:** a workflow can't pin tool versions (`"tools": { "node": ">=20" }`), as mise and
+  Volta do, at first; `dotnet tool restore` and `global.json` cover .NET. Add it if it's asked for.
 
 ## 31. AI tasks
 

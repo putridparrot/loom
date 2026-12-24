@@ -17,9 +17,12 @@ namespace Loom.Tasks.Azure;
 /// without changing anything.
 /// </summary>
 [TaskDescription("Deletes old tags from Azure Container Registry repositories: keeps the newest n and any matching keepTags, and deletes the rest that are older than olderThanDays. Untags by default; deleteImages also deletes images left with no tag. dryRun only lists them.")]
-public sealed class AcrCleanTagsTask : ITask
+public sealed class AcrCleanTagsTask : ITask, IRunsPrograms
 {
     public string Name => "acr-clean-tags";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["az"];
 
     /// <summary>The registry's name, e.g. <c>myregistry</c>, or its login server, <c>myregistry.azurecr.io</c>. Required.</summary>
     [TaskInput(Required = true, Description = "The registry's name, e.g. myregistry, or its login server, myregistry.azurecr.io.")]

@@ -42,23 +42,9 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
             ["install", .. var files] => await InstallAsync(files, force),
             ["uninstall"] => Uninstall(),
             ["list", .. var files] => await ListAsync(files),
-            ["run", var hook] => await RunAsync(hook, FindWorkflow(), hookArguments, verbose),
+            ["run", var hook] => await RunAsync(hook, WorkflowFiles.Only(), hookArguments, verbose),
             ["run", var hook, var file] => await RunAsync(hook, file, hookArguments, verbose),
             _ => throw new LoomException(Usage),
-        };
-    }
-
-    private static List<string> WorkflowsHere() =>
-        Directory.GetFiles(".", "*.loom.cs").Concat(Directory.GetFiles(".", "*.loom.json")).Select(file => Path.GetFileName(file)!).Order().ToList();
-
-    private static string FindWorkflow()
-    {
-        var files = WorkflowsHere();
-        return files.Count switch
-        {
-            1 => files[0],
-            0 => throw new LoomException("There's no *.loom.cs or *.loom.json file here; name the workflow file."),
-            _ => throw new LoomException($"There's more than one workflow here; name one: {string.Join(", ", files)}."),
         };
     }
 
@@ -74,7 +60,7 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
 
         // Naming one adds it, so a project's own instructions can't undo another's.
         var before = InstalledWorkflows(root).Where(path => File.Exists(Path.Combine(root, path))).ToList();
-        var named = files.Length > 0 || (before.Count > 0 && WorkflowsHere().Count != 1) ? files : [FindWorkflow()];
+        var named = files.Length > 0 || (before.Count > 0 && WorkflowFiles.Here().Count != 1) ? files : [WorkflowFiles.Only()];
         var paths = named.Select(file => FromRoot(file, root)).Distinct().ToList();
         foreach (var path in before.Except(paths))
         {
@@ -190,9 +176,9 @@ internal sealed class HooksCommand(Func<string[], Task<int>> runWorkflow)
         {
             // Those installed, and the one here if it isn't.
             paths.AddRange(InstalledWorkflows(root).Where(path => File.Exists(Path.Combine(root, path))));
-            if (paths.Count == 0 || WorkflowsHere().Count == 1)
+            if (paths.Count == 0 || WorkflowFiles.Here().Count == 1)
             {
-                paths.Add(FromRoot(FindWorkflow(), root));
+                paths.Add(FromRoot(WorkflowFiles.Only(), root));
             }
         }
 

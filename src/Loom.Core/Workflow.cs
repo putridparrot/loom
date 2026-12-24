@@ -523,6 +523,11 @@ public sealed partial class Workflow(string name)
             return 0;
         }
 
+        if (options.Doctor)
+        {
+            return await RunDoctorAsync(options, cancellationToken).ConfigureAwait(false);
+        }
+
         if (options.Hook is not null)
         {
             return await RunHookAsync(options, logger, cancellationToken).ConfigureAwait(false);
@@ -1869,6 +1874,7 @@ public sealed partial class Workflow(string name)
             PrintFindings(unknowns);
         }
 
+        PrintProgramsNotFound();
         Console.WriteLine(problems.Count switch
         {
             0 => "No problems found.",
@@ -1876,6 +1882,30 @@ public sealed partial class Workflow(string name)
             _ => $"Found {problems.Count} problems.",
         });
         return problems.Count == 0;
+
+        // Not a problem with the plan, which may be for another machine: a build agent, say.
+        void PrintProgramsNotFound()
+        {
+            if (_processes is not SystemProcessRunner)
+            {
+                return;
+            }
+
+            var (programs, _) = Programs.Find(planned.Select(item => (item.Location, item.Step, false)), variables);
+            var notFound = programs.Where(program => program.Path is null && !program.IsPath).ToList();
+            if (notFound.Count == 0)
+            {
+                return;
+            }
+
+            Console.WriteLine("Not on this machine:");
+            foreach (var program in notFound)
+            {
+                Console.WriteLine($"  {redactor.Redact(program.Name)}, which {string.Join(", ", program.NeededBy)} would run. {Programs.Fix(program.Name)}");
+            }
+
+            Console.WriteLine();
+        }
 
         void PrintFindings(List<PlanFinding> list)
         {

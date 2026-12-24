@@ -7,12 +7,15 @@ namespace Loom.Tasks.DotNet;
 /// a file isn't formatted, which makes it a CI check.
 /// </summary>
 [TaskDescription("Runs dotnet format. With verifyNoChanges it changes nothing and fails when a file isn't formatted, which makes it a CI check.")]
-public sealed class DotNetFormatTask : ITask
+public sealed class DotNetFormatTask : ITask, IRunsPrograms
 {
     // "dotnet format --verify-no-changes" exits with 2 when a file would change.
     private const int ChangesNeededExitCode = 2;
 
     public string Name => "dotnet-format";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["dotnet"];
 
     /// <summary>The project or solution. Defaults to the one in the working directory.</summary>
     [TaskInput(Description = "The project or solution. Defaults to the one in the working directory.")]

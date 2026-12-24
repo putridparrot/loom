@@ -4,9 +4,12 @@ namespace Loom.Tasks;
 
 /// <summary>Runs <c>docker push</c> for each tag, e.g. after <see cref="DockerBuildTask"/>.</summary>
 [TaskDescription("Runs docker push for each image, e.g. after docker-build.")]
-public sealed class DockerPushTask : ITask
+public sealed class DockerPushTask : ITask, IRunsPrograms
 {
     public string Name => "docker-push";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["docker"];
 
     /// <summary>The images to push, each with its registry, e.g. <c>myregistry.azurecr.io/app:1.2</c>. Required. The input is named <c>tag</c>.</summary>
     [TaskInput(Name = "tag", Required = true, Description = "The images to push, each with its registry, e.g. myregistry.azurecr.io/app:1.2.")]

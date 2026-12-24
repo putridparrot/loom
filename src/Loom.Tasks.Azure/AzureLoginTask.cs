@@ -16,12 +16,15 @@ namespace Loom.Tasks.Azure;
 /// (<c>~/.azure</c>, or <c>AZURE_CONFIG_DIR</c>), and so replaces any sign-in already there.
 /// </remarks>
 [TaskDescription("Signs the Azure CLI in as a service principal (az login --service-principal) with a client secret, a certificate or a federated token, without putting the secret on a command line, so later az steps act as it.")]
-public sealed class AzureLoginTask : ITask
+public sealed class AzureLoginTask : ITask, IRunsPrograms
 {
     private static readonly string[] InputNames =
         ["clientId", "tenantId", "clientSecret", "certificateFile", "federatedToken", "federatedTokenFile", "subscription", "allowNoSubscriptions", "environmentVariables"];
 
     public string Name => "azure-login";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["az"];
 
     /// <summary>The service principal's application (client) id. Required.</summary>
     [TaskInput(Required = true, Description = "The service principal's application (client) id.")]

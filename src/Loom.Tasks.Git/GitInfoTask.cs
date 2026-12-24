@@ -16,11 +16,14 @@ namespace Loom.Tasks.Git;
 /// <para>A variable given with <c>--set</c> isn't overwritten, so <c>--set git_version=1.2.3-dev</c> still wins.</para>
 /// </remarks>
 [TaskDescription("Sets variables describing the current commit, for versions, image tags and labels: git_commit, git_short_commit, git_branch, git_tag, git_version and git_dirty.")]
-public sealed class GitInfoTask : ITask, ISetsVariables
+public sealed class GitInfoTask : ITask, IRunsPrograms, ISetsVariables
 {
     private static readonly string[] VariableNames = ["commit", "short_commit", "branch", "tag", "version", "dirty"];
 
     public string Name => "git-info";
+
+    /// <inheritdoc/>
+    public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["git"];
 
     /// <summary>The repository, relative to the workflow's working directory. Defaults to <c>.</c>.</summary>
     [TaskInput(Description = "The repository, relative to the working directory. Defaults to the working directory.")]

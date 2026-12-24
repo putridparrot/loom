@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `loom doctor` checks that a machine has what a workflow needs, and says how to fix what's missing:
+  the programs its steps run, the .NET SDK that `global.json` asks for, parameters without a value, git
+  hooks that aren't installed, and a C# workflow on another version of Loom. `--target` checks what one
+  target takes, and `--json` prints it for tools. A C# workflow has it too, as `--doctor`.
+- `--dry-run` lists the programs its steps would run that this machine doesn't have. It doesn't change the exit code.
+- `IRunsPrograms`, for a task to say which programs it runs. The built-in tasks do.
+
 ## 0.13.0
 
 Releases from commit messages: check that they're conventional commits, and work out the version and
