@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A `pre-commit` hook with `restage` no longer fails when another program has a partly staged file open but
+  lets others read it. If the file can't be read, the hook says which one and why, not "unexpected error".
+
 ## 0.14.0
 
 `loom doctor`, which checks that a machine can run a workflow. No breaking changes.

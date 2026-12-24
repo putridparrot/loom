@@ -81,9 +81,25 @@ internal sealed class Restaging
     private async Task<List<string>> NotStagedAsync() =>
         (await _git.DiffAsync().ConfigureAwait(false)).Where(_staged.Contains).ToList();
 
+    /// <summary>What a file holds, to tell whether it changes; null if it isn't there.</summary>
     private string? Hash(string file)
     {
         var path = Path.GetFullPath(file, _workingDirectory);
-        return File.Exists(path) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) : null;
+        try
+        {
+            // An editor may have it open for writing, which needn't stop anyone reading it.
+            using var content = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return Convert.ToHexString(SHA256.HashData(content));
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new LoomException(
+                $"Couldn't read {file}, which has changes you haven't staged, so Loom can't tell whether the hook's targets change it: {ex.Message} "
+                + "Close any program that has it open, then commit again.");
+        }
     }
 }
