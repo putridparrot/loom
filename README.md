@@ -170,6 +170,23 @@ dotnet run workflow.loom.cs -- --target transform
 dotnet run workflow.loom.cs -- --target build
 ```
 
+That needs nothing but the .NET SDK, which makes it the simplest choice in CI. With the `loom` tool
+installed (`dotnet tool install -g LoomRunner.Cli`), this does the same, without the `--`:
+
+```sh
+loom run workflow.loom.cs --environment staging --set region=eu-west-1 --verbose
+loom workflow.loom.cs --target build      # "run" is optional
+```
+
+- `loom` starts the workflow with `dotnet run`, in the current directory, and exits with its exit
+  code. The workflow uses the Loom version it references, whichever version `loom` is.
+- The file comes before the options.
+- Don't leave the `--` out of the `dotnet` command. `dotnet` has an `--environment` option too, so
+  `dotnet run workflow.loom.cs --environment staging` takes it, says nothing, and runs the workflow
+  for the default environment.
+
+The examples below use `dotnet run`.
+
 - `#:project` pulls in as many task projects (or your own libraries) as a workflow needs,
   without a `.csproj` of its own — `dotnet-build`/`dotnet-test` come from `Loom.Tasks.DotNet`,
   `git-clone`/`git-checkout` from `Loom.Tasks.Git`, the rest from `Loom.Tasks` itself; add
@@ -2199,7 +2216,9 @@ dotnet run --project src/Loom.Cli -- run myapp.loom.json --target docker --set b
 ```
 
 ```text
-loom run <project-file> [options]   Run a workflow defined in a *.loom.json project file
+loom run <file> [options]           Run a workflow: a *.loom.json project file, or a C# one
+                                    (*.loom.cs), which needs the .NET 10 SDK
+loom <file> [options]               The same, for a file ending in .json or .cs
 loom tasks [--plugins <dir>]        List registered tasks (built-in and plugin) with what each does
 loom tasks <task> [--plugins <dir>] Show what a task does and the inputs it takes
 loom schema [--output <file>] [--plugins <dir>]
@@ -2248,8 +2267,9 @@ Options for 'run':
                                "loom-plugins" next to the project file is always scanned too.
 ```
 
-For `loom run`, relative paths are resolved from the project file's directory unless
-`--working-directory` is given.
+For a project file, relative paths are resolved from its directory unless `--working-directory`
+is given. For a C# workflow they're resolved from the current directory, as with `dotnet run`, and
+every option but `--plugins` works.
 
 ### Task options
 
