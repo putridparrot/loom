@@ -539,6 +539,8 @@ twelve. So the order is:
 3. Phase 29, commit messages and per-project versions: builds on both.
 4. Phase 30, `loom doctor`: independent, small.
 
+Phase 31, agent tasks, came later and isn't part of this design.
+
 **Others in this space:**
 - lefthook (Go) handles monorepos reasonably well: a `root` per command, and staged files filtered
   by glob.
@@ -739,7 +741,7 @@ expected to matter.
 
 ## 29. Commit messages and per-project versions
 
-**In progress.** Builds on 27 and 28, and on `git-version` and `release-notes`.
+**Done, but for the release.** Builds on 27 and 28, and on `git-version` and `release-notes`.
 
 - A `commit-message` task for the `commit-msg` hook. It checks conventional commits
   (`type(scope)!: subject`):
@@ -754,8 +756,7 @@ expected to matter.
 - **Writing the changelog.** A `changelog-update` task adds the commits since the last release to
   `## Unreleased`, grouped by type, without touching what's been edited by hand. Per project with
   a path to its own changelog.
-- **To decide:** whether the version and changelog belong in one task, as release-please does, or
-  stay separate. Lean: separate; they're already separate tasks.
+- **Decided:** the version and changelog stay separate tasks, rather than one as in release-please.
 
 In three PRs:
 
@@ -763,7 +764,8 @@ In three PRs:
   target catches `git commit --no-verify` in CI.
 - [x] `git-version`: `increment: conventional`, and counting only a project's commits (`paths`,
   `project`). Before 1.0.0 a breaking change bumps minor, so 1.0.0 is a person's decision.
-- [ ] `changelog-update`.
+- [x] `changelog-update`. A comment in the changelog says which commit it was updated at, so entries
+  edited or deleted by hand aren't added again. Commits that change the changelog are left out.
 - [ ] Add the new tasks to the website's list in the release PR, since the site goes live from `main`.
 
 ## 30. `loom doctor`
@@ -786,6 +788,33 @@ https://..."), and exit code 1 if anything fails.
 - [ ] `loom doctor` and `--doctor` for a C# workflow, with `--json` for tools.
 - [ ] **To decide:** whether a workflow can pin tool versions (`"tools": { "node": ">=20" }`), as
   mise and Volta do. Lean: not at first; `dotnet tool restore` and `global.json` cover .NET.
+
+## 31. Agent tasks
+
+**Proposed.** Run an AI agent, and its skills, as a step. `exec` can already do the basics:
+`claude -p "/review-changes" --permission-mode dontAsk --allowedTools "Read,Grep"`. A task adds what
+makes that safe and useful in a build.
+
+- An `agent` task in a package of its own, `LoomRunner.Tasks.Agents`, so other builds don't get it.
+  It takes a prompt, or a skill by name. Claude Code first, with room for other agents.
+- **Safe by default:** read-only tools unless the workflow lists more, and always a limit on spending
+  and on turns.
+- **An answer the build can use:** given a JSON schema, the answer's properties become variables for
+  later steps and conditions.
+- **Clear failures:** a failed sign-in, a limit reached, or an answer that doesn't fit the schema
+  fails the step. The cost goes in the log and the run summary.
+- Uses to document: a draft of the release notes from `changelog-update`'s entries; explaining a
+  failure in a finally step; reviewing a pull request for what tests can't check.
+- **Rules for the docs:** its opinion is a draft or a warning, and tests decide whether a build
+  passes. A pull request's text can contain instructions for the agent, so a build of one from
+  outside gives it no secrets and nothing it can write to.
+- **To decide:**
+  - which user settings to load: Claude Code's `--bare` gives the same result on every machine, but
+    doesn't look for skills;
+  - how tests replace the agent. Lean: `LoomRunner.Testing`'s fake programs already do.
+
+- [ ] The `agent` task, with Claude Code, limits and a schema.
+- [ ] A release notes example, on the website too.
 
 ## Suggested first session
 

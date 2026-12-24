@@ -9,6 +9,8 @@
   `conventional`, a breaking change bumps major (minor before 1.0.0), `feat` minor and anything else patch.
 - `git-version` can give each project in a repository its own version: `paths` and `project` count only
   the commits that change its files, or those of projects it references. Use a `tagPrefix` for each, such as `api/v`.
+- `changelog-update` adds the conventional commits since the last release to the changelog's
+  `Unreleased` section, grouped by type. Entries edited or deleted by hand stay that way when it runs again.
 - `FileScope`, for a task that works on one project's files, by the same rules as `.Paths` and `.Project`.
 - `ProcessRunOptions.OutputEncoding`, for a task that runs a program whose output isn't in the
   console's encoding.

@@ -83,7 +83,7 @@ public sealed class CommitMessageTask : ITask
 
     private static async Task CheckCommitsAsync(StepContext context, string repository, string since, Rules rules, CancellationToken cancellationToken)
     {
-        var commits = await CommitLog.ReadAsync(context, repository, $"{since}..HEAD", withFiles: false, withMerges: false, cancellationToken).ConfigureAwait(false);
+        var commits = await CommitLog.ReadAsync(context, repository, [$"{since}..HEAD"], withFiles: false, withMerges: false, cancellationToken).ConfigureAwait(false);
         var failed = 0;
         foreach (var commit in commits.Reverse())
         {

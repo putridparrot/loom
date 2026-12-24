@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using Loom.Core;
 using Microsoft.Extensions.Logging;
@@ -80,9 +79,7 @@ public sealed class GitVersionTask : ITask, ISetsVariables
         var increment = options.Get("increment", Increment, "patch").Trim().ToLowerInvariant();
         var metadata = options.GetOptional("buildMetadata", BuildMetadata)?.Trim();
         var allowShallow = options.GetBool("allowShallow", AllowShallow);
-
-        // An empty tag prefix is allowed (any version tag counts), so it's read without the "unset means default" rule.
-        var tagPrefix = TagPrefix.IsSet || context.Inputs.ContainsKey("tagPrefix") ? options.GetOptional("tagPrefix", TagPrefix) ?? "" : "v";
+        var tagPrefix = ReleaseHistory.TagPrefix(context, options, TagPrefix);
 
         if (!Identifiers.IsMatch(label))
         {
@@ -99,27 +96,22 @@ public sealed class GitVersionTask : ITask, ISetsVariables
             throw Fail(context, $"'increment' must be patch, minor, major or conventional, got '{increment}'.");
         }
 
-        var scope = Scope(context, options.GetList("paths", Paths), options.GetList("project", Projects));
+        var scope = await CommitScope.CreateAsync(context, repository, options.GetList("paths", Paths), options.GetList("project", Projects), cancellationToken).ConfigureAwait(false);
 
-        var shallow = await GitAsync(context, repository, cancellationToken, "rev-parse", "--is-shallow-repository").ConfigureAwait(false);
-        if (shallow == "true" && !allowShallow)
+        if (!allowShallow)
         {
-            throw Fail(context,
-                "the repository is a shallow clone, so the tags and commit count the version comes from may be missing. "
-                + "Fetch the full history (in GitHub Actions, actions/checkout with fetch-depth: 0), or set 'allowShallow'.");
+            await ReleaseHistory.RequireFullAsync(context, repository, "the tags and commit count the version comes from", cancellationToken).ConfigureAwait(false);
         }
 
-        var (tag, baseVersion, height) = await NearestTagAsync(context, repository, tagPrefix, cancellationToken).ConfigureAwait(false);
+        var (tag, baseVersion, height) = await ReleaseHistory.NearestTagAsync(context, repository, tagPrefix, cancellationToken).ConfigureAwait(false);
 
-        if ((height > 0 || tag.Length == 0) && (scope is not null || increment == "conventional"))
+        if ((height > 0 || tag.Length == 0) && (scope.IsLimited || increment == "conventional"))
         {
             var commits = await CommitLog.ReadAsync(
-                context, repository, tag.Length > 0 ? $"refs/tags/{tag}..HEAD" : "HEAD", withFiles: scope is not null, withMerges: true, cancellationToken).ConfigureAwait(false);
-            if (scope is not null)
+                context, repository, tag.Length > 0 ? ["HEAD", $"^refs/tags/{tag}"] : ["HEAD"], withFiles: scope.IsLimited, withMerges: true, cancellationToken).ConfigureAwait(false);
+            if (scope.IsLimited)
             {
-                // Ends with a slash, or is empty at the root. Unlike the root's path, it's plain ASCII.
-                var toRoot = Path.Combine(repository, await GitAsync(context, repository, cancellationToken, "rev-parse", "--show-cdup").ConfigureAwait(false));
-                commits = commits.Where(commit => scope.Matching(commit.Files.Select(file => Path.GetFullPath(Path.Combine(toRoot, file)))).Count > 0).ToList();
+                commits = commits.Where(scope.Includes).ToList();
                 height = commits.Count;
             }
 
@@ -161,37 +153,8 @@ public sealed class GitVersionTask : ITask, ISetsVariables
             "Version {Version} ({Where})",
             version,
             tag.Length == 0 ? $"no {tagPrefix}x.y.z tag; {height} commit(s)"
-                : height == 0 ? scope is null ? $"tagged {tag}" : $"nothing it's about has changed since {tag}"
+                : height == 0 ? !scope.IsLimited ? $"tagged {tag}" : $"nothing it's about has changed since {tag}"
                 : $"{height} commit(s) after {tag}");
-    }
-
-    private static FileScope? Scope(StepContext context, IReadOnlyList<string> paths, IReadOnlyList<string> projects)
-    {
-        if (paths.Count == 0 && projects.Count == 0)
-        {
-            return null;
-        }
-
-        var warnings = new HashSet<string>(StringComparer.Ordinal);
-        FileScope scope;
-        try
-        {
-            scope = FileScope.Create(context.Workflow.WorkingDirectory, paths, projects, warnings);
-
-            // A pattern that isn't allowed would otherwise only fail once there are commits.
-            scope.Matching([]);
-        }
-        catch (LoomException ex)
-        {
-            throw Fail(context, ex.Message);
-        }
-
-        foreach (var warning in warnings)
-        {
-            context.Workflow.Logger.LogWarning("{Warning}", warning);
-        }
-
-        return scope;
     }
 
     private static string ConventionalIncrement(StepContext context, IReadOnlyList<LoggedCommit> commits, SemVersion from)
@@ -219,57 +182,6 @@ public sealed class GitVersionTask : ITask, ISetsVariables
         return VariableNames.Select(name => prefix + name);
     }
 
-    // The tag on HEAD with the highest version; else the nearest one git describe finds; else none (0.0.0, counting every commit).
-    private static async Task<(string Tag, SemVersion Version, int Height)> NearestTagAsync(
-        StepContext context, string repository, string tagPrefix, CancellationToken cancellationToken)
-    {
-        var onHead = (await GitAsync(context, repository, cancellationToken, "tag", "--points-at", "HEAD").ConfigureAwait(false))
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(tag => (Tag: tag, Version: ParseTag(tag, tagPrefix)))
-            .Where(candidate => candidate.Version is not null)
-            .OrderByDescending(candidate => candidate.Version!)
-            .FirstOrDefault();
-        if (onHead.Version is not null)
-        {
-            return (onHead.Tag, onHead.Version, 0);
-        }
-
-        var output = new StringBuilder();
-        var exitCode = await ProcessRunner.RunAsync(
-            context,
-            "git",
-            ["describe", "--tags", "--long", "--match", tagPrefix + "[0-9]*", "HEAD"],
-            new ProcessRunOptions { CapturedOutput = output, LogStandardOutput = false, LogStandardError = false },
-            cancellationToken,
-            repository).ConfigureAwait(false);
-
-        if (exitCode == 0)
-        {
-            // TAG-HEIGHT-gSHA, where the tag itself may contain hyphens.
-            var described = output.ToString().Trim();
-            var shaStart = described.LastIndexOf("-g", StringComparison.Ordinal);
-            var heightStart = shaStart > 0 ? described.LastIndexOf('-', shaStart - 1) : -1;
-            if (heightStart > 0 && int.TryParse(described.AsSpan(heightStart + 1, shaStart - heightStart - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var height))
-            {
-                var tag = described[..heightStart];
-                var version = ParseTag(tag, tagPrefix)
-                    ?? throw Fail(context, $"the nearest tag, '{tag}', starts with '{tagPrefix}' but isn't a version such as {tagPrefix}1.2.0. Rename it, or use another 'tagPrefix'.");
-                return (tag, version, height);
-            }
-
-            throw Fail(context, $"couldn't read git describe's output: '{described}'.");
-        }
-
-        // No matching tag (git describe exits 128): count every commit from the start.
-        var count = await GitAsync(context, repository, cancellationToken, "rev-list", "--count", "HEAD").ConfigureAwait(false);
-        return ("", new SemVersion(0, 0, 0), int.Parse(count, NumberStyles.None, CultureInfo.InvariantCulture));
-    }
-
-    private static SemVersion? ParseTag(string tag, string tagPrefix) =>
-        tag.Length > tagPrefix.Length && tag.StartsWith(tagPrefix, StringComparison.OrdinalIgnoreCase)
-            ? SemVersion.Parse(tag[tagPrefix.Length..])
-            : null;
-
     private static void Set(StepContext context, string name, string value)
     {
         if (!context.Workflow.VariableOverrides.ContainsKey(name))
@@ -278,22 +190,7 @@ public sealed class GitVersionTask : ITask, ISetsVariables
         }
     }
 
-    private static async Task<string> GitAsync(StepContext context, string repository, CancellationToken cancellationToken, params string[] arguments)
-    {
-        var output = new StringBuilder();
-        await ProcessRunner.RunCheckedAsync(
-            context,
-            $"git {string.Join(' ', arguments)}",
-            "git",
-            arguments,
-            new ProcessRunOptions { CapturedOutput = output, LogStandardOutput = false },
-            cancellationToken,
-            repository).ConfigureAwait(false);
-
-        return output.ToString().Trim();
-    }
-
-    private static LoomTaskException Fail(StepContext context, string message) => new($"Step '{context.DisplayName}': {message}");
+    private static LoomTaskException Fail(StepContext context, string message) => ReleaseHistory.Fail(context, message);
 }
 
 /// <summary>A SemVer 2.0 version, ordered by SemVer precedence (build metadata doesn't count).</summary>
