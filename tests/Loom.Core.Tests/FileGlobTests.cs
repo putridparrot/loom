@@ -22,6 +22,34 @@ public sealed class FileGlobTests : IDisposable
             ["a.nupkg", Path.Combine("sub", "b.nupkg")],
             FileGlob.Match(_root, ["**/*.nupkg", "!**/*.symbols.nupkg"]));
 
+    [Theory]
+    [InlineData("*.{md,nupkg}", "a.nupkg|a.symbols.nupkg|readme.md")]
+    [InlineData("a{,.symbols}.nupkg", "a.nupkg|a.symbols.nupkg")]
+    [InlineData("{sub/**/*.{txt,none},*.md}", "readme.md|sub/deeper/c.txt")]
+    [InlineData("{sub,other}/{b,x}.nupkg", "sub/b.nupkg")]
+    [InlineData("{sub}/b.nupkg", "")]
+    [InlineData("{sub/b.nupkg", "")]
+    public void Match_BracesMeanEither(string pattern, string expected) =>
+        Assert.Equal(expected, string.Join("|", FileGlob.Match(_root, [pattern])).Replace('\\', '/'));
+
+    [Fact]
+    public void Match_BracesInAnExclude() => Assert.Equal(["readme.md"], FileGlob.Match(_root, ["!**/*.{nupkg,txt}"]));
+
+    [Fact]
+    public void Match_BracesWithoutAComma_ArePartOfTheName()
+    {
+        File.WriteAllText(Path.Combine(_root, "{x}.md"), "");
+
+        Assert.Equal(["{x}.md"], FileGlob.Match(_root, ["{x}.md"]));
+    }
+
+    [Fact]
+    public void Expand_BracesMeanEither_WithOrWithoutWildcards()
+    {
+        Assert.Equal([Path.Combine(_root, "a.nupkg"), Path.Combine(_root, "a.symbols.nupkg"), Path.Combine(_root, "readme.md")], FileGlob.Expand(_root, "*.{nupkg,md}"));
+        Assert.Equal([Path.Combine(_root, "x.nupkg"), Path.Combine(_root, "x.snupkg")], FileGlob.Expand(_root, "x.{snupkg,nupkg}"));
+    }
+
     [Fact]
     public void Match_StarStaysInOneFolder() => Assert.Equal(["a.nupkg", "a.symbols.nupkg"], FileGlob.Match(_root, ["*.nupkg"]));
 
@@ -36,6 +64,9 @@ public sealed class FileGlobTests : IDisposable
     [InlineData("../*.txt")]
     [InlineData("sub/../../x")]
     [InlineData("!../x")]
+    [InlineData("{../x,*.md}")]
+    [InlineData("sub/{*.md,../../x}")]
+    [InlineData("{.,x}./x")]
     public void Match_RejectsAPatternLeavingTheDirectory(string pattern) =>
         Assert.Contains("stay inside", Assert.Throws<LoomTaskException>(() => FileGlob.Match(_root, [pattern])).Message);
 
