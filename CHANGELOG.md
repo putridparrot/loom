@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
+
+`loom doctor`, which checks that a machine can run a workflow. No breaking changes.
 
 - `loom doctor` checks that a machine has what a workflow needs, and says how to fix what's missing:
   the programs its steps run, the .NET SDK that `global.json` asks for, parameters without a value, git

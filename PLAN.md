@@ -792,6 +792,8 @@ https://..."), and exit code 1 if anything fails.
   a warning; otherwise every laptop would fail for want of the deploy target's secrets.
 - [x] **Decided:** a workflow can't pin tool versions (`"tools": { "node": ">=20" }`), as mise and
   Volta do, at first; `dotnet tool restore` and `global.json` cover .NET. Add it if it's asked for.
+- [x] Add it to the website in the release PR, and release `v0.14.0`. No extension release: its schema is
+  the same.
 
 ## 31. AI tasks
 
