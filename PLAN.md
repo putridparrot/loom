@@ -574,7 +574,9 @@ in a hook.
   every project it references (`ProjectReference`s, followed transitively).
 - **Decided:** a target in an included file, with none of the above, defaults to that file's
   folder. A project's own `*.loom.json` in its folder then needs no `paths`. Only for included
-  files, and `--dry-run` says so.
+  files in a subfolder of the working directory, and `--dry-run` says so. A shared file such as
+  `../shared/dotnet.loom.json` gets no default: its targets work on the including project's files,
+  so its own folder would leave them out when they matter.
 
 With none of these, Loom can't tell, so the target runs if it was asked for (see "What runs").
 
@@ -592,7 +594,7 @@ With none of these, Loom can't tell, so the target runs if it was asked for (see
   does.
 - `"affectsEverything": ["global.json", "Directory.Build.props", "Directory.Packages.props"]`:
   changing one of these makes every target affected. The workflow file and its includes are
-  always on the list.
+  always on the list, wherever they are.
 
 **What runs.** Of the requested targets and their dependencies:
 - **Affected:** a changed file matches the target, or it depends on an affected target. If only a
@@ -616,9 +618,9 @@ combination its own.
 - [x] `paths` / `.Paths(...)`, with `incremental`'s inputs as the default.
 - [x] `--affected-since` and `--affected-files`.
 - [x] "Not affected" in the summary, the report and `--dry-run`.
-- [ ] `project` / `.Project(...)` with `ProjectReference`s followed, and the default for included
+- [x] `project` / `.Project(...)` with `ProjectReference`s followed, and the default for included
   files.
-- [ ] `affectsEverything`, with the workflow file and its includes always on it.
+- [x] `affectsEverything`, with the workflow file and its includes always on it.
 - [ ] `--affected` in CI, and `--list --affected --json`.
 - [ ] A README section for a monorepo pipeline, and an Azure Pipelines example that fans out over
   `--list --affected --json`.

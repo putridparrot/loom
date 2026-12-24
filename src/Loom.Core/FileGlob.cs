@@ -10,6 +10,9 @@ namespace Loom.Core;
 /// </summary>
 public static class FileGlob
 {
+    /// <summary>How paths compare on this file system: ignoring case on Windows and macOS.</summary>
+    internal static StringComparison PathComparison { get; } = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
     /// <summary>
     /// Expands one path that may contain wildcards, absolute or relative to <paramref name="baseDirectory"/>,
     /// e.g. <c>artifacts/*.nupkg</c> or <c>C:/out/**/*.zip</c>, into full paths in ordinal order. A path
@@ -63,7 +66,7 @@ public static class FileGlob
     private static Matcher NewMatcher(string baseDirectory, IEnumerable<string> patterns)
     {
         // Matching follows the file system: case-insensitive on Windows and macOS.
-        var matcher = new Matcher(OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+        var matcher = new Matcher(PathComparison);
         var hasInclude = false;
 
         foreach (var raw in patterns)

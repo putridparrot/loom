@@ -37,6 +37,8 @@ public sealed partial class Workflow
         workflow.ExportToCi([.. project.ExportToCi]);
         workflow.CiSummary(project.CiSummary);
         workflow.GroupOutput(project.GroupOutput);
+        workflow.AffectsEverything([.. project.AffectsEverything]);
+        workflow.DefinedIn(project.SourceFiles);
 
         if (project.MaxParallel is { } maxParallel)
         {
@@ -91,6 +93,11 @@ public sealed partial class Workflow
         t.Requires([.. target.Requires.Select(fill)]);
         t.Exclusive([.. target.Exclusive.Select(fill)]);
         t.Paths([.. target.Paths.Select(fill)]);
+        t.IncludedFrom = target.IncludedFrom;
+        if (target.Project is not null)
+        {
+            t.Project(fill(target.Project));
+        }
 
         switch (target.Confirm)
         {

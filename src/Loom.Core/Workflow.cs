@@ -672,6 +672,11 @@ public sealed partial class Workflow(string name)
                 affected.Changes.Source,
                 plan.Count(affected.Running.Contains),
                 plan.Count);
+            foreach (var warning in affected.Warnings)
+            {
+                logger.LogWarning("{Warning}", warning);
+            }
+
             foreach (var file in affected.Changes.Files)
             {
                 logger.LogDebug("Changed: {File}", file);
@@ -1675,6 +1680,11 @@ public sealed partial class Workflow(string name)
             foreach (var name in plan)
             {
                 Console.WriteLine($"  [{name}] {(affected.Running.Contains(name) ? "runs" : "not affected")}: {redactor.Redact(affected.Reasons[name])}");
+            }
+
+            foreach (var warning in affected.Warnings)
+            {
+                Console.WriteLine($"  Warning: {redactor.Redact(warning)}");
             }
         }
 

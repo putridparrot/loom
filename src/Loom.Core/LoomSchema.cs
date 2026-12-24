@@ -50,6 +50,7 @@ public static class LoomSchema
                 ["$schema"] = new JsonObject { ["type"] = "string" },
                 ["name"] = Described("string", "The project's name."),
                 ["include"] = Described(Ref("stringList"), "Other files, relative to this one, whose variables, secrets, parameters and targets this project takes in. An included file can hold only include, variables, secrets, parameters and targets. This file's variables and parameters win over an included file's, and a later include's over an earlier one's; a target defined twice is an error."),
+                ["affectsEverything"] = Described(Ref("stringList"), "Files that matter to every target, such as global.json or Directory.Build.props: with --affected-since or --affected-files, a change to one makes every target affected. This file and the ones it includes always count."),
                 ["variables"] = new JsonObject
                 {
                     ["description"] = "Default variable values; --set and --environment override them.",
@@ -276,7 +277,8 @@ public static class LoomSchema
             ["when"] = Described(Ref("conditions"), "Only run the target when every condition holds."),
             ["requires"] = Described(Ref("stringList"), "Parameters this target needs, so they're required only when it runs."),
             ["exclusive"] = Described(Ref("stringList"), "Shared resources this target needs to itself, such as an output folder or a test database: targets that name the same one never run at the same time."),
-            ["paths"] = Described(Ref("stringList"), "The files this target is about, relative to the working directory; a leading ! excludes. With --affected-since or --affected-files the target runs only if one of them, or a target it depends on, changed. Defaults to incremental's inputs; with neither, Loom can't tell, so it runs."),
+            ["paths"] = Described(Ref("stringList"), "The files this target is about, relative to the working directory; a leading ! excludes. With --affected-since or --affected-files the target runs only if one of them, or a target it depends on, changed. Defaults to incremental's inputs, unless the target has a project, or else to the folder of the included file that defines the target, when that's a subfolder. With none of these, Loom can't tell, so it runs."),
+            ["project"] = Described("string", "The .NET project file this target is about, relative to the working directory: with --affected-since or --affected-files, a change in its folder, or in that of a project it references, affects the target. With paths as well, either counts."),
             ["confirm"] = new JsonObject
             {
                 ["description"] = "Ask before running the target: true, or the question to show, e.g. \"Deploy $(version) to production?\". Where nobody can answer, as in CI, the run fails unless given --yes.",

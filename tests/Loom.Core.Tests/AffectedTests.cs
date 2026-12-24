@@ -264,6 +264,160 @@ public sealed class AffectedTests : IDisposable
     public void Parse_RejectsWhatCannotWork(params string[] args) =>
         Assert.Throws<LoomException>(() => RunArguments.Parse(args));
 
+    [Theory]
+    [InlineData("global.json")]
+    [InlineData("eng/deep/versions.props")]
+    public async Task AFileThatAffectsEverything_RunsEveryTarget(string file)
+    {
+        var workflow = Monorepo().WithVariable("eng", "eng").AffectsEverything("global.json", "$(eng)/**", "!eng/*.md");
+
+        Assert.Equal(["api", "lib", "restore", "web"], await Ran(workflow, Changed(file)));
+        Assert.Empty(await Ran(workflow, Changed("eng/readme.md", "docs/a.md")));
+
+        var output = await ConsoleCapture.CaptureAsync(() => workflow.RunAsync(Changed(file) with { DryRun = true }, null));
+        Assert.Contains($"[lib] runs: {file} changed, which affects everything", output);
+    }
+
+    [Fact]
+    public void AffectsEverything_NeedsAPatternThatIsNotAnExclude()
+    {
+        Assert.Throws<LoomException>(() => new Workflow("test").AffectsEverything("!docs/**"));
+        Assert.Throws<LoomException>(() => new Workflow("test").AffectsEverything(""));
+        Write(_root, "x.loom.json", """{ "affectsEverything": [ "!docs/**" ], "targets": { "x": {} } }""");
+        Assert.Contains("'affectsEverything'", Assert.Throws<LoomException>(() => LoomProjectLoader.Load(Path.Combine(_root, "x.loom.json"))).Message);
+    }
+
+    // The main file includes a project's own file, in its folder, and a shared one beside the repository.
+    private Workflow WithIncludes()
+    {
+        const string Step = """ "steps": [ { "task": "record" } ] """;
+        Write(_root, "shared.loom.json", $$"""{ "targets": { "shared": { {{Step}} } } }""");
+        Write(_root, "app/apps/web/web.loom.json", $$"""
+            { "targets": {
+              "web": { {{Step}} },
+              "web-docs": { "paths": [ "docs/**" ], {{Step}} },
+              "web-all": { "dependsOn": [ "web", "web-docs" ] } } }
+            """);
+        Write(_root, "app/build.loom.json", """
+            { "include": [ "apps/web/web.loom.json", "../shared.loom.json" ], "affectsEverything": [ "global.json" ],
+              "targets": { "all": { "dependsOn": [ "web-all", "shared" ] } }, "defaultTarget": "all" }
+            """);
+        return Workflow.FromProject(LoomProjectLoader.Load(Path.Combine(_root, "app/build.loom.json")), new TaskRegistry([new RecordTask()]));
+    }
+
+    private Task<string> DryRunIncludes(params string[] files) => ConsoleCapture.CaptureAsync(
+        () => WithIncludes().RunAsync(new RunArguments { WorkingDirectory = Path.Combine(_root, "app"), AffectedFiles = files, DryRun = true }, null));
+
+    [Fact]
+    public async Task ATargetInAnIncludedFile_IsAboutThatFilesFolder_WhenItIsASubfolder()
+    {
+        var output = await DryRunIncludes("apps/web/index.ts");
+        Assert.Contains("[web] runs: apps/web/index.ts changed", output);
+        Assert.Contains("[web-docs] not affected: no changed file matches docs/**", output);
+
+        output = await DryRunIncludes("src/a.cs");
+        Assert.Contains("[web] not affected: no changed file is in apps/web, the folder of the file that defines it", output);
+        Assert.Contains("[web-all] not affected: nothing it depends on is affected", output);
+
+        // A shared file's folder says nothing about its targets.
+        Assert.Contains("[shared] runs: it doesn't say which files it's about", output);
+    }
+
+    [Theory]
+    [InlineData("build.loom.json")]
+    [InlineData("apps/web/web.loom.json")]
+    [InlineData("../shared.loom.json")]
+    [InlineData("global.json")]
+    public async Task TheProjectFileAndItsIncludes_AffectEverything(string file) =>
+        Assert.Contains($"[web-docs] runs: {file} changed, which affects everything", await DryRunIncludes(file));
+
+    // App -> Core -> Base, in folders that share the start of their names with others.
+    private Workflow Projects(params string[] paths)
+    {
+        Write(_root, "repo/src/App/App.csproj", """<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="..\Core\Core.csproj" /></ItemGroup></Project>""");
+        Write(_root, "repo/src/Core/Core.csproj", """
+            <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003"><ItemGroup>
+              <ProjectReference Include="$(MSBuildThisFileDirectory)../../../Base/Base.csproj; ../App/App.csproj" />
+              <ProjectReference Include="$(Elsewhere)/Other.csproj" />
+            </ItemGroup></Project>
+            """);
+        Write(_root, "Base/Base.csproj", "<Project />");
+        return new Workflow("test").WithVariable("name", "App").Target("app", t => t.Project("src/$(name)/$(name).csproj").Paths(paths).Step("app", _ => Record("app")));
+    }
+
+    [Theory]
+    [InlineData("src/App/Program.cs", true)]
+    [InlineData("src/Core/deep/a.cs", true)]
+    [InlineData("../Base/a.cs", true)]
+    [InlineData("src/App.Tests/a.cs", false)]
+    [InlineData("src/a.cs", false)]
+    public async Task AProject_CoversItsFolderAndThoseOfTheProjectsItReferences(string file, bool runs)
+    {
+        var logger = new CapturingLogger();
+        var ran = await Ran(Projects(), new RunArguments { WorkingDirectory = Path.Combine(_root, "repo"), AffectedFiles = [file] }, logger);
+
+        Assert.Equal(runs ? ["app"] : [], ran);
+        Assert.Contains(logger.Messages, message => message.Contains("'Core.csproj' references '$(Elsewhere)/Other.csproj'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AProjectWithPaths_EitherCounts_AndExcludesApplyToBoth()
+    {
+        RunArguments With(string file) => new() { WorkingDirectory = Path.Combine(_root, "repo"), AffectedFiles = [file] };
+
+        Assert.Equal(["app"], await Ran(Projects("eng/**"), With("eng/a")));
+        Assert.Equal(["app"], await Ran(Projects("eng/**"), With("src/Core/a.cs")));
+        Assert.Empty(await Ran(Projects("!**/*.md"), With("src/Core/a.md")));
+        Assert.Empty(await Ran(Projects("!**/*.md"), With("other/a.cs")));
+        Assert.Equal(["app"], await Ran(Projects("!**/*.md"), With("src/Core/a.cs")));
+    }
+
+    [Theory]
+    [InlineData("nope.csproj", null, "project file not found")]
+    [InlineData("App.slnx", "<Solution />", "is a solution")]
+    [InlineData("Bad.csproj", "<Project>", "can't read the project")]
+    public async Task AProjectThatCannotBeRead_IsAnErrorNamingTheTarget(string file, string? content, string expected)
+    {
+        if (content is not null)
+        {
+            Write(_root, file, content);
+        }
+
+        var output = await Fails(new Workflow("test").Target("x", t => t.Project(file).Step("x", _ => Record("x"))), Changed("a"));
+
+        Assert.Contains("Target 'x': project: ", output);
+        Assert.Contains(expected, output);
+    }
+
+    [Fact]
+    public async Task InJson_AProjectIsRead()
+    {
+        Projects();
+        Write(_root, "repo/build.loom.json", """
+            { "targets": { "t": { "matrix": { "p": [ "App", "Core" ] }, "project": "src/$(matrix.p)/$(matrix.p).csproj", "steps": [ { "task": "record" } ] } } }
+            """);
+        Write(_root, "repo/src/Core/Core.csproj", "<Project />");
+        var workflow = Workflow.FromProject(LoomProjectLoader.Load(Path.Combine(_root, "repo/build.loom.json")), new TaskRegistry([new RecordTask()]));
+
+        var output = await ConsoleCapture.CaptureAsync(() => workflow.RunAsync(
+            new RunArguments { WorkingDirectory = Path.Combine(_root, "repo"), AffectedFiles = ["src/App/a.cs"], Target = "t", DryRun = true }, null));
+
+        Assert.Contains("[t-App] runs", output);
+        Assert.Contains("[t-Core] not affected: no changed file is in the folder of src/Core/Core.csproj or a project it references", output);
+    }
+
+    [Fact]
+    public async Task Since_InAFolderWithANonAsciiName_ListsFilesRelativeToIt()
+    {
+        var repository = await RepositoryAsync();
+        Write(repository, "sub/çafé/new.cs", "untracked\n");
+
+        var changes = await SinceAsync("main", uncommitted: true, Path.Combine(repository, "sub", "çafé"));
+
+        Assert.Equal(["new.cs"], changes.InWorkingDirectory);
+        Assert.Contains("../café.cs", changes.Files);
+    }
+
     private async Task<string> GitAsync(string directory, params string[] arguments)
     {
         var output = new System.Text.StringBuilder();
@@ -343,12 +497,16 @@ public sealed class AffectedTests : IDisposable
     }
 
     [Fact]
-    public async Task Since_InASubfolder_ListsItsOwnFilesRelativeToIt()
+    public async Task Since_InASubfolder_ListsFilesRelativeToIt_WithThoseOutsideIt()
     {
         var repository = await RepositoryAsync();
         Write(repository, "sub/extra.cs", "untracked\n");
 
-        Assert.Equal(["café.cs", "extra.cs"], (await SinceAsync("main", uncommitted: true, Path.Combine(repository, "sub"))).Files);
+        Write(repository, "top.cs", "untracked\n");
+        var changes = await SinceAsync("main", uncommitted: true, Path.Combine(repository, "sub"));
+
+        Assert.Equal(["café.cs", "extra.cs"], changes.InWorkingDirectory);
+        Assert.Equal(["../gone/file.cs", "../new/name.cs", "../old/name.cs", "../top.cs", "café.cs", "extra.cs"], changes.Files);
     }
 
     [Fact]
