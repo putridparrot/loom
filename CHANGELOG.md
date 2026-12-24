@@ -13,6 +13,10 @@
   `"affectsEverything"` in JSON, lists files that affect every target; the workflow file and the
   files it includes always do. A JSON target that says nothing, in an included file in a subfolder,
   is about that folder.
+- `--affected` does it for a pull request build in Azure Pipelines or GitHub Actions, comparing with
+  the branch it would merge into. With `--list`, any of these options lists only the targets that
+  would run, and `--list --json` says why each one would, so a pipeline can start a job for each. The
+  README has a monorepo pipeline for both systems.
 
 ## 0.10.0
 

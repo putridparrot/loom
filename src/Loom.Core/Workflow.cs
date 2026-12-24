@@ -523,7 +523,8 @@ public sealed partial class Workflow(string name)
             return 0;
         }
 
-        if (options.List)
+        // With --affected and the like, the list needs the variables first; see below.
+        if (options.List && !RunsOnlyAffected(options))
         {
             if (options.Json)
             {
@@ -601,6 +602,25 @@ public sealed partial class Workflow(string name)
         if (affected is not null)
         {
             waves = ResolveWaves(options, affected.Running);
+            if (options.List)
+            {
+                foreach (var warning in affected.Warnings)
+                {
+                    Console.Error.WriteLine($"loom: {warning}");
+                }
+
+                var listed = affected with { Running = waves.SelectMany(wave => wave).ToHashSet(StringComparer.OrdinalIgnoreCase) };
+                if (options.Json)
+                {
+                    Console.Out.Write(ListJson(listed, new SecretRedactor(secretKeys, variables)));
+                }
+                else
+                {
+                    PrintList(listed);
+                }
+
+                return 0;
+            }
         }
 
         var missing = ResolveParameters(options, variables, waves.SelectMany(wave => wave).ToHashSet(StringComparer.OrdinalIgnoreCase), templated);
@@ -1525,17 +1545,18 @@ public sealed partial class Workflow(string name)
     }
 
     /// <summary>Prints each target (with its description and dependencies, the default marked) and each parameter.</summary>
-    private void PrintList()
+    private void PrintList(AffectedPlan? affected = null)
     {
-        Console.WriteLine("Targets:");
-        if (_targets.Count == 0)
+        var listed = ListedTargets(affected);
+        Console.WriteLine(affected is null ? "Targets:" : $"Targets that would run, for {affected.Changes.Files.Count} changed file(s) {affected.Changes.Source}:");
+        if (listed.Count == 0)
         {
             Console.WriteLine("  (none)");
         }
         else
         {
             var defaultName = DefaultTargetForList();
-            var rows = _targets.Values
+            var rows = listed
                 .Select(target => (Label: string.Equals(target.Name, defaultName, StringComparison.OrdinalIgnoreCase) ? $"{target.Name} (default)" : target.Name, Details: DescribeTarget(target)))
                 .ToList();
 

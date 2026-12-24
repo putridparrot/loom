@@ -960,7 +960,12 @@ target runs and the run succeeds. `--dry-run` says why each target runs or doesn
   split from it, so what others have since added to `main` doesn't count. A deleted file counts,
   and a renamed one counts as both paths. Uncommitted and untracked files count too, except in CI;
   `--uncommitted` and `--no-uncommitted` choose.
+- In a pull request build in Azure Pipelines or GitHub Actions, `--affected` is `--affected-since` the
+  branch it would merge into, such as `origin/main`. Anywhere else it's an error.
 - In CI, fetch the full history (`fetch-depth: 0`), or that commit may not be there, which is an error.
+- With `--list`, any of these lists only the targets that would run. In `--list --json` each also has
+  a `reason`, and `affected`, which is false for one that only runs because another needs it. See
+  [A monorepo pipeline](#a-monorepo-pipeline-only-what-a-pull-request-affects) for a job per target.
 - `--affected-files <file>` takes the list from elsewhere: one path per line, relative to the
   working directory (or absolute), or separated by NULs as `git diff -z` writes them. `-` reads standard input:
   `git diff --name-only --relative HEAD~1 | loom run build.loom.json --affected-files -`.
@@ -2207,10 +2212,11 @@ Options for 'run':
   --target <name>              Run this target and what it depends on (default: the default target)
   --affected-since <ref>       Run only the targets affected by what changed since this branch, tag
                                or commit split from HEAD, and what they depend on
-  --uncommitted                With --affected-since: count uncommitted changes too (default, except
-                               in CI; --no-uncommitted leaves them out)
+  --uncommitted                With --affected-since or --affected: count uncommitted changes too
+                               (default, except in CI; --no-uncommitted leaves them out)
   --affected-files <file>      The same, for the changed files listed in this file, one per line
                                (- reads standard input)
+  --affected                   In a pull request build: --affected-since its target branch
   --step <name>                Run only steps with this display name or task name
   --environment <name>         Shorthand for --set environment=<name>; also reads loom.<name>.json
                                or loom.<name>.env, if there
@@ -2225,7 +2231,8 @@ Options for 'run':
   --max-parallel <n>           Run at most n steps at once (default: no limit, or the workflow's)
   --report <file>              Write a JSON report of the run: each target's and step's result
   --log-file <file>            Also write the full log, debug included, to this file (replacing it)
-  --list                       List the targets and parameters
+  --list                       List the targets and parameters (with --affected and the like, only
+                               the targets that would run)
   --json                       With --list: print the list as JSON, for editors and other tools
   --graph                      Print the targets and their dependencies as a Mermaid flowchart
                                (with --target, only what it pulls in)
@@ -2528,6 +2535,98 @@ Secrets are redacted from annotations and group names as from everything else.
 `--ci azure`, `--ci github` or `--ci none` overrides the detection, for example to see the
 commands when trying things locally; `--ci auto` is the default. `--ado` and `--no-ado`
 still work, as `--ci azure` and `--ci none`.
+
+#### A monorepo pipeline: only what a pull request affects
+
+`--affected` limits a pull request build to the targets it affects (see
+[Running only what a change affects](#running-only-what-a-change-affects---affected-since-and---affected-files)).
+It compares with the target branch, so the checkout needs the full history. In one job:
+
+```yaml
+# Azure Pipelines
+steps:
+  - checkout: self
+    fetchDepth: 0
+  - script: dotnet run workflow.loom.cs -- --target test --affected
+    condition: eq(variables['Build.Reason'], 'PullRequest')
+  - script: dotnet run workflow.loom.cs -- --target test
+    condition: ne(variables['Build.Reason'], 'PullRequest')
+```
+
+For a job per project instead, each on its own agent, list the targets as JSON and make a matrix of
+them. These pipelines have a target for each project, `test-api` and `test-web`, and a `test` that
+groups them. A pull request runs a job for each one it affects, and a push to `main` runs them all:
+
+```yaml
+# Azure Pipelines
+jobs:
+  - job: plan
+    pool: { vmImage: ubuntu-latest }
+    steps:
+      - checkout: self
+        fetchDepth: 0
+      - bash: |
+          set -euo pipefail
+          affected=""
+          if [ "$BUILD_REASON" = "PullRequest" ]; then affected="--affected"; fi
+          dotnet run workflow.loom.cs -- --target test $affected --list --json > targets.json
+          matrix=$(jq -c '[.targets[] | select(.affected != false and (.name | startswith("test-")))
+            | { key: (.name | gsub("[^A-Za-z0-9_]"; "_")), value: { target: .name } }] | from_entries' targets.json)
+          echo "##vso[task.setvariable variable=matrix;isOutput=true]$matrix"
+        name: affected
+
+  - job: test
+    dependsOn: plan
+    condition: and(succeeded(), ne(dependencies.plan.outputs['affected.matrix'], '{}'))
+    pool: { vmImage: ubuntu-latest }
+    strategy:
+      matrix: $[ dependencies.plan.outputs['affected.matrix'] ]
+    steps:
+      - script: dotnet run workflow.loom.cs -- --target $(target)
+```
+
+```yaml
+# GitHub Actions
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.affected.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { global-json-file: global.json }
+      - id: affected
+        shell: bash
+        run: |
+          affected=""
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then affected="--affected"; fi
+          dotnet run workflow.loom.cs -- --target test $affected --list --json > targets.json
+          targets=$(jq -c '[.targets[] | select(.affected != false and (.name | startswith("test-"))) | .name]' targets.json)
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.targets != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { global-json-file: global.json }
+      - run: dotnet run workflow.loom.cs -- --target ${{ matrix.target }}
+```
+
+- Each job runs its target with everything it depends on, so a shared `build` runs in each one. The
+  filter on the name leaves out the `test` group and those dependencies.
+- When nothing is affected the matrix is empty, and the condition skips the job. A pull request
+  whose required check is one of the matrix jobs would then wait for it, so require a check that
+  always reports instead.
+- Without `--affected`, the JSON has no `affected`, and `select(.affected != false ...)` keeps
+  every target.
 
 #### Passing variables to later pipeline steps
 

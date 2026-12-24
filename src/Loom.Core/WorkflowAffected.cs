@@ -8,9 +8,14 @@ public sealed partial class Workflow
     /// <param name="Changes">The changed files it was worked out from.</param>
     /// <param name="Running">The targets to run.</param>
     /// <param name="Reasons">Why each target runs or doesn't, for <c>--dry-run</c>.</param>
+    /// <param name="OnlyNeeded">Those of <paramref name="Running"/> that run only because another target needs them.</param>
     /// <param name="Warnings">What couldn't be worked out, such as a project reference that needs MSBuild.</param>
     private sealed record AffectedPlan(
-        ChangedFiles Changes, IReadOnlySet<string> Running, IReadOnlyDictionary<string, string> Reasons, IReadOnlyCollection<string> Warnings);
+        ChangedFiles Changes, IReadOnlySet<string> Running, IReadOnlyDictionary<string, string> Reasons,
+        IReadOnlySet<string> OnlyNeeded, IReadOnlyCollection<string> Warnings);
+
+    private static bool RunsOnlyAffected(RunArguments options) =>
+        options.Affected || options.AffectedFiles is not null || options.AffectedSince is not null;
 
     private readonly List<string> _affectsEverything = [];
 
@@ -50,7 +55,7 @@ public sealed partial class Workflow
     private async Task<AffectedPlan?> ResolveAffectedAsync(
         RunArguments options, ConcurrentDictionary<string, string> variables, IEnumerable<string> templated, CancellationToken cancellationToken)
     {
-        if (options.AffectedFiles is null && options.AffectedSince is null)
+        if (!RunsOnlyAffected(options))
         {
             return null;
         }
@@ -59,7 +64,9 @@ public sealed partial class Workflow
         var changes = options.AffectedFiles is { } files
             ? ChangedFiles.FromList(files, workingDirectory)
             : await ChangedFiles.SinceAsync(
-                options.AffectedSince!,
+                options.AffectedSince ?? CiEnvironment.PullRequestTarget() ?? throw new LoomException(
+                    "--affected needs a pull request build in Azure Pipelines or GitHub Actions, to know which branch to compare with. "
+                    + "Elsewhere, name it: --affected-since origin/main."),
                 options.AffectedUncommitted ?? CiEnvironment.Detect() == CiSystem.None,
                 workingDirectory,
                 _processes,
@@ -151,13 +158,14 @@ public sealed partial class Workflow
         }
 
         var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var onlyNeeded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in requested)
         {
             Visit(name);
         }
 
-        return new AffectedPlan(changes, running, reasons, warnings);
+        return new AffectedPlan(changes, running, reasons, onlyNeeded, warnings);
 
         void Visit(string name)
         {
@@ -166,6 +174,7 @@ public sealed partial class Workflow
                 return;
             }
 
+            onlyNeeded.Remove(name);
             if (groups.Contains(name))
             {
                 foreach (var dependency in _targets[name].Dependencies)
@@ -201,6 +210,7 @@ public sealed partial class Workflow
                 if (!changed.Contains(dependency) && !running.Contains(dependency))
                 {
                     reasons[dependency] = $"'{name}' needs it";
+                    onlyNeeded.Add(dependency);
                 }
 
                 Run(dependency);

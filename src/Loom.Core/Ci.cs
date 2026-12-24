@@ -16,6 +16,25 @@ public enum CiSystem
 public static class CiEnvironment
 {
     /// <summary>
+    /// The branch this pull request build would merge into, as a checkout with the full history has
+    /// it, e.g. <c>origin/main</c>; null when this isn't a pull request build.
+    /// </summary>
+    internal static string? PullRequestTarget()
+    {
+        var branch = Detect() switch
+        {
+            // refs/heads/main for a repository in Azure DevOps, plain main for one in GitHub.
+            CiSystem.AzurePipelines => Environment.GetEnvironmentVariable("SYSTEM_PULLREQUEST_TARGETBRANCH"),
+            CiSystem.GitHubActions => Environment.GetEnvironmentVariable("GITHUB_BASE_REF"),
+            _ => null,
+        };
+
+        const string Heads = "refs/heads/";
+        return string.IsNullOrWhiteSpace(branch) ? null
+            : "origin/" + (branch.StartsWith(Heads, StringComparison.Ordinal) ? branch[Heads.Length..] : branch);
+    }
+
+    /// <summary>
     /// The CI system this process runs under, from the variables each one sets on every run:
     /// <c>TF_BUILD=True</c> for Azure Pipelines, <c>GITHUB_ACTIONS=true</c> for GitHub Actions.
     /// </summary>

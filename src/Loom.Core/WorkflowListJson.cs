@@ -13,9 +13,9 @@ public sealed partial class Workflow
     /// What <c>--list --json</c> prints, for editors and other tools: the same targets and
     /// parameters as <c>--list</c>. Written by hand with <see cref="Utf8JsonWriter"/>, like the
     /// run report, so it works in a file-based app and keeps a stable shape. A secret parameter's
-    /// default isn't included.
+    /// default isn't included. With <paramref name="affected"/>, only the targets that would run, each with why.
     /// </summary>
-    internal string ListJson()
+    private string ListJson(AffectedPlan? affected = null, SecretRedactor? redactor = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions
@@ -33,7 +33,7 @@ public sealed partial class Workflow
             WriteStringOrNull(json, "defaultTarget", defaultName is null ? null : _targets[defaultName].Name);
 
             json.WriteStartArray("targets");
-            foreach (var target in _targets.Values)
+            foreach (var target in ListedTargets(affected))
             {
                 json.WriteStartObject();
                 json.WriteString("name", target.Name);
@@ -43,6 +43,15 @@ public sealed partial class Workflow
                 WriteStrings(json, "requires", target.RequiredParameters);
                 WriteStrings(json, "exclusive", target.ExclusiveResources);
                 json.WriteBoolean("confirm", target.ConfirmationMessage is not null);
+                if (affected is not null)
+                {
+                    json.WriteBoolean("affected", !affected.OnlyNeeded.Contains(target.Name));
+
+                    // It may quote a pattern, which may use a secret.
+                    var reason = affected.Reasons[target.Name];
+                    json.WriteString("reason", redactor?.Redact(reason) ?? reason);
+                }
+
                 json.WriteEndObject();
             }
 
@@ -70,6 +79,10 @@ public sealed partial class Workflow
 
         return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
     }
+
+    /// <summary>The targets <c>--list</c> shows: all of them, or those a change affects, less any left out with <c>--skip</c> or <c>--no-deps</c>.</summary>
+    private List<TargetBuilder> ListedTargets(AffectedPlan? affected) =>
+        _targets.Values.Where(target => affected is null || affected.Running.Contains(target.Name)).ToList();
 
     private static void WriteStringOrNull(Utf8JsonWriter json, string name, string? value)
     {
