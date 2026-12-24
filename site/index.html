@@ -201,7 +201,7 @@
 <main>
 <section class="hero" style="padding-top: 96px">
   <div class="wrap">
-    <div class="pill"><span class="dot"></span>v0.10.0 &middot; .NET 10 &middot; MIT</div>
+    <div class="pill"><span class="dot"></span>v0.11.0 &middot; .NET 10 &middot; MIT</div>
     <h1>Your build pipeline, woven from <span>C#</span>.</h1>
     <p class="lede">Loom is a task runner for .NET. Write your build, test, package and deploy steps in one C# file, and run it the same way on your machine and in CI.</p>
     <div class="cta">
@@ -249,9 +249,9 @@
     <h2>A workflow is an ordinary C# file.</h2>
     <p class="intro">No project file, and nothing to install besides the .NET 10 SDK. Task options are typed properties, so a misspelling won't compile.</p>
     <div class="annotated">
-<pre><span class="k">#:package</span> LoomRunner.Core@0.10.0<span class="pin">1</span>
-<span class="k">#:package</span> LoomRunner.Tasks.DotNet@0.10.0
-<span class="k">#:package</span> LoomRunner.Tasks.Git@0.10.0
+<pre><span class="k">#:package</span> LoomRunner.Core@0.11.0<span class="pin">1</span>
+<span class="k">#:package</span> LoomRunner.Tasks.DotNet@0.11.0
+<span class="k">#:package</span> LoomRunner.Tasks.Git@0.11.0
 
 <span class="k">using</span> Loom.Core;
 <span class="k">using</span> Loom.Tasks.DotNet;
@@ -330,7 +330,7 @@
       <div class="feature"><span class="num">04</span><h3>Retries, timeouts, finally</h3><p>Retry a flaky step with a delay that doubles each time, give each attempt a time limit, and add cleanup steps that run even after a failure or Ctrl+C.</p></div>
       <div class="feature"><span class="num">05</span><h3>At home in CI</h3><p>In Azure Pipelines and GitHub Actions, errors become annotations and each step gets its own collapsible log group. Test results, coverage and a summary of the run land where each one shows them.</p></div>
       <div class="feature"><span class="num">06</span><h3>Look before you run</h3><p><code>--list</code> shows targets and parameters, <code>--dry-run</code> shows the plan and what's wrong with it, <code>--report</code> writes the run as JSON, and <code>--log-file</code> keeps the full log.</p></div>
-      <div class="feature"><span class="num">07</span><h3>Run exactly what you need</h3><p>Give <code>--target</code> as often as you like, <code>--skip</code> a target whose results you already have, or use <code>--no-deps</code> to run only the targets you named. A deploy can ask before it runs.</p></div>
+      <div class="feature"><span class="num">07</span><h3>Run exactly what you need</h3><p>Give <code>--target</code> as often as you like, <code>--skip</code> a target whose results you already have, or use <code>--no-deps</code> to run only the targets you named. In a repository with several projects, <code>--affected-since</code> runs only what a change affects. A deploy can ask before it runs.</p></div>
       <div class="feature"><span class="num">08</span><h3>Services for your tests</h3><p><code>docker-compose-up</code> waits until the services are healthy, and a finally step takes them down again, even when the tests fail.</p></div>
       <div class="feature"><span class="num">09</span><h3>Verified downloads</h3><p><code>download-file</code> checks a SHA-256 hash before the file lands, so a tampered or partial download never reaches the build.</p></div>
       <div class="feature"><span class="num">10</span><h3>A picture of the build</h3><p><code>--graph</code> prints the targets and what they depend on as a Mermaid flowchart, which GitHub draws in a README or pull request.</p></div>
@@ -472,8 +472,8 @@
     <div class="start">
       <div class="card">
         <div class="head"><span class="num">01</span><h3>Cast on</h3><p>Write the workflow, and save it as <code>workflow.loom.cs</code>.</p></div>
-<pre><span class="k">#:package</span> LoomRunner.Core@0.10.0
-<span class="k">#:package</span> LoomRunner.Tasks@0.10.0
+<pre><span class="k">#:package</span> LoomRunner.Core@0.11.0
+<span class="k">#:package</span> LoomRunner.Tasks@0.11.0
 
 <span class="k">using</span> Loom.Core;
 <span class="k">using</span> Loom.Tasks;
@@ -509,7 +509,7 @@
 
 <footer>
   <div class="wrap">
-    <span>Loom 0.10.0 &middot; MIT license</span>
+    <span>Loom 0.11.0 &middot; MIT license</span>
     <nav>
       <a href="https://github.com/putridparrot/loom">GitHub</a>
       <a href="https://github.com/putridparrot/loom#readme">Docs</a>

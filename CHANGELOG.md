@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
+
+Running only what a change affects, for repositories with several projects: locally, in a pull
+request build, or as a job per project. No breaking changes.
 
 - Run only the targets a change affects. `.Paths("apps/web/**")` on a target, or `"paths"` in JSON,
   says which files it's about. `--affected-since origin/main` then runs the targets whose files
