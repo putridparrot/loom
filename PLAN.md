@@ -726,7 +726,7 @@ expected to matter.
 
 - [x] `loom run workflow.loom.cs`, and `loom <file>` for short: hooks have to start both kinds of
   workflow, so the CLI does too. The docs show `dotnet run` as well, since it needs only the SDK.
-- [ ] On the website, show `loom run workflow.loom.cs` beside `dotnet run`, in the 0.12.0 release PR,
+- [x] On the website, show `loom run workflow.loom.cs` beside `dotnet run`, in the 0.12.0 release PR,
   since the site goes live from `main`. Keep `dotnet run` for its CI sample.
 - [x] `hooks` in JSON and `.Hook(...)` in C#; `loom hooks install | uninstall | list | run`; refusing a
   foreign `core.hooksPath`; `LOOM_HOOKS=0`.
@@ -735,6 +735,7 @@ expected to matter.
 - [x] A README section, including moving from Husky, Husky.Net and lefthook, and a monorepo
   sample: a .NET API and a JavaScript front end with their own hook targets.
 - [x] The VS Code extension shows hooks beside targets, and runs one on the staged files.
+- [x] Release `v0.12.0`, with `vscode-v0.1.12` for the hooks in its view.
 
 ## 29. Commit messages and per-project versions
 
