@@ -539,7 +539,7 @@ twelve. So the order is:
 3. Phase 29, commit messages and per-project versions: builds on both.
 4. Phase 30, `loom doctor`: independent, small.
 
-Phase 31, agent tasks, came later and isn't part of this design.
+Phase 31, AI tasks, came later and isn't part of this design.
 
 **Others in this space:**
 - lefthook (Go) handles monorepos reasonably well: a `root` per command, and staged files filtered
@@ -741,7 +741,7 @@ expected to matter.
 
 ## 29. Commit messages and per-project versions
 
-**Done, but for the release.** Builds on 27 and 28, and on `git-version` and `release-notes`.
+**Done.** Builds on 27 and 28, and on `git-version` and `release-notes`.
 
 - A `commit-message` task for the `commit-msg` hook. It checks conventional commits
   (`type(scope)!: subject`):
@@ -766,7 +766,8 @@ In three PRs:
   `project`). Before 1.0.0 a breaking change bumps minor, so 1.0.0 is a person's decision.
 - [x] `changelog-update`. A comment in the changelog says which commit it was updated at, so entries
   edited or deleted by hand aren't added again. Commits that change the changelog are left out.
-- [ ] Add the new tasks to the website's list in the release PR, since the site goes live from `main`.
+- [x] Add the new tasks to the website's list in the release PR, since the site goes live from `main`.
+- [x] Release `v0.13.0`, with `vscode-v0.1.13` for completion of the new tasks.
 
 ## 30. `loom doctor`
 
@@ -789,31 +790,53 @@ https://..."), and exit code 1 if anything fails.
 - [ ] **To decide:** whether a workflow can pin tool versions (`"tools": { "node": ">=20" }`), as
   mise and Volta do. Lean: not at first; `dotnet tool restore` and `global.json` cover .NET.
 
-## 31. Agent tasks
+## 31. AI tasks
 
-**Proposed.** Run an AI agent, and its skills, as a step. `exec` can already do the basics:
-`claude -p "/review-changes" --permission-mode dontAsk --allowedTools "Read,Grep"`. A task adds what
-makes that safe and useful in a build.
+**Proposed.** Use a model, or an agent and its skills, as a step, without tying a workflow to one
+vendor: the same workflow can use Claude in CI and a local model on a laptop, by changing variables.
+`exec` can already run an agent: `claude -p "/review-changes" --permission-mode dontAsk --allowedTools
+"Read,Grep"`. Tasks add what makes that safe, portable and useful in a build. They go in a package of
+their own, `LoomRunner.Tasks.AI`, so other builds don't get them.
 
-- An `agent` task in a package of its own, `LoomRunner.Tasks.Agents`, so other builds don't get it.
-  It takes a prompt, or a skill by name. Claude Code first, with room for other agents.
-- **Safe by default:** read-only tools unless the workflow lists more, and always a limit on spending
-  and on turns.
+**Two tasks, since they're different jobs:**
+
+- **`ai-prompt`: one question, one answer.** Text in, such as a diff, a log or changelog entries, and
+  text or JSON out. The model gets no tools, so it can't change anything. It uses the OpenAI-style chat
+  API, which Ollama, LM Studio, llama.cpp and vLLM serve locally and many vendors serve too:
+  `url`, `model`, and `apiKey` where there is one.
+- **`agent`: works through a job itself,** reading files and running tools, by starting an agent's own
+  command line. Loom's names for the settings (prompt, skill, tools, limits) are the same for each
+  agent, and a small adapter turns them into its options. A setting an agent doesn't have is an
+  error, not ignored: a limit that silently does nothing isn't one. Claude Code first. It works with a
+  local model too, since Ollama serves the API it uses (`ANTHROPIC_BASE_URL`), given a model with a
+  context of 64k or more.
+
+**For both:**
+
+- **Safe by default:** read-only tools unless the workflow lists more, and always a limit: on tokens for
+  `ai-prompt`; on turns, and spending where there is any, for `agent`.
 - **An answer the build can use:** given a JSON schema, the answer's properties become variables for
-  later steps and conditions.
-- **Clear failures:** a failed sign-in, a limit reached, or an answer that doesn't fit the schema
-  fails the step. The cost goes in the log and the run summary.
+  later steps and conditions. Loom checks the answer against the schema itself, since servers differ
+  in whether they enforce it and local models miss more often, and asks again a set number of times.
+- **Clear failures:** no server, a failed sign-in, a limit reached, or an answer that doesn't fit fails
+  the step. The model, tokens and any cost go in the log and the run summary.
+- **Skills** are a folder with a `SKILL.md`. An agent that knows skills gets the name; `ai-prompt` can
+  take the file as its instructions, but not the scripts that a skill may have.
 - Uses to document: a draft of the release notes from `changelog-update`'s entries; explaining a
   failure in a finally step; reviewing a pull request for what tests can't check.
 - **Rules for the docs:** its opinion is a draft or a warning, and tests decide whether a build
   passes. A pull request's text can contain instructions for the agent, so a build of one from
-  outside gives it no secrets and nothing it can write to.
+  outside gives it no secrets and nothing it can write to. A local model needs a build agent of your
+  own with the memory for it: hosted ones are slow at it.
 - **To decide:**
-  - which user settings to load: Claude Code's `--bare` gives the same result on every machine, but
-    doesn't look for skills;
-  - how tests replace the agent. Lean: `LoomRunner.Testing`'s fake programs already do.
+  - whether `ai-prompt` is built on `Microsoft.Extensions.AI`, so a C# workflow can pass any of its
+    clients, or on `HttpClient` alone. Lean: `HttpClient`, as `http-request` does; it's one call;
+  - which user settings `agent` loads: Claude Code's `--bare` gives the same result on every machine,
+    but doesn't look for skills;
+  - which agent comes second. The adapter isn't proven neutral until there are two.
 
-- [ ] The `agent` task, with Claude Code, limits and a schema.
+- [ ] `ai-prompt`, tried with a local model and with a hosted one.
+- [ ] `agent`, with Claude Code, limits and a schema, then a second agent.
 - [ ] A release notes example, on the website too.
 
 ## Suggested first session

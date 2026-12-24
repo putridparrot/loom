@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.13
+
+- Completion and hover for Loom 0.13.0's new tasks, `commit-message` and `changelog-update`, and for
+  `git-version`'s `paths`, `project` and `conventional` increment, from its schema.
+
 ## 0.1.12
 
 - The Loom Targets view lists a workflow's git hooks (Loom 0.12.0), with a button to run one's targets:
