@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
+
+Releases from commit messages: check that they're conventional commits, and work out the version and
+write the changelog from them, for each project in a repository if it has several. No breaking changes.
 
 - `commit-message` checks that commit messages are conventional commits, such as
   `feat(api): add paging`: their type, scope and length. In a `commit-msg` hook it checks the message

@@ -1,8 +1,8 @@
-#:package LoomRunner.Core@0.12.0
-#:package LoomRunner.Tasks@0.12.0
-#:package LoomRunner.Tasks.DotNet@0.12.0
-#:package LoomRunner.Tasks.Git@0.12.0
-#:package LoomRunner.Tasks.GitHub@0.12.0
+#:package LoomRunner.Core@0.13.0
+#:package LoomRunner.Tasks@0.13.0
+#:package LoomRunner.Tasks.DotNet@0.13.0
+#:package LoomRunner.Tasks.Git@0.13.0
+#:package LoomRunner.Tasks.GitHub@0.13.0
 
 using Loom.Core;
 using Loom.Tasks;
