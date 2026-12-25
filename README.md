@@ -326,6 +326,7 @@ each can set its own options:
 $ dotnet run workflow.loom.cs -- --target test --dry-run
 Wave 1:
   [build] Capture .NET SDK version
+      sets dotnet_sdk_version
   [build] Build Loom.slnx (SDK $(dotnet_sdk_version))
 
 Wave 2:
@@ -639,6 +640,15 @@ Wave 3:
 
 No problems found.
 ```
+
+The variables a step sets are listed under it, so you can see where a `$(name)` comes from:
+
+```text
+  [build] Capture .NET SDK version
+      sets dotnet_sdk_version
+```
+
+An inline C# step can't say what it sets, so nothing is listed for it.
 
 Finally steps (below) appear as `[target] (finally) ...` lines, and the workflow's own under
 a closing `Finally (always runs):` heading.
@@ -2764,8 +2774,8 @@ Inputs:
   loud  true/false  Shout it. Defaults to false.
 ```
 
-A task that sets workflow variables for later steps says which, so `--dry-run` doesn't report
-a later `$(name)` as undefined. Implement `ISetsVariables`; its `inputs` are the step's string
+A task that sets workflow variables for later steps says which, so `--dry-run` lists them
+under the step and doesn't report a later `$(name)` as undefined. Implement `ISetsVariables`; its `inputs` are the step's string
 inputs as written, for a variable name given as an input:
 
 ```csharp

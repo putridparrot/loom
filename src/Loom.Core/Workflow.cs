@@ -1834,12 +1834,14 @@ public sealed partial class Workflow(string name)
                 foreach (var step in steps)
                 {
                     Console.WriteLine($"  [{targetName}]{parallelNote} {DescribeStep(step)}");
+                    PrintVariablesSet(step);
                     planned.Add(($"[{targetName}]", step));
                 }
 
                 foreach (var step in target.FinallySteps)
                 {
                     Console.WriteLine($"  [{targetName}] (finally) {DescribeStep(step)}");
+                    PrintVariablesSet(step);
                     planned.Add(($"[{targetName}] (finally)", step));
                 }
             }
@@ -1853,6 +1855,7 @@ public sealed partial class Workflow(string name)
             foreach (var step in _finallySteps)
             {
                 Console.WriteLine($"  {DescribeStep(step)}");
+                PrintVariablesSet(step);
                 planned.Add(("(finally)", step));
             }
 
@@ -1935,6 +1938,15 @@ public sealed partial class Workflow(string name)
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        void PrintVariablesSet(StepDefinition step)
+        {
+            var names = PlanCheck.VariablesSet(step, variables);
+            if (names.Count > 0)
+            {
+                Console.WriteLine($"      sets {redactor.Redact(string.Join(", ", names))}");
             }
         }
 

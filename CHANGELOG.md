@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `--dry-run` lists the variables each step sets, such as `build_version` under a `git-version` step.
 - A `pre-commit` hook with `restage` no longer fails when another program has a partly staged file open but
   lets others read it. If the file can't be read, the hook says which one and why, not "unexpected error".
 
