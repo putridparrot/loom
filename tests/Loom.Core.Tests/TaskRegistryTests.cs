@@ -31,11 +31,15 @@ public class TaskRegistryTests
     }
 
     [Fact]
-    public void Constructor_ThrowsWhenTwoTasksShareAName()
+    public void Resolve_ThrowsWhenTwoTasksShareTheName_ButNotForOthers()
     {
         var first = new RecordingTask("dupe");
         var second = new RecordingTask("dupe");
 
-        Assert.Throws<LoomException>(() => new TaskRegistry([first, second]));
+        var other = new RecordingTask("other");
+        var registry = new TaskRegistry([first, other, second]);
+
+        Assert.Same(other, registry.Resolve("other"));
+        Assert.Contains("More than one task is called 'dupe'", Assert.Throws<LoomException>(() => registry.Resolve("dupe")).Message);
     }
 }

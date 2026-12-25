@@ -905,23 +905,22 @@ sets it, and two steps that set the same name overwrite each other without a wor
 
 **Two tasks with the same name,** such as a plugin's task that's also called `git-version`:
 
-- **JSON workflows:** Loom refuses to start, ignoring case, so it never runs the wrong one. But:
-  - the error gives only the name, not the two classes or the plugin's file;
-  - it stops every workflow that loads the plugin, even one that uses neither task;
-  - a new built-in task in a Loom release can break a plugin that already had the name, and the only
-    fix is to rename the plugin's task and every use of it.
+- **JSON workflows, before this:** Loom refused to start, ignoring case, so it never ran the wrong one. But:
+  - the error gave only the name, not the two classes or the plugin's file;
+  - it stopped every workflow that loaded the plugin, even one that used neither task;
+  - a new built-in task in a Loom release could break a plugin that already had the name, and the only
+    fix was to rename the plugin's task and every use of it.
 - **C# workflows:** a step uses the class, so the right task always runs. Two classes with the same
   name are a compiler error until one is written with its namespace. Two with the same `Name` run, but
   `--step git-version` selects both.
 
-**Lean:** keep refusing, and never let a plugin replace a built-in task silently. Recommend a prefix of
+**Decided:** keep refusing, but only for a workflow that uses the name, with a warning for the rest. Never let a plugin replace a built-in task silently, and recommend a prefix of
 your own (`acme-git-version`), which a later built-in won't take.
 
-- [ ] The error names both classes and the plugin's file, and says to rename one.
-- [ ] A test for it: a plugin against a built-in, two plugins, and names that differ only in case.
-- [ ] Recommend the prefix in the README's plugin section, and use one in the sample plugin.
-- [ ] **To decide:** whether a clash should fail only a workflow that uses the name, so that upgrading Loom
-  doesn't break the others. Lean: yes, with a warning for the rest.
+- [x] The error names both classes and the plugin's file, and says to rename one.
+- [x] A test for it: a plugin against a built-in, two plugins, and names that differ only in case.
+- [x] Recommend the prefix in the README's plugin section, and use one in the sample plugin.
+- [x] A clash fails only a workflow that uses the name (`TaskRegistry`), so that upgrading Loom doesn't break the others.
 
 ## Suggested first session
 

@@ -2751,7 +2751,7 @@ came from a plugin:
 ```sh
 loom tasks --plugins samples/plugin/loom-plugins
 #   ...
-#   greet (plugin)
+#   sample-greet (plugin)
 #   ...
 ```
 
@@ -2767,9 +2767,16 @@ dotnet build samples/plugin/LoomSamplePlugin.csproj
 dotnet run --project src/Loom.Cli -- run samples/plugin/demo.loom.json
 ```
 
-A collision between a plugin task's name and a built-in (or another plugin's) is the same
-error as two identically-named built-in tasks — a `TaskRegistry` will refuse to start
-rather than silently pick one. An assembly that fails to load, or a type that fails to
+**Start your task's name with a prefix of your own,** such as `acme-deploy`, so it doesn't clash with
+another plugin's, or with a built-in task that a later version of Loom adds. If two tasks do have the
+same name, ignoring case, Loom never picks one: a workflow with a step that uses the name fails before
+anything runs, and any other workflow runs with a warning. Both name the two classes and the plugin's file:
+
+```text
+loom: More than one task is called 'git-version': Loom.Tasks.Git.GitVersionTask (built in) and Acme.GitVersionTask (C:\build\loom-plugins\Acme\Acme.dll). Rename the plugin's task, with a prefix of your own such as 'my-git-version'.
+```
+
+An assembly that fails to load, or a type that fails to
 instantiate, is logged as a warning and skipped rather than failing the whole run - one
 broken plugin doesn't take every other task down with it.
 
@@ -2788,7 +2795,7 @@ schema, so editors show them on hover and in completion:
 [TaskDescription("Logs a greeting and stores it in the greeting variable.")]
 public sealed class GreetingTask : ITask
 {
-    public string Name => "greet";
+    public string Name => "sample-greet";
 
     [TaskInput(Name = "name", Description = "Who to greet. Defaults to world.")]
     public InputString Person { get; init; }
@@ -2800,8 +2807,8 @@ public sealed class GreetingTask : ITask
 ```
 
 ```text
-$ loom tasks greet --plugins loom-plugins
-greet
+$ loom tasks sample-greet --plugins loom-plugins
+sample-greet
 
   Logs a greeting and stores it in the greeting variable.
 

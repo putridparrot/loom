@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Changed:** two tasks with the same name, such as a plugin's and a built-in one, now stop only a workflow that uses the
+  name; others run with a warning. So a new built-in task can't break a workflow that doesn't use it. The error says which
+  classes they are and the plugin's file. `TaskRegistry` no longer throws when it's created, but when the name is looked up.
 - **Changed:** a value given with `--set`, a variables file or user secrets is now kept by every built-in task that
   sets variables. `exec`, `http-request`, `json-peek`, `xml-peek`, `github-release` and `azure-keyvault-secret` used
   to replace it, as did `SetSecret`.

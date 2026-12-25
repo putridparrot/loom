@@ -1,6 +1,6 @@
 {
   "name": "PluginDemo",
   "steps": [
-    { "task": "greet", "inputs": { "name": "Loom" } }
+    { "task": "sample-greet", "inputs": { "name": "Loom" } }
   ]
 }
