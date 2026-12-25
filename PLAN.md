@@ -855,8 +855,10 @@ sets it, and two steps that set the same name overwrite each other without a wor
   listed, since it doesn't say what it sets.
 - [x] Ship the XML docs in the packages (`GenerateDocumentationFile`), so hovering over a task in a C#
   workflow says which variables it sets. The docs were written, but no package included them.
-- [ ] The VS Code extension: hovering over `$(name)` says which step sets it. Needs the dry run's data as
-  JSON, so do it after the first item.
+- [x] `--dry-run --json`, for the hover below and other tools. A missing parameter is one of its problems and a
+  skipped target keeps its steps, so an editor can ask about every target at once.
+- [ ] The VS Code extension: hovering over `$(name)` says which step sets it. It reads `--dry-run --json`,
+  so it needs Loom 0.15.0.
 
 **Collisions, before this.** A run has one set of variables, ignoring case, and the last write wins:
 

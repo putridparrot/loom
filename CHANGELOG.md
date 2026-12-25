@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `--dry-run --json` prints the plan and what the dry run found as JSON, for editors and other tools: each target's steps,
+  the variables they set, problems and collisions. A missing required parameter is listed rather than stopping it.
 - **Changed:** two tasks with the same name, such as a plugin's and a built-in one, now stop only a workflow that uses the
   name; others run with a warning. So a new built-in task can't break a workflow that doesn't use it. The error says which
   classes they are and the plugin's file. `TaskRegistry` no longer throws when it's created, but when the name is looked up.
