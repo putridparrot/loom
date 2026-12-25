@@ -718,6 +718,44 @@ any other task is taken to set none. Conditions aren't evaluated for steps, so a
 wouldn't run is checked anyway, and a target skipped because its condition isn't met or it's
 up to date isn't checked.
 
+**For tools: `--dry-run --json`.** The same plan and findings as JSON, on standard output:
+
+```json
+{
+  "version": 1,
+  "workflow": "MyApp",
+  "ok": true,
+  "requested": ["pack"],
+  "targets": [
+    {
+      "name": "pack", "wave": 1, "status": "runs", "conditionError": null, "dependsOn": [], "exclusive": [], "confirm": false, "parallelSteps": false,
+      "steps": [
+        { "name": "Version", "task": "git-version", "sets": ["build_version", "build_tag"], "conditional": false, "continueOnError": false, "retries": 0, "timeoutSeconds": null }
+      ],
+      "finally": []
+    }
+  ],
+  "finally": [],
+  "problems": [],
+  "unknownUntilRun": [],
+  "collisions": [],
+  "setInOrder": [],
+  "programsNotFound": [],
+  "warnings": []
+}
+```
+
+- `status` is `runs`, `conditionNotMet` or `upToDate`. A target that would be skipped still has its steps.
+- `task` is null for an inline C# step, which may set variables that `sets` can't show.
+- `problems` and `unknownUntilRun` have a `location` and a `message`. `ok` is false, and the exit code 1,
+  when there are any `problems`.
+- A required parameter without a value is one of the `problems`, so there's still a plan. Without `--json`,
+  it stops the dry run.
+- `programsNotFound` has each program's `name`, what it's `neededBy`, and a `fix`. `warnings` come from
+  `--affected` and the like, with which each target also has a `reason`.
+- An error such as an unknown target gives no JSON: only a message on standard error, and exit code 1.
+- Secrets are redacted. `version` goes up if the shape changes in a way that would break a reader.
+
 ### Finally steps: cleanup that always runs
 
 `.Finally(...)` adds steps that run after a target's own steps, whether they succeeded,
@@ -2641,7 +2679,7 @@ Options for 'run':
                                the targets that would run)
   --doctor                     Check that this machine has what the targets need: programs, the .NET SDK,
                                parameters and git hooks
-  --json                       With --list or --doctor: print it as JSON, for editors and other tools
+  --json                       With --list, --dry-run or --doctor: print it as JSON, for tools
   --graph                      Print the targets and their dependencies as a Mermaid flowchart
                                (with --target, only what it pulls in)
   --ci <auto|none|azure|github>

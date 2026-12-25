@@ -107,7 +107,7 @@ public sealed record RunArguments
     /// <summary>Print the targets and their dependencies as a Mermaid flowchart, then exit without running anything (<c>--graph</c>).</summary>
     public bool Graph { get; init; }
 
-    /// <summary>With <see cref="List"/> or <see cref="Doctor"/>: print it as JSON, for editors and other tools (<c>--json</c>).</summary>
+    /// <summary>With <see cref="List"/>, <see cref="DryRun"/> or <see cref="Doctor"/>: print it as JSON, for editors and other tools (<c>--json</c>).</summary>
     public bool Json { get; init; }
 
     /// <summary>Print usage, the options below, and the targets and parameters, then exit without running anything.</summary>
@@ -143,7 +143,7 @@ public sealed record RunArguments
                                        the targets that would run)
           --doctor                     Check that this machine has what the targets need: programs, the .NET SDK,
                                        parameters and git hooks
-          --json                       With --list or --doctor: print it as JSON, for editors and other tools
+          --json                       With --list, --dry-run or --doctor: print it as JSON, for tools
           --graph                      Print the targets and their dependencies as a Mermaid flowchart
                                        (with --target, only what it pulls in)
           --ci <auto|none|azure|github>
@@ -401,9 +401,9 @@ public sealed record RunArguments
             }
         }
 
-        if (json && !list && !doctor)
+        if (json && !list && !doctor && !dryRun)
         {
-            throw new LoomException("--json only works with --list or --doctor.");
+            throw new LoomException("--json only works with --list, --dry-run or --doctor.");
         }
 
         if (doctor && (list || dryRun || graph || hook is not null || onlyStep is not null || affected || affectedSince is not null || affectedFiles is not null))

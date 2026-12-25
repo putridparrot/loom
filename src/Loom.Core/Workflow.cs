@@ -634,7 +634,17 @@ public sealed partial class Workflow(string name)
         }
 
         var missing = ResolveParameters(options, variables, waves.SelectMany(wave => wave).ToHashSet(StringComparer.OrdinalIgnoreCase), templated);
-        if (missing.Count > 0)
+        List<PlanFinding> missingInDryRun = [];
+        if (missing.Count > 0 && options is { DryRun: true, Json: true })
+        {
+            // An editor wants the plan all the same. Each stands for itself, so what uses it shows $(name).
+            foreach (var (parameter, neededBy) in missing)
+            {
+                variables[parameter.Name] = $"$({parameter.Name})";
+                missingInDryRun.Add(new PlanFinding($"parameter {parameter.Name}", $"missing a value{DescribeMissing(parameter, neededBy)}", IsError: true));
+            }
+        }
+        else if (missing.Count > 0)
         {
             Console.Error.WriteLine("loom: Missing required parameters; set each with --set <name>=<value>:");
             foreach (var (parameter, neededBy) in missing)
@@ -659,7 +669,17 @@ public sealed partial class Workflow(string name)
 
         if (options.DryRun)
         {
-            return PrintDryRun(options, waves, variables, redactor, environmentFile is null ? null : $"{Path.GetFileName(environmentFile)} ({environmentFileCount} variable(s))", plan, affected) ? 0 : 1;
+            var dryRun = BuildDryRun(options, waves, variables, redactor, affected, missingInDryRun);
+            if (options.Json)
+            {
+                Console.Out.Write(DryRunJson(dryRun, variables, redactor, affected));
+            }
+            else
+            {
+                PrintDryRun(dryRun, options, variables, redactor, environmentFile is null ? null : $"{Path.GetFileName(environmentFile)} ({environmentFileCount} variable(s))", plan, affected);
+            }
+
+            return dryRun.Problems.Count == 0 ? 0 : 1;
         }
 
         // Before anything runs, so declining leaves nothing half done.
@@ -1731,274 +1751,6 @@ public sealed partial class Workflow(string name)
         }
 
         return null;
-    }
-
-    /// <summary>Prints the plan, then what it found wrong with it; false when it found a problem a real run would fail on.</summary>
-    private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor, string? environmentFile, List<string> plan, AffectedPlan? affected)
-    {
-        var planned = new List<PlannedStep>();
-        var requested = RequestedTargets(options);
-        Console.WriteLine($"Dry run for target{(requested.Count > 1 ? "s" : "")} {string.Join(", ", requested.Select(name => $"'{name}'"))} - nothing will be executed:");
-        if (options.Skip.Count > 0)
-        {
-            Console.WriteLine($"Skipped with --skip: {string.Join(", ", options.Skip)}");
-        }
-
-        if (environmentFile is not null)
-        {
-            Console.WriteLine($"Variables for the '{(variables.TryGetValue("environment", out var environment) ? environment : "")}' environment from {environmentFile}");
-        }
-
-        var asking = waves.SelectMany(wave => wave).Where(name => _targets[name].ConfirmationMessage is not null).Select(name => $"'{_targets[name].Name}'").ToList();
-        if (asking.Count > 0)
-        {
-            Console.WriteLine($"Asks before running: {string.Join(", ", asking)} (--yes runs them without asking)");
-        }
-
-        if (affected is not null)
-        {
-            Console.WriteLine($"{affected.Changes.Files.Count} changed file(s) {affected.Changes.Source}:");
-            foreach (var name in plan)
-            {
-                Console.WriteLine($"  [{name}] {(affected.Running.Contains(name) ? "runs" : "not affected")}: {redactor.Redact(affected.Reasons[name])}");
-            }
-
-            foreach (var warning in affected.Warnings)
-            {
-                Console.WriteLine($"  Warning: {redactor.Redact(warning)}");
-            }
-        }
-
-        Console.WriteLine();
-
-        var evaluationContext = new WorkflowContext
-        {
-            WorkingDirectory = options.WorkingDirectory ?? Directory.GetCurrentDirectory(),
-            Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
-            VariableOverrides = options.VariableOverrides,
-            Variables = variables,
-            Redactor = redactor,
-            Processes = _processes,
-        };
-
-        for (var waveIndex = 0; waveIndex < waves.Count; waveIndex++)
-        {
-            var wave = waves[waveIndex];
-            var concurrencyNote = wave.Count > 1 ? " (these targets run concurrently)" : "";
-            Console.WriteLine($"Wave {waveIndex + 1}{concurrencyNote}:");
-
-            // Targets in one wave that share a resource take turns, in whatever order they get to it.
-            foreach (var (resource, sharing) in wave
-                .SelectMany(name => _targets[name].ExclusiveResources.Select(resource => (Resource: resource, Target: name)))
-                .GroupBy(pair => pair.Resource, StringComparer.OrdinalIgnoreCase)
-                .Where(group => group.Count() > 1)
-                .Select(group => (group.Key, group.Select(pair => pair.Target).ToList())))
-            {
-                Console.WriteLine($"  {string.Join(", ", sharing)} take turns: each needs '{resource}' to itself");
-            }
-
-
-            foreach (var targetName in wave)
-            {
-                var target = _targets[targetName];
-
-                try
-                {
-                    if (target.Condition is not null && !target.Condition(evaluationContext))
-                    {
-                        Console.WriteLine($"  [{targetName}] (skipped: condition not met)");
-                        continue;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    // May depend on a variable only set at runtime, so report it but keep planning.
-                    Console.WriteLine($"  [{targetName}] (condition could not be evaluated: {redactor.Redact(ex.Message)})");
-                }
-
-                if (IsUpToDateForDryRun(target))
-                {
-                    Console.WriteLine($"  [{targetName}] (up to date: skipped)");
-                    continue;
-                }
-
-                var steps = target.Steps.Where(step => options.OnlyStep is null || StepMatches(step, options.OnlyStep)).ToList();
-                var parallelNote = target.RunStepsConcurrently ? " (steps run in parallel)" : "";
-
-                if (steps.Count == 0)
-                {
-                    Console.WriteLine($"  [{targetName}]{parallelNote} (no steps)");
-                    continue;
-                }
-
-                foreach (var step in steps)
-                {
-                    Console.WriteLine($"  [{targetName}]{parallelNote} {DescribeStep(step)}");
-                    PrintVariablesSet(step);
-                    planned.Add(new($"[{targetName}]", step, targetName, target.RunStepsConcurrently));
-                }
-
-                foreach (var step in target.FinallySteps)
-                {
-                    Console.WriteLine($"  [{targetName}] (finally) {DescribeStep(step)}");
-                    PrintVariablesSet(step);
-                    planned.Add(new($"[{targetName}] (finally)", step, targetName));
-                }
-            }
-
-            Console.WriteLine();
-        }
-
-        if (_finallySteps.Count > 0)
-        {
-            Console.WriteLine("Finally (always runs):");
-            foreach (var step in _finallySteps)
-            {
-                Console.WriteLine($"  {DescribeStep(step)}");
-                PrintVariablesSet(step);
-                planned.Add(new("(finally)", step, Target: null));
-            }
-
-            Console.WriteLine();
-        }
-
-        var findings = PlanCheck.Check(planned.Select(item => (item.Location, item.Step)), variables, inHook: affected?.HookFiles is not null);
-        var problems = findings.Where(finding => finding.IsError).ToList();
-        var unknowns = findings.Where(finding => !finding.IsError).ToList();
-        if (problems.Count > 0)
-        {
-            Console.WriteLine("Problems (a real run would fail):");
-            PrintFindings(problems);
-        }
-
-        if (unknowns.Count > 0)
-        {
-            Console.WriteLine("Unknown until run:");
-            PrintFindings(unknowns);
-        }
-
-        PrintCollisions();
-        PrintProgramsNotFound();
-        Console.WriteLine(problems.Count switch
-        {
-            0 => "No problems found.",
-            1 => "Found 1 problem.",
-            _ => $"Found {problems.Count} problems.",
-        });
-        return problems.Count == 0;
-
-        // Not problems either: the run works, but perhaps not with the value that was meant.
-        void PrintCollisions()
-        {
-            var declared = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var name in _variables.Keys)
-            {
-                declared[name] = "variable";
-            }
-
-            foreach (var parameter in _parameters)
-            {
-                declared[parameter.Name] = "parameter";
-            }
-
-            var dependencies = waves.SelectMany(wave => wave)
-                .ToDictionary(name => name, name => (IReadOnlyList<string>)_targets[name].Dependencies, StringComparer.OrdinalIgnoreCase);
-            var (warnings, setInOrder) = VariableCollisions.Find(planned, dependencies, variables, options.VariableOverrides, declared);
-            PrintSection("Variable name collisions:", warnings);
-            PrintSection("Set more than once, in this order (the last value is kept):", setInOrder);
-        }
-
-        void PrintSection(string heading, IReadOnlyList<string> lines)
-        {
-            if (lines.Count == 0)
-            {
-                return;
-            }
-
-            Console.WriteLine(heading);
-            foreach (var line in lines)
-            {
-                Console.WriteLine($"  {redactor.Redact(line)}");
-            }
-
-            Console.WriteLine();
-        }
-
-        // Not a problem with the plan, which may be for another machine: a build agent, say.
-        void PrintProgramsNotFound()
-        {
-            if (_processes is not SystemProcessRunner)
-            {
-                return;
-            }
-
-            var (programs, _) = Programs.Find(planned.Select(item => (item.Location, item.Step, false)), variables);
-            var notFound = programs.Where(program => program.Path is null && !program.IsPath).ToList();
-            if (notFound.Count == 0)
-            {
-                return;
-            }
-
-            Console.WriteLine("Not on this machine:");
-            foreach (var program in notFound)
-            {
-                Console.WriteLine($"  {redactor.Redact(program.Name)}, which {string.Join(", ", program.NeededBy)} would run. {Programs.Fix(program.Name)}");
-            }
-
-            Console.WriteLine();
-        }
-
-        void PrintFindings(List<PlanFinding> list)
-        {
-            foreach (var finding in list)
-            {
-                Console.WriteLine($"  {redactor.Redact(finding.Location)}: {redactor.Redact(finding.Message)}");
-            }
-
-            Console.WriteLine();
-        }
-
-        // Inputs a dependency would produce aren't there yet, so this can say "runs" for a target a
-        // real run would skip, but never the other way round. A check that fails just means "runs".
-        bool IsUpToDateForDryRun(TargetBuilder target)
-        {
-            if (target.IncrementalSpec is not { } spec || options.OnlyStep is not null || options.Force)
-            {
-                return false;
-            }
-
-            try
-            {
-                var state = new IncrementalState(evaluationContext.WorkingDirectory);
-                var fingerprint = state.Fingerprint(spec, target.Steps.Concat(target.FinallySteps), variables);
-                return state.IsUpToDate(target.Name, fingerprint, spec, variables);
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        void PrintVariablesSet(StepDefinition step)
-        {
-            var names = PlanCheck.VariablesSet(step, variables);
-            if (names.Count > 0)
-            {
-                Console.WriteLine($"      sets {redactor.Redact(string.Join(", ", names))}");
-            }
-        }
-
-        string DescribeStep(StepDefinition step)
-        {
-            var displayName = redactor.Redact(VariableExpander.ExpandOrDefault(step.DisplayName, variables));
-            var retrySuffix = RetryBackoff.DescribePlan(step.Retries, step.RetryDelay);
-            var timeoutSuffix = step.Timeout is { } timeout ? $" (timeout {timeout})" : "";
-
-            // A step's condition may use a value an earlier step sets, so it isn't evaluated here.
-            var conditionSuffix = step.Condition is not null ? " (if its condition holds)" : "";
-            var allowedSuffix = step.ContinueOnError ? " (allowed to fail)" : "";
-            return $"{displayName}{retrySuffix}{timeoutSuffix}{conditionSuffix}{allowedSuffix}";
-        }
     }
 
     private void RejectParameterName(string name)
