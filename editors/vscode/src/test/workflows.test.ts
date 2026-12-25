@@ -50,6 +50,11 @@ suite('workflows', () => {
     assert.deepStrictEqual(line.args, ['run', 'workflow.loom.cs', '--', '--list', '--json']);
   });
 
+  test('a plan asks for --dry-run --json for every target given', () => {
+    const line = commandLine(path.join(folder, 'ci.loom.json'), 'loom', { plan: ['build', 'test (linux)'] });
+    assert.deepStrictEqual(line.args, ['run', 'ci.loom.json', '--dry-run', '--json', '--target', 'build', '--target', 'test (linux)']);
+  });
+
   test('a file that is not a workflow is an error', () => {
     assert.throws(() => commandLine('build.cs', 'loom'), /Not a Loom workflow/);
   });

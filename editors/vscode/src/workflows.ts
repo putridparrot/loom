@@ -23,6 +23,8 @@ export interface RunRequest {
   dryRun?: boolean;
   /** Run a git hook's targets (`--hook`) for the files it's about, instead of a target. */
   hook?: string;
+  /** Print the plan for these targets as JSON (`--dry-run --json`) instead of running anything. Needs Loom 0.15.0. */
+  plan?: string[];
   /** List the targets as JSON (`--list --json`) instead of running anything. */
   list?: boolean;
   /** Write a run report there (`--report`), which the extension reads for failures. */
@@ -46,6 +48,8 @@ export function commandLine(file: string, loomPath: string, request: RunRequest 
   const loomArgs: string[] = [];
   if (request.list) {
     loomArgs.push('--list', '--json');
+  } else if (request.plan) {
+    loomArgs.push('--dry-run', '--json', ...request.plan.flatMap((target) => ['--target', target]));
   } else {
     if (request.hook) {
       loomArgs.push('--hook', request.hook);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.14
+
+- Hover over a `$(name)` in a workflow, C# or JSON, to see which step sets it, with its task and target, or which
+  parameter it is. Seeing the steps needs Loom 0.15.0.
+
 ## 0.1.13
 
 - Completion and hover for Loom 0.13.0's new tasks, `commit-message` and `changelog-update`, and for
