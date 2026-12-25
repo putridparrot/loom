@@ -29,7 +29,7 @@ public sealed class GreetingTask : ITask, ISetsVariables
         var greeting = $"Hello, {name}! (from a Loom plugin)";
 
         context.Workflow.Logger.LogInformation("{Greeting}", greeting);
-        context.Workflow.Variables["greeting"] = greeting;
+        context.Workflow.SetVariable("greeting", greeting);
 
         return Task.CompletedTask;
     }

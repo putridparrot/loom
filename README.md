@@ -60,8 +60,8 @@ How you get them:
 
 ```csharp
 // A C# workflow references the task packages it uses, with "#:package" at the top of the file:
-#:package LoomRunner.Core@0.14.0
-#:package LoomRunner.Tasks.DotNet@0.14.0
+#:package LoomRunner.Core@0.15.0
+#:package LoomRunner.Tasks.DotNet@0.15.0
 ```
 
 ```sh
@@ -1002,7 +1002,7 @@ workflow in the current directory. `--doctor` does the same without the tool:
 $ loom doctor
 Shop: checking that this machine can run target 'build'
 
-  ok    Loom       0.14.0
+  ok    Loom       0.15.0
   ok    .NET SDK   10.0.100 (global.json asks for 10.0.100)
   FAIL  npm        not found; needed by 'build'
                    Install Node.js: https://nodejs.org/en/download
@@ -3217,8 +3217,8 @@ Reference only what a workflow uses; one that only runs git tasks needs `LoomRun
 looks like:
 
 ```csharp
-#:package LoomRunner.Core@0.14.0
-#:package LoomRunner.Tasks@0.14.0
+#:package LoomRunner.Core@0.15.0
+#:package LoomRunner.Tasks@0.15.0
 
 using Loom.Core;
 using Loom.Tasks;
@@ -3267,7 +3267,7 @@ dotnet run workflow.loom.cs -- --environment staging
 ```
 
 NuGet caches a package by ID and version, so after changing Loom, clear the cached copy
-(`dotnet nuget locals global-packages --clear`) or pack a new version (`-p:Version=0.14.0-dev.1`).
+(`dotnet nuget locals global-packages --clear`) or pack a new version (`-p:Version=0.15.0-dev.1`).
 
 ### Releasing
 
@@ -3276,20 +3276,20 @@ Source Link and this README) into `artifacts/packages/`, and a `publish` target,
 them to nuget.org:
 
 ```sh
-dotnet run workflow.loom.cs -- --target pack --set build_version=0.14.0-local
+dotnet run workflow.loom.cs -- --target pack --set build_version=0.15.0-local
 NUGET_API_KEY=... dotnet run workflow.loom.cs -- --target publish
 ```
 
 `pack` takes the version from `git-version`: a `v*` tag on the commit gives that version, and a
-commit after `v0.14.0` gives a pre-release such as `0.14.1-alpha.3`, so packages built between
+commit after `v0.15.0` gives a pre-release such as `0.15.1-alpha.3`, so packages built between
 releases never carry a released version number. `--set build_version=...` picks one by hand. It
 needs the full history, so CI checks out with `fetch-depth: 0`. `<Version>` in
 `Directory.Build.props` is the version of a plain `dotnet build` or `dotnet pack`; when you change
 it, change the template's `loomVersion` default in
 `templates/Loom.Templates/content/workflow/.template.config/template.json` to match, since a test
-checks they agree. CI packs every build and publishes only a tag: pushing `v0.14.0` tests on
-Windows and Linux, packs version `0.14.0` and publishes it. Then the `release` target makes the
-GitHub release for the tag, titled "Loom 0.14.0", with the `## 0.14.0` section of `CHANGELOG.md` as
+checks they agree. CI packs every build and publishes only a tag: pushing `v0.15.0` tests on
+Windows and Linux, packs version `0.15.0` and publishes it. Then the `release` target makes the
+GitHub release for the tag, titled "Loom 0.15.0", with the `## 0.15.0` section of `CHANGELOG.md` as
 its notes and the packages attached. It fails if the changelog has no section for the version,
 so rename `## Unreleased` to the version before tagging. A re-run updates the release rather
 than failing.

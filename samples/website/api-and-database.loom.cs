@@ -1,6 +1,6 @@
-#:package LoomRunner.Core@0.14.0
-#:package LoomRunner.Tasks@0.14.0
-#:package LoomRunner.Tasks.DotNet@0.14.0
+#:package LoomRunner.Core@0.15.0
+#:package LoomRunner.Tasks@0.15.0
+#:package LoomRunner.Tasks.DotNet@0.15.0
 
 using Loom.Core;
 using Loom.Tasks;

@@ -857,6 +857,7 @@ sets it, and two steps that set the same name overwrite each other without a wor
   workflow says which variables it sets. The docs were written, but no package included them.
 - [x] `--dry-run --json`, for the hover below and other tools. A missing parameter is one of its problems and a
   skipped target keeps its steps, so an editor can ask about every target at once.
+- [x] Release `v0.15.0`, which the hover needs.
 - [ ] The VS Code extension: hovering over `$(name)` says which step sets it. It reads `--dry-run --json`,
   so it needs Loom 0.15.0.
 
