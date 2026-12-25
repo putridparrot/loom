@@ -844,6 +844,86 @@ their own, `LoomRunner.Tasks.AI`, so other builds don't get them.
 - [ ] `agent`, with Claude Code, limits and a schema, then a second agent.
 - [ ] A release notes example, on the website too.
 
+## 32. Where variables come from, and name collisions
+
+**Proposed.** Independent of 31. `$(build_version)` in a workflow doesn't say that `GitVersionTask`
+sets it, and two steps that set the same name overwrite each other without a word.
+
+**Showing where a value comes from:**
+
+- [ ] `--dry-run` lists the variables each step sets, from `ISetsVariables`. An inline C# step can't be
+  listed, since it doesn't say what it sets.
+- [ ] Ship the XML docs in the packages (`GenerateDocumentationFile`), so hovering over a task in a C#
+  workflow says which variables it sets. The docs are written, but no package has included them.
+- [ ] The VS Code extension: hovering over `$(name)` says which step sets it. Needs the dry run's data as
+  JSON, so do it after the first item.
+
+**Collisions today.** A run has one set of variables, ignoring case, and the last write wins:
+
+- **The same task twice.** Two `GitVersionTask` steps, one each for the API and the front end, both
+  set `build_version`. One after the other, each used before the next, that works. If their targets
+  run at the same time, either can get the other's version, depending on timing. If a later target
+  uses both, it sees only the last.
+- **A name of your own.** A task replaces a variable or parameter that happens to be called
+  `build_version`.
+- **`--set` isn't always kept.** `git-version`, `git-info`, `changelog-update` and `release-notes` leave
+  a `--set` value alone; `exec`, `http-request`, `json-peek`, `xml-peek`, `github-release` and
+  `azure-keyvault-secret` replace it.
+
+`variablePrefix` already avoids the first: `api_` on one step and `web_` on the other give
+`$(api_version)` and `$(web_version)`. What's missing is being told that it's needed.
+
+**Options for handling them:**
+
+1. **Report it.** `--dry-run` names both steps and suggests `variablePrefix`. No workflow changes, but
+   only a dry run says so, unless a real run checks too.
+2. **Fail the run** when two steps that can run at the same time set the same name, since the result is
+   then down to timing. Could break a workflow that works by luck.
+3. **Name a step's outputs:** give the step an id and write `$(api.build_version)`. The plain name
+   still works. This also says where a value comes from, but it's new syntax to learn, in C#, JSON
+   and the schema.
+4. **Keep variables to their target,** and pass them on through `dependsOn`. The safest, but it changes
+   what every existing workflow means.
+
+**Lean:** 1 first, then 2 if the reports prove accurate. 3 only if prefixes aren't enough, and not 4.
+
+**To decide:**
+
+- What counts as a collision. Not every second write: this repository's own workflow has two
+  `GitVersionTask` steps with the same settings, which give the same value, and replacing a value in
+  sequence can be deliberate. Lean: warn when the steps can run at the same time, or when a step
+  replaces a declared variable or parameter; only list the rest.
+- Whether a real run warns too, or only `--dry-run`.
+- Whether `--set` should always win. Lean: yes, as it does for the version tasks, but it changes
+  `exec`, so it goes in the changelog.
+
+- [ ] Settle those, and write the rules in the README beside `ISetsVariables`.
+- [ ] Report collisions in `--dry-run`. `PlanCheck` sees the steps as one ordered list, so it also needs
+  to know which can run at the same time: targets with no dependency between them, and parallel steps.
+- [ ] Tests: the same task twice in sequence, in parallel targets, with different prefixes, and with
+  a name that's also a parameter.
+- [ ] An example in the README of two versions in one workflow, using `variablePrefix`.
+
+**Two tasks with the same name,** such as a plugin's task that's also called `git-version`:
+
+- **JSON workflows:** Loom refuses to start, ignoring case, so it never runs the wrong one. But:
+  - the error gives only the name, not the two classes or the plugin's file;
+  - it stops every workflow that loads the plugin, even one that uses neither task;
+  - a new built-in task in a Loom release can break a plugin that already had the name, and the only
+    fix is to rename the plugin's task and every use of it.
+- **C# workflows:** a step uses the class, so the right task always runs. Two classes with the same
+  name are a compiler error until one is written with its namespace. Two with the same `Name` run, but
+  `--step git-version` selects both.
+
+**Lean:** keep refusing, and never let a plugin replace a built-in task silently. Recommend a prefix of
+your own (`acme-git-version`), which a later built-in won't take.
+
+- [ ] The error names both classes and the plugin's file, and says to rename one.
+- [ ] A test for it: a plugin against a built-in, two plugins, and names that differ only in case.
+- [ ] Recommend the prefix in the README's plugin section, and use one in the sample plugin.
+- [ ] **To decide:** whether a clash should fail only a workflow that uses the name, so that upgrading Loom
+  doesn't break the others. Lean: yes, with a warning for the rest.
+
 ## Suggested first session
 
 Commit the fixes, do phase 1, then settle the two phase 2 decisions and prototype the API on `dotnet-build` before migrating the rest.
