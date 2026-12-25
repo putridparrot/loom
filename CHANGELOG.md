@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Changed:** two tasks with the same name, such as a plugin's and a built-in one, now stop only a workflow that uses the
+  name; others run with a warning. So a new built-in task can't break a workflow that doesn't use it. The error says which
+  classes they are and the plugin's file. `TaskRegistry` no longer throws when it's created, but when the name is looked up.
+- **Changed:** a value given with `--set`, a variables file or user secrets is now kept by every built-in task that
+  sets variables. `exec`, `http-request`, `json-peek`, `xml-peek`, `github-release` and `azure-keyvault-secret` used
+  to replace it, as did `SetSecret`.
+- `--dry-run` reports variables whose value depends on timing, because steps with no order between them set the same
+  name, and steps that replace a declared variable or parameter. It lists names set again in a fixed order. The exit
+  code doesn't change.
+- `WorkflowContext.SetVariable`, for a task or inline step to set a variable unless the run was given a value for it.
+- `--dry-run` lists the variables each step sets, such as `build_version` under a `git-version` step.
+- The packages include their documentation, so an editor shows it when you hover over a task or an option in
+  a C# workflow, including which variables a task sets.
 - A `pre-commit` hook with `restage` no longer fails when another program has a partly staged file open but
   lets others read it. If the file can't be read, the hook says which one and why, not "unexpected error".
 

@@ -326,6 +326,7 @@ each can set its own options:
 $ dotnet run workflow.loom.cs -- --target test --dry-run
 Wave 1:
   [build] Capture .NET SDK version
+      sets dotnet_sdk_version
   [build] Build Loom.slnx (SDK $(dotnet_sdk_version))
 
 Wave 2:
@@ -606,8 +607,28 @@ later steps' `$(name)` expansion, by writing straight to `context.Workflow.Varia
 output into a variable — the same shape as ADO's `##vso[task.setvariable]` or GitHub
 Actions' `$GITHUB_OUTPUT`, for things like a computed version number or a git SHA that
 later steps need. A custom task or inline step can do the same thing directly:
-`ctx.Workflow.Variables["key"] = value;`. `workflow.loom.cs`'s `build` target does exactly
+`ctx.Workflow.SetVariable("key", value);`. `workflow.loom.cs`'s `build` target does exactly
 the `dotnet --version` example above.
+
+A value the run is given for the same name wins over a step's: one from `--set`, a `--variables`
+file, the environment's variables file or user secrets. So `--set dotnet_sdk_version=10.0.100`
+stays as it is. That goes for every built-in task and for `SetVariable` and `SetSecret`; writing
+to `ctx.Workflow.Variables` directly replaces the given value.
+
+**Two steps that set the same name.** A run has one set of variables, so the last step to set a name
+wins. Two `git-version` steps both set `build_version`; if their targets can run at the same time,
+either could get the other's version. Give each a `VariablePrefix`:
+
+```csharp
+.Target("api", t => t
+    .Step("API version", new GitVersionTask { TagPrefix = "api/v", Projects = ["src/Api/Api.csproj"], VariablePrefix = "api_" })
+    .Step("Pack API", new DotNetPackTask { Project = "src/Api/Api.csproj", Version = "$(api_version)" }))
+.Target("web", t => t
+    .Step("Web version", new GitVersionTask { TagPrefix = "web/v", Paths = ["web/**"], VariablePrefix = "web_" })
+    .Step("Build web image", new DockerBuildTask { Context = "web", Tags = ["web:$(web_version)"] }))
+```
+
+[`--dry-run`](#dry-run) says when two steps collide like this.
 
 One thing this can't do: `--dry-run` never executes anything, so it can't know a value a
 step would only compute at runtime — a display name referencing one shows up unexpanded
@@ -640,6 +661,15 @@ Wave 3:
 No problems found.
 ```
 
+The variables a step sets are listed under it, so you can see where a `$(name)` comes from:
+
+```text
+  [build] Capture .NET SDK version
+      sets dotnet_sdk_version
+```
+
+An inline C# step can't say what it sets, so nothing is listed for it.
+
 Finally steps (below) appear as `[target] (finally) ...` lines, and the workflow's own under
 a closing `Finally (always runs):` heading.
 
@@ -664,6 +694,22 @@ Found 2 problems.
 A program that a step would run but this machine doesn't have is listed under `Not on this
 machine:`. That isn't a problem with the plan, which may be for a build agent, so it doesn't
 change the exit code; [`loom doctor`](#checking-a-machine-loom-doctor) checks more, and does.
+
+Variables that could end up with a value you didn't mean are listed too. They don't change the exit
+code, and a real run doesn't mention them:
+
+```text
+Variable name collisions:
+  build_version, build_tag: set by [api] Version and [web] Version, which can run at the same time or in either order, so the value kept depends on timing. Give each its own variablePrefix, or make one run after the other.
+  [deploy] Read the URL replaces the workflow's parameter site_url. Have it set another name, or rename the parameter.
+
+Set more than once, in this order (the last value is kept):
+  status: [test] Check the API, then [test] Check the site
+```
+
+Steps collide when nothing orders them: they are in targets where neither depends on the other,
+directly or through others, or are parallel steps of one target. A name given with `--set` isn't
+listed, since no step replaces it, and nor is one that only an inline step sets.
 
 An inline C# step may set any variable, so a `$(name)` that only it could have set is listed
 under `Unknown until run:` rather than as a problem. A task that sets variables says which ones
@@ -2705,7 +2751,7 @@ came from a plugin:
 ```sh
 loom tasks --plugins samples/plugin/loom-plugins
 #   ...
-#   greet (plugin)
+#   sample-greet (plugin)
 #   ...
 ```
 
@@ -2721,9 +2767,16 @@ dotnet build samples/plugin/LoomSamplePlugin.csproj
 dotnet run --project src/Loom.Cli -- run samples/plugin/demo.loom.json
 ```
 
-A collision between a plugin task's name and a built-in (or another plugin's) is the same
-error as two identically-named built-in tasks — a `TaskRegistry` will refuse to start
-rather than silently pick one. An assembly that fails to load, or a type that fails to
+**Start your task's name with a prefix of your own,** such as `acme-deploy`, so it doesn't clash with
+another plugin's, or with a built-in task that a later version of Loom adds. If two tasks do have the
+same name, ignoring case, Loom never picks one: a workflow with a step that uses the name fails before
+anything runs, and any other workflow runs with a warning. Both name the two classes and the plugin's file:
+
+```text
+loom: More than one task is called 'git-version': Loom.Tasks.Git.GitVersionTask (built in) and Acme.GitVersionTask (C:\build\loom-plugins\Acme\Acme.dll). Rename the plugin's task, with a prefix of your own such as 'my-git-version'.
+```
+
+An assembly that fails to load, or a type that fails to
 instantiate, is logged as a warning and skipped rather than failing the whole run - one
 broken plugin doesn't take every other task down with it.
 
@@ -2742,7 +2795,7 @@ schema, so editors show them on hover and in completion:
 [TaskDescription("Logs a greeting and stores it in the greeting variable.")]
 public sealed class GreetingTask : ITask
 {
-    public string Name => "greet";
+    public string Name => "sample-greet";
 
     [TaskInput(Name = "name", Description = "Who to greet. Defaults to world.")]
     public InputString Person { get; init; }
@@ -2754,8 +2807,8 @@ public sealed class GreetingTask : ITask
 ```
 
 ```text
-$ loom tasks greet --plugins loom-plugins
-greet
+$ loom tasks sample-greet --plugins loom-plugins
+sample-greet
 
   Logs a greeting and stores it in the greeting variable.
 
@@ -2764,8 +2817,8 @@ Inputs:
   loud  true/false  Shout it. Defaults to false.
 ```
 
-A task that sets workflow variables for later steps says which, so `--dry-run` doesn't report
-a later `$(name)` as undefined. Implement `ISetsVariables`; its `inputs` are the step's string
+A task that sets workflow variables for later steps says which, so `--dry-run` lists them
+under the step and doesn't report a later `$(name)` as undefined. Implement `ISetsVariables`; its `inputs` are the step's string
 inputs as written, for a variable name given as an input:
 
 ```csharp
@@ -2777,11 +2830,15 @@ public sealed class StampTask : ITask, ISetsVariables
 
     public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken)
     {
-        context.Workflow.Variables["build_stamp"] = DateTime.UtcNow.ToString("yyyyMMddHHmm");
+        context.Workflow.SetVariable("build_stamp", DateTime.UtcNow.ToString("yyyyMMddHHmm"));
         return Task.CompletedTask;
     }
 }
 ```
+
+`SetVariable` keeps a value given with `--set`. If your task might be used twice in a workflow, let
+its variables be renamed with a `variablePrefix` input, as `git-version` does; `--dry-run` suggests
+it when two steps [set the same name](#a-step-can-produce-a-variable-for-later-steps).
 
 A task that starts other programs says which in the same way, by implementing `IRunsPrograms`, so
 `loom doctor` and `--dry-run` can tell whether a machine has them:
@@ -2790,8 +2847,9 @@ A task that starts other programs says which in the same way, by implementing `I
 public IEnumerable<string> ProgramsRun(IReadOnlyDictionary<string, string> inputs) => ["terraform"];
 ```
 
-`[TaskDescription]`, `Description` and `ISetsVariables` arrived in 0.3.0, and `IRunsPrograms` in
-0.14.0; with an older `LoomRunner.Core`, leave them out.
+`[TaskDescription]`, `Description` and `ISetsVariables` arrived in 0.3.0, `IRunsPrograms` in
+0.14.0 and `SetVariable` in 0.15.0. With an older `LoomRunner.Core`, leave them out, and write to
+`context.Workflow.Variables` instead of calling `SetVariable`.
 
 **Testing a task.** Add the `LoomRunner.Testing` package to your test project, at the same
 version as `LoomRunner.Core`. Its `TaskHarness` runs a task the way a workflow step does: give it

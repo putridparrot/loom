@@ -111,7 +111,7 @@ public sealed class XmlPeekTask : ITask, ISetsVariables
             context.Workflow.Logger.LogInformation("Read '{XPath}' from '{File}': {Value}", xpath, file, value);
         }
 
-        context.Workflow.Variables[variable] = value;
+        context.Workflow.SetVariable(variable, value);
     }
 
     /// <summary>The variable named by <c>variable</c>.</summary>

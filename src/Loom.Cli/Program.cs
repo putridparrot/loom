@@ -76,17 +76,7 @@ static async Task<int> RunAsync(string[] args)
 
     var logger = loggerFactory.CreateLogger("loom");
 
-    var services = BuiltInTasks.NewServiceCollection();
-    foreach (var pluginTask in LoadPluginTasks(workingDirectory, options.PluginDirectories, logger))
-    {
-        services.AddSingleton<ITask>(pluginTask);
-    }
-
-    var tasks = services
-        .AddSingleton<ITaskRegistry, TaskRegistry>()
-        .BuildServiceProvider()
-        .GetRequiredService<ITaskRegistry>();
-
+    var tasks = RegisterTasks(BuiltInTasks.All(), LoadPluginTasks(workingDirectory, options.PluginDirectories, logger), logger);
     var workflow = Workflow.FromProject(project, tasks);
     return await workflow.RunAsync(options.Run with { WorkingDirectory = workingDirectory }, logger: null);
 }
@@ -99,20 +89,20 @@ static int ListTasks(string[] args)
 
     var builtIn = BuiltInTasks.All();
     var builtInNames = new HashSet<string>(builtIn.Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
-    var tasks = builtIn.Concat(LoadPluginTasks(Directory.GetCurrentDirectory(), options.PluginDirectories, logger)).ToList();
-
-    // Building the registry rejects two tasks with the same name, as 'loom run' would.
-    _ = new TaskRegistry(tasks);
+    var registry = RegisterTasks(builtIn, LoadPluginTasks(Directory.GetCurrentDirectory(), options.PluginDirectories, logger), options.TaskName is null ? logger : null);
 
     if (options.TaskName is null)
     {
-        Console.Write(TaskHelp.List(tasks, builtInNames));
+        Console.Write(TaskHelp.List(registry.Tasks, builtInNames));
         return 0;
     }
 
-    var task = tasks.FirstOrDefault(t => string.Equals(t.Name, options.TaskName, StringComparison.OrdinalIgnoreCase))
-        ?? throw new LoomException($"Unknown task '{options.TaskName}'. Run 'loom tasks' to list them.");
-    Console.Write(TaskHelp.Describe(task));
+    if (!registry.HasName(options.TaskName))
+    {
+        throw new LoomException($"Unknown task '{options.TaskName}'. Run 'loom tasks' to list them.");
+    }
+
+    Console.Write(TaskHelp.Describe(registry.Resolve(options.TaskName)));
     return 0;
 }
 
@@ -126,11 +116,9 @@ static int WriteSchema(string[] args)
         .AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace));
     var logger = loggerFactory.CreateLogger("loom");
 
-    // Building the registry rejects two tasks with the same name, as 'loom run' would.
-    var tasks = BuiltInTasks.All().Concat(LoadPluginTasks(Directory.GetCurrentDirectory(), options.PluginDirectories, logger)).ToList();
-    _ = new TaskRegistry(tasks);
-
-    var schema = LoomSchema.GenerateText(tasks);
+    // Without the names that two tasks have, which a workflow can't use.
+    var registry = RegisterTasks(BuiltInTasks.All(), LoadPluginTasks(Directory.GetCurrentDirectory(), options.PluginDirectories, logger), logger);
+    var schema = LoomSchema.GenerateText(registry.Tasks);
     if (options.OutputFile is null)
     {
         Console.Out.Write(schema);
@@ -144,6 +132,18 @@ static int WriteSchema(string[] args)
     }
 
     return 0;
+}
+
+// Tasks with the same name only stop a workflow that uses the name, so for the rest it's a warning.
+static TaskRegistry RegisterTasks(IEnumerable<ITask> builtIn, IEnumerable<ITask> plugins, ILogger? logger)
+{
+    var registry = new TaskRegistry(builtIn.Concat(plugins));
+    foreach (var clash in registry.Clashes)
+    {
+        logger?.LogWarning("{Clash} Until then, no step can use the name.", clash);
+    }
+
+    return registry;
 }
 
 static List<ITask> LoadPluginTasks(string workingDirectory, IReadOnlyList<string> explicitDirectories, ILogger logger)

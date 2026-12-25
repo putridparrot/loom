@@ -146,11 +146,11 @@ public sealed class GitVersionTask : ITask, IRunsPrograms, ISetsVariables
 
         version = version with { Metadata = metadata };
 
-        Set(context, prefix + "version", version.ToString());
-        Set(context, prefix + "version_core", version.Core);
-        Set(context, prefix + "prerelease", version.Prerelease ?? "");
-        Set(context, prefix + "height", height.ToString(CultureInfo.InvariantCulture));
-        Set(context, prefix + "tag", tag);
+        context.Workflow.SetVariable(prefix + "version", version.ToString());
+        context.Workflow.SetVariable(prefix + "version_core", version.Core);
+        context.Workflow.SetVariable(prefix + "prerelease", version.Prerelease ?? "");
+        context.Workflow.SetVariable(prefix + "height", height.ToString(CultureInfo.InvariantCulture));
+        context.Workflow.SetVariable(prefix + "tag", tag);
 
         context.Workflow.Logger.LogInformation(
             "Version {Version} ({Where})",
@@ -183,14 +183,6 @@ public sealed class GitVersionTask : ITask, IRunsPrograms, ISetsVariables
     {
         var prefix = VariablePrefix.IsSet ? VariablePrefix.Template! : inputs.GetValueOrDefault("variablePrefix") is { } input && !string.IsNullOrWhiteSpace(input) ? input : "build_";
         return VariableNames.Select(name => prefix + name);
-    }
-
-    private static void Set(StepContext context, string name, string value)
-    {
-        if (!context.Workflow.VariableOverrides.ContainsKey(name))
-        {
-            context.Workflow.Variables[name] = value;
-        }
     }
 
     private static LoomTaskException Fail(StepContext context, string message) => ReleaseHistory.Fail(context, message);

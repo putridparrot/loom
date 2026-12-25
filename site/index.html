@@ -407,7 +407,7 @@
     .Target(<span class="s">"pack"</span>, t =&gt; t
         .DependsOn(<span class="s">"test"</span>)
         .Step(<span class="s">"Clean"</span>, <span class="k">new</span> <span class="t">CleanDirectoryTask</span> { Directories = [<span class="s">"artifacts"</span>] })
-        .Step(<span class="s">"Version"</span>, <span class="k">new</span> <span class="t">GitVersionTask</span>())
+        .Step(<span class="s">"Version"</span>, <span class="k">new</span> <span class="t">GitVersionTask</span>())   <span class="c">// sets $(build_version)</span>
         .Step(<span class="s">"Pack $(build_version)"</span>, <span class="k">new</span> <span class="t">DotNetPackTask</span>
         {
             Project = <span class="s">"src/Acme.Json/Acme.Json.csproj"</span>,
@@ -418,7 +418,7 @@
     .Target(<span class="s">"release"</span>, t =&gt; t
         .DependsOn(<span class="s">"pack"</span>)
         .Requires(<span class="s">"nuget_api_key"</span>, <span class="s">"github_token"</span>)
-        .Step(<span class="s">"Read the changelog"</span>, <span class="k">new</span> <span class="t">ReleaseNotesTask</span> { Version = <span class="s">"$(build_version)"</span> })
+        .Step(<span class="s">"Read the changelog"</span>, <span class="k">new</span> <span class="t">ReleaseNotesTask</span> { Version = <span class="s">"$(build_version)"</span> })   <span class="c">// sets $(release_notes)</span>
         .Step(<span class="s">"Push to nuget.org"</span>, <span class="k">new</span> <span class="t">NuGetPushTask</span>
         {
             Packages = [<span class="s">"artifacts/*.nupkg"</span>],

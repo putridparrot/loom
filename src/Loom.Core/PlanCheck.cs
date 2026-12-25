@@ -49,12 +49,8 @@ internal static class PlanCheck
 
             switch (step.Task)
             {
-                case ISetsVariables setter:
-                    foreach (var name in setter.VariablesSet(inputs))
-                    {
-                        defined.Add(VariableExpander.ExpandOrDefault(name, variables));
-                    }
-
+                case ISetsVariables:
+                    defined.UnionWith(VariablesSet(step, variables));
                     break;
                 case DelegateTask:
                     inlineStepBefore ??= displayName;
@@ -64,6 +60,15 @@ internal static class PlanCheck
 
         return findings;
     }
+
+    /// <summary>The names of the variables a step says it sets (see <see cref="ISetsVariables"/>); none for an inline step, which can't say.</summary>
+    public static IReadOnlyList<string> VariablesSet(StepDefinition step, IReadOnlyDictionary<string, string> variables) =>
+        step.Task is ISetsVariables setter
+            ? setter.VariablesSet(new Dictionary<string, string>(step.Inputs, StringComparer.OrdinalIgnoreCase))
+                .Select(name => VariableExpander.ExpandOrDefault(name, variables))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : [];
 
     // The same rules TaskOptions applies when the step runs, for a task that describes its inputs.
     private static IEnumerable<string> CheckInputs(ITask task, Dictionary<string, string> inputs, Dictionary<string, IReadOnlyList<string>> listInputs)

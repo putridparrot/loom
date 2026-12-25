@@ -11,7 +11,8 @@ namespace LoomSamplePlugin;
 [TaskDescription("Logs a greeting and stores it in the greeting variable.")]
 public sealed class GreetingTask : ITask, ISetsVariables
 {
-    public string Name => "greet";
+    // The prefix keeps the name from clashing with a built-in task's, now or in a later version of Loom.
+    public string Name => "sample-greet";
 
     /// <summary>Who to greet; the input is named <c>name</c>. Defaults to "world".</summary>
     [TaskInput(Name = "name", Description = "Who to greet. Defaults to world.")]

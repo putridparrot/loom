@@ -26,7 +26,7 @@ return await new Workflow("Acme.Json")
     .Target("pack", t => t
         .DependsOn("test")
         .Step("Clean", new CleanDirectoryTask { Directories = ["artifacts"] })
-        .Step("Version", new GitVersionTask())
+        .Step("Version", new GitVersionTask())   // sets $(build_version)
         .Step("Pack $(build_version)", new DotNetPackTask
         {
             Project = "src/Acme.Json/Acme.Json.csproj",
@@ -37,7 +37,7 @@ return await new Workflow("Acme.Json")
     .Target("release", t => t
         .DependsOn("pack")
         .Requires("nuget_api_key", "github_token")
-        .Step("Read the changelog", new ReleaseNotesTask { Version = "$(build_version)" })
+        .Step("Read the changelog", new ReleaseNotesTask { Version = "$(build_version)" })   // sets $(release_notes)
         .Step("Push to nuget.org", new NuGetPushTask
         {
             Packages = ["artifacts/*.nupkg"],

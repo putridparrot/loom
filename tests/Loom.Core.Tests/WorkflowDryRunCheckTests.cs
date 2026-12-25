@@ -158,6 +158,52 @@ public class WorkflowDryRunCheckTests
         Assert.DoesNotContain("s3cr3t-value", output);
     }
 
+    [Fact]
+    public async Task TheVariablesAStepSets_AreListedUnderIt()
+    {
+        var workflow = new Workflow("test")
+            .WithVariable("app", "api")
+            .Target("build", t => t
+                .Step("Stamp", new StampTask())
+                .Step("Build", new BuildTask { Project = "a" })
+                .Step("Named", new CaptureTask(), inputs => inputs.Input("As", "$(app)_url"))
+                .Finally(f => f.Step("Tidy", new StampTask())))
+            .Finally(f => f.Step("Report", new StampTask()));
+
+        var (exitCode, output) = await DryRunAsync(workflow);
+
+        Assert.Equal(0, exitCode);
+        var lines = output.ReplaceLineEndings("\n");
+        Assert.Contains("  [build] Stamp\n      sets stamp\n  [build] Build\n  [build] Named\n      sets api_url, api_url_status\n", lines);
+        Assert.Contains("  [build] (finally) Tidy\n      sets stamp\n", lines);
+        Assert.Contains("  Report\n      sets stamp\n", lines);
+    }
+
+    [Fact]
+    public async Task AStepThatSetsNothing_OrIsInline_ListsNoVariables()
+    {
+        var workflow = new Workflow("test")
+            .Step("Inline", ctx => ctx.Workflow.Variables["computed"] = "x")
+            .Step("Capture nothing", new CaptureTask());
+
+        var (_, output) = await DryRunAsync(workflow);
+
+        Assert.DoesNotContain("sets", output);
+    }
+
+    [Fact]
+    public async Task AVariableName_RedactsSecrets()
+    {
+        var workflow = new Workflow("test")
+            .WithSecret("token", "s3cr3t-value")
+            .Step("Capture", new CaptureTask(), inputs => inputs.Input("as", "$(token)"));
+
+        var (_, output) = await DryRunAsync(workflow);
+
+        Assert.Contains("      sets ", output);
+        Assert.DoesNotContain("s3cr3t-value", output);
+    }
+
     private static async Task<(int ExitCode, string Output)> DryRunAsync(Workflow workflow, params string[] arguments)
     {
         var exitCode = 0;
@@ -173,6 +219,17 @@ public class WorkflowDryRunCheckTests
         public InputString Project { get; init; }
 
         public InputString Configuration { get; init; }
+
+        public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>Sets two variables named by its <c>as</c> input, or none without it.</summary>
+    private sealed class CaptureTask : ITask, ISetsVariables
+    {
+        public string Name => "capture";
+
+        public IEnumerable<string> VariablesSet(IReadOnlyDictionary<string, string> inputs) =>
+            inputs.GetValueOrDefault("as") is { } name ? [name, $"{name}_status", name] : [];
 
         public Task ExecuteAsync(StepContext context, CancellationToken cancellationToken) => Task.CompletedTask;
     }

@@ -69,12 +69,12 @@ public sealed class GitInfoTask : ITask, IRunsPrograms, ISetsVariables
         var status = await GitAsync(context, repository, cancellationToken, "status", "--porcelain").ConfigureAwait(false);
         var dirty = status.Length > 0 ? "true" : "false";
 
-        Set(context, prefix + "commit", commit);
-        Set(context, prefix + "short_commit", shortCommit);
-        Set(context, prefix + "branch", branch);
-        Set(context, prefix + "tag", tag);
-        Set(context, prefix + "version", version);
-        Set(context, prefix + "dirty", dirty);
+        context.Workflow.SetVariable(prefix + "commit", commit);
+        context.Workflow.SetVariable(prefix + "short_commit", shortCommit);
+        context.Workflow.SetVariable(prefix + "branch", branch);
+        context.Workflow.SetVariable(prefix + "tag", tag);
+        context.Workflow.SetVariable(prefix + "version", version);
+        context.Workflow.SetVariable(prefix + "dirty", dirty);
 
         // With a prefix, a digit must follow it: "v1.2.3" is a release, "vscode-v1.0.0" isn't.
         bool IsReleaseTag(string candidate) =>
@@ -95,14 +95,6 @@ public sealed class GitInfoTask : ITask, IRunsPrograms, ISetsVariables
     {
         var prefix = VariablePrefix.IsSet ? VariablePrefix.Template! : inputs.GetValueOrDefault("variablePrefix") is { } input && !string.IsNullOrWhiteSpace(input) ? input : "git_";
         return VariableNames.Select(name => prefix + name);
-    }
-
-    private static void Set(StepContext context, string name, string value)
-    {
-        if (!context.Workflow.VariableOverrides.ContainsKey(name))
-        {
-            context.Workflow.Variables[name] = value;
-        }
     }
 
     private static async Task<string> GitAsync(StepContext context, string repository, CancellationToken cancellationToken, params string[] arguments)

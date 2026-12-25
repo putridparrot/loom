@@ -24,6 +24,18 @@ public class KeyVaultSecretTaskTests
     }
 
     [Fact]
+    public async Task AValueGivenWithSet_IsKept_AndIsASecretToo()
+    {
+        var harness = new TaskHarness().WithOverride("db-password", "given-value");
+        harness.Processes.RespondToProgram("az", output: "\"s3cret-value\"");
+
+        await harness.RunAsync(new KeyVaultSecretTask { Vault = "my-vault", SecretName = "db-password" });
+
+        Assert.Equal("given-value", harness.Variables["db-password"]);
+        Assert.True(harness.IsSecret("db-password"));
+    }
+
+    [Fact]
     public async Task Variable_AndVersion_AreUsed()
     {
         var harness = new TaskHarness();

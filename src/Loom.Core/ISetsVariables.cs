@@ -2,7 +2,7 @@ namespace Loom.Core;
 
 /// <summary>
 /// A task that sets workflow variables for later steps, saying which ones before it runs, so
-/// <c>--dry-run</c> knows that a later step's <c>$(name)</c> will be defined. Without it, a task is
+/// <c>--dry-run</c> lists them and knows that a later step's <c>$(name)</c> will be defined. Without it, a task is
 /// taken to set none; an inline step may set any, so what it might set is "unknown until run".
 /// </summary>
 public interface ISetsVariables

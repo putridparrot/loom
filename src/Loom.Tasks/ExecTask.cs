@@ -8,7 +8,8 @@ namespace Loom.Tasks;
 /// Runs an arbitrary external program - the escape hatch for tools that don't have a
 /// dedicated <see cref="ITask"/> yet (helm, kubectl, az, a deploy script, ...). Reach for a
 /// purpose-built task once a given invocation is common enough to be worth its own inputs
-/// and error handling; until then, <c>exec</c> covers it.
+/// and error handling; until then, <c>exec</c> covers it. Sets only the variables named in
+/// <see cref="CaptureStdoutAs"/>, <see cref="CaptureStderrAs"/> and <see cref="CaptureExitCodeAs"/>.
 /// </summary>
 [TaskDescription("Runs any external program: the escape hatch for tools without a task of their own, such as helm, kubectl, az or a deploy script.")]
 public sealed class ExecTask : ITask, ISetsVariables, IRunsPrograms
@@ -123,17 +124,17 @@ public sealed class ExecTask : ITask, ISetsVariables, IRunsPrograms
 
         if (captureStdoutAs is not null)
         {
-            context.Workflow.Variables[captureStdoutAs] = capturedOutput!.ToString().Trim();
+            context.Workflow.SetVariable(captureStdoutAs, capturedOutput!.ToString().Trim());
         }
 
         if (captureStderrAs is not null)
         {
-            context.Workflow.Variables[captureStderrAs] = capturedError!.ToString().Trim();
+            context.Workflow.SetVariable(captureStderrAs, capturedError!.ToString().Trim());
         }
 
         if (captureExitCodeAs is not null)
         {
-            context.Workflow.Variables[captureExitCodeAs] = exitCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            context.Workflow.SetVariable(captureExitCodeAs, exitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         bool IsSecret(string? variable) => variable is not null && context.Workflow.IsSecret(variable);

@@ -151,9 +151,6 @@ public sealed partial class Workflow(string name)
     }
 
     /// <summary>
-    /// Adds the user secrets under <paramref name="options"/>' own values, and their names to <paramref name="secretKeys"/>.
-    /// </summary>
-    /// <summary>
     /// The run's environment, as <c>$(environment)</c> will be: <c>--environment</c>, <c>--set</c> or a
     /// <c>--variables</c> file, else the workflow's own <c>environment</c> variable, else a parameter
     /// named <c>environment</c>, from its environment variable or default. Null when there is none,
@@ -224,6 +221,9 @@ public sealed partial class Workflow(string name)
         return (options with { VariableOverrides = overrides }, found[0], values.Count);
     }
 
+    /// <summary>
+    /// Adds the user secrets under <paramref name="options"/>' own values, and their names to <paramref name="secretKeys"/>.
+    /// </summary>
     private RunArguments WithUserSecretValues(RunArguments options, HashSet<string> secretKeys)
     {
         if (_userSecretsFile is null || !File.Exists(_userSecretsFile))
@@ -459,14 +459,14 @@ public sealed partial class Workflow(string name)
         return this;
     }
 
-    /// <summary>Adds one step per item in <paramref name="items"/> to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, ITask, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?)"/>.</summary>
+    /// <summary>Adds one step per item in <paramref name="items"/> to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, ITask, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?, Func{WorkflowContext, bool}?, bool)"/>.</summary>
     public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, ITask task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
-    /// <summary>Adds one step per item, each with its own task, to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, Func{T, ITask}, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?)"/>.</summary>
+    /// <summary>Adds one step per item, each with its own task, to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, Func{T, ITask}, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?, Func{WorkflowContext, bool}?, bool)"/>.</summary>
     public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, ITask> task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay, when, continueOnError);
@@ -1736,7 +1736,7 @@ public sealed partial class Workflow(string name)
     /// <summary>Prints the plan, then what it found wrong with it; false when it found a problem a real run would fail on.</summary>
     private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor, string? environmentFile, List<string> plan, AffectedPlan? affected)
     {
-        var planned = new List<(string Location, StepDefinition Step)>();
+        var planned = new List<PlannedStep>();
         var requested = RequestedTargets(options);
         Console.WriteLine($"Dry run for target{(requested.Count > 1 ? "s" : "")} {string.Join(", ", requested.Select(name => $"'{name}'"))} - nothing will be executed:");
         if (options.Skip.Count > 0)
@@ -1834,13 +1834,15 @@ public sealed partial class Workflow(string name)
                 foreach (var step in steps)
                 {
                     Console.WriteLine($"  [{targetName}]{parallelNote} {DescribeStep(step)}");
-                    planned.Add(($"[{targetName}]", step));
+                    PrintVariablesSet(step);
+                    planned.Add(new($"[{targetName}]", step, targetName, target.RunStepsConcurrently));
                 }
 
                 foreach (var step in target.FinallySteps)
                 {
                     Console.WriteLine($"  [{targetName}] (finally) {DescribeStep(step)}");
-                    planned.Add(($"[{targetName}] (finally)", step));
+                    PrintVariablesSet(step);
+                    planned.Add(new($"[{targetName}] (finally)", step, targetName));
                 }
             }
 
@@ -1853,13 +1855,14 @@ public sealed partial class Workflow(string name)
             foreach (var step in _finallySteps)
             {
                 Console.WriteLine($"  {DescribeStep(step)}");
-                planned.Add(("(finally)", step));
+                PrintVariablesSet(step);
+                planned.Add(new("(finally)", step, Target: null));
             }
 
             Console.WriteLine();
         }
 
-        var findings = PlanCheck.Check(planned, variables, inHook: affected?.HookFiles is not null);
+        var findings = PlanCheck.Check(planned.Select(item => (item.Location, item.Step)), variables, inHook: affected?.HookFiles is not null);
         var problems = findings.Where(finding => finding.IsError).ToList();
         var unknowns = findings.Where(finding => !finding.IsError).ToList();
         if (problems.Count > 0)
@@ -1874,6 +1877,7 @@ public sealed partial class Workflow(string name)
             PrintFindings(unknowns);
         }
 
+        PrintCollisions();
         PrintProgramsNotFound();
         Console.WriteLine(problems.Count switch
         {
@@ -1882,6 +1886,43 @@ public sealed partial class Workflow(string name)
             _ => $"Found {problems.Count} problems.",
         });
         return problems.Count == 0;
+
+        // Not problems either: the run works, but perhaps not with the value that was meant.
+        void PrintCollisions()
+        {
+            var declared = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in _variables.Keys)
+            {
+                declared[name] = "variable";
+            }
+
+            foreach (var parameter in _parameters)
+            {
+                declared[parameter.Name] = "parameter";
+            }
+
+            var dependencies = waves.SelectMany(wave => wave)
+                .ToDictionary(name => name, name => (IReadOnlyList<string>)_targets[name].Dependencies, StringComparer.OrdinalIgnoreCase);
+            var (warnings, setInOrder) = VariableCollisions.Find(planned, dependencies, variables, options.VariableOverrides, declared);
+            PrintSection("Variable name collisions:", warnings);
+            PrintSection("Set more than once, in this order (the last value is kept):", setInOrder);
+        }
+
+        void PrintSection(string heading, IReadOnlyList<string> lines)
+        {
+            if (lines.Count == 0)
+            {
+                return;
+            }
+
+            Console.WriteLine(heading);
+            foreach (var line in lines)
+            {
+                Console.WriteLine($"  {redactor.Redact(line)}");
+            }
+
+            Console.WriteLine();
+        }
 
         // Not a problem with the plan, which may be for another machine: a build agent, say.
         void PrintProgramsNotFound()
@@ -1935,6 +1976,15 @@ public sealed partial class Workflow(string name)
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        void PrintVariablesSet(StepDefinition step)
+        {
+            var names = PlanCheck.VariablesSet(step, variables);
+            if (names.Count > 0)
+            {
+                Console.WriteLine($"      sets {redactor.Redact(string.Join(", ", names))}");
             }
         }
 
