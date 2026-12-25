@@ -72,6 +72,19 @@ suite('extension', () => {
       }
     });
 
+    test('hovering over a variable says which step sets it, or that it is a parameter', async () => {
+      const file = vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, 'variables.loom.json');
+      const document = await vscode.workspace.openTextDocument(file);
+      const hoverOver = async (text: string): Promise<string> => {
+        const position = document.positionAt(document.getText().indexOf(text) + 3);
+        const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', file, position);
+        return hovers.flatMap((hover) => hover.contents.map((content) => (typeof content === 'string' ? content : content.value))).join('\n');
+      };
+
+      assert.match(await hoverOver('$(sdk_version)'), /Set by `Read SDK version` \(`exec`\) in target `version`/);
+      assert.match(await hoverOver('$(api_key)'), /Parameter: Never given, so the dry run has a problem \(required\)/);
+    });
+
     test("shows a failed step in the Problems panel, on the step's line", async () => {
       const task = await loomTask('failing.loom.json', 'broken');
       const file = vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, 'failing.loom.json');

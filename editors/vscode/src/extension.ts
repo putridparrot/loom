@@ -3,6 +3,7 @@ import { LoomNotFoundError, toolPackage } from './loomCli';
 import { RunDiagnostics } from './runDiagnostics';
 import { createTask, LoomTaskProvider, taskType, useReportDirectory } from './tasks';
 import { HookNode, TargetNode, TargetsView } from './targetsView';
+import { VariableHoverProvider, workflowDocuments } from './variableHover';
 import { WorkflowStore } from './workflowStore';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -13,6 +14,7 @@ export function activate(context: vscode.ExtensionContext): void {
     new RunDiagnostics(),
     vscode.window.registerTreeDataProvider('loomTargets', new TargetsView(store)),
     vscode.tasks.registerTaskProvider(taskType, new LoomTaskProvider(store)),
+    vscode.languages.registerHoverProvider(workflowDocuments, new VariableHoverProvider(store)),
     vscode.commands.registerCommand('loom.runTarget', (node?: TargetNode) => runTarget(store, node, false)),
     vscode.commands.registerCommand('loom.dryRun', (node?: TargetNode) => runTarget(store, node, true)),
     vscode.commands.registerCommand('loom.runHook', (node: HookNode) => runHook(node)),

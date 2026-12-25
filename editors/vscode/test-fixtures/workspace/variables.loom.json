@@ -1,0 +1,15 @@
+{
+  "defaultTarget": "show",
+  "parameters": { "api_key": { "description": "Never given, so the dry run has a problem" } },
+  "targets": {
+    "version": {
+      "steps": [
+        { "task": "exec", "displayName": "Read SDK version", "inputs": { "command": "dotnet", "arguments": "--version", "captureStdoutAs": "sdk_version" } }
+      ]
+    },
+    "show": {
+      "dependsOn": ["version"],
+      "steps": [{ "task": "exec", "displayName": "Show $(sdk_version) $(api_key)", "inputs": { "command": "dotnet", "arguments": "--version" } }]
+    }
+  }
+}

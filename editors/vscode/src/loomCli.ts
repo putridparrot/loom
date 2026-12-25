@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parseListing, WorkflowListing } from './listing';
-import { commandLine, workflowKind } from './workflows';
+import { parsePlan, WorkflowPlan } from './variables';
+import { CommandLine, commandLine, RunRequest, workflowKind } from './workflows';
 
 export const toolPackage = 'LoomRunner.Cli';
 
@@ -70,16 +71,7 @@ export async function findLoom(configuredPath: string): Promise<string | undefin
  * which can take a while the first time.
  */
 export async function listWorkflow(file: string, configuredLoomPath: string): Promise<WorkflowListing> {
-  let loomPath = 'loom';
-  if (workflowKind(file) === 'json') {
-    const found = await findLoom(configuredLoomPath);
-    if (found === undefined) {
-      throw new LoomNotFoundError();
-    }
-    loomPath = found;
-  }
-
-  const line = commandLine(file, loomPath, { list: true });
+  const line = await workflowCommand(file, configuredLoomPath, { list: true });
   try {
     const { stdout } = await run(line.command, line.args, line.cwd, 5 * 60_000);
     return parseListing(stdout);
@@ -91,4 +83,36 @@ export async function listWorkflow(file: string, configuredLoomPath: string): Pr
     const detail = (output.stderr?.trim() || output.stdout?.trim() || output.message).split(/\r?\n/).slice(-5).join('\n');
     throw new Error(`Couldn't list the targets of ${path.basename(file)}:\n${detail}`);
   }
+}
+
+/**
+ * Reads the plan for the given targets with `--dry-run --json`, which runs none of their steps. Fails with
+ * a Loom before 0.15.0, which refuses the two options together.
+ */
+export async function planWorkflow(file: string, configuredLoomPath: string, targets: string[]): Promise<WorkflowPlan> {
+  const line = await workflowCommand(file, configuredLoomPath, { plan: targets });
+  try {
+    const { stdout } = await run(line.command, line.args, line.cwd, 5 * 60_000);
+    return parsePlan(stdout);
+  } catch (error) {
+    // A plan with problems, such as a parameter without a value, exits with 1 but is still a plan.
+    const { stdout } = error as Partial<ProcessResult>;
+    if (stdout?.trimStart().startsWith('{')) {
+      return parsePlan(stdout);
+    }
+    throw error;
+  }
+}
+
+async function workflowCommand(file: string, configuredLoomPath: string, request: RunRequest): Promise<CommandLine> {
+  let loomPath = 'loom';
+  if (workflowKind(file) === 'json') {
+    const found = await findLoom(configuredLoomPath);
+    if (found === undefined) {
+      throw new LoomNotFoundError();
+    }
+    loomPath = found;
+  }
+
+  return commandLine(file, loomPath, request);
 }

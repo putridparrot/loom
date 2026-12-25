@@ -27,6 +27,14 @@ checks.
 
 ![A misspelled task input underlined, with the schema's message in the hover](https://raw.githubusercontent.com/putridparrot/loom/main/editors/vscode/media/validation.png)
 
+### Where a variable comes from
+
+Hover over a `$(name)` in a C# workflow or a JSON project to see the steps that set it, such as "Set by
+`Version` (`git-version`) in target `pack`", or the parameter it is, with its description and default.
+
+Seeing the steps needs Loom 0.15.0 or later: the `loom` tool for a JSON project, or the `#:package` lines in a C# workflow.
+There's no hover for a variable that only the workflow declares, or that an inline C# step sets, since Loom can't tell.
+
 ### Failed steps in the Problems panel
 
 When a run fails, each failed step is listed as an error on the line of the workflow file that
@@ -67,5 +75,7 @@ output and Ctrl+C work as usual.
 
 - Targets are listed with `--list --json`. For a C# workflow that means building it, so the first
   listing can take a few seconds.
+- The first hover over a variable reads the workflow's plan with `--dry-run --json`, which runs none of its steps.
+  It's for the file as last saved.
 - The list refreshes when a workflow file changes. If a C# workflow's targets come from other
   files, use **Refresh Targets**.

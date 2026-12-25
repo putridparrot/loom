@@ -858,8 +858,8 @@ sets it, and two steps that set the same name overwrite each other without a wor
 - [x] `--dry-run --json`, for the hover below and other tools. A missing parameter is one of its problems and a
   skipped target keeps its steps, so an editor can ask about every target at once.
 - [x] Release `v0.15.0`, which the hover needs.
-- [ ] The VS Code extension: hovering over `$(name)` says which step sets it. It reads `--dry-run --json`,
-  so it needs Loom 0.15.0.
+- [x] The VS Code extension (0.1.14): hovering over `$(name)` says which step sets it, or which parameter it is.
+  It reads `--dry-run --json` for every target, so the steps need Loom 0.15.0.
 
 **Collisions, before this.** A run has one set of variables, ignoring case, and the last write wins:
 
