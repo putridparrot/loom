@@ -158,12 +158,12 @@ public sealed class HttpRequestTask : ITask, ISetsVariables
         // Captured even when the status is wrong, for a later step (with continueOnError) to look at.
         if (captureBodyAs is not null)
         {
-            context.Workflow.Variables[captureBodyAs] = responseBody;
+            context.Workflow.SetVariable(captureBodyAs, responseBody);
         }
 
         if (captureStatusAs is not null)
         {
-            context.Workflow.Variables[captureStatusAs] = status.ToString(CultureInfo.InvariantCulture);
+            context.Workflow.SetVariable(captureStatusAs, status.ToString(CultureInfo.InvariantCulture));
         }
 
         var bodyIsSecret = captureBodyAs is not null && context.Workflow.IsSecret(captureBodyAs);

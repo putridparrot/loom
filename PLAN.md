@@ -846,7 +846,7 @@ their own, `LoomRunner.Tasks.AI`, so other builds don't get them.
 
 ## 32. Where variables come from, and name collisions
 
-**Proposed.** Independent of 31. `$(build_version)` in a workflow doesn't say that `GitVersionTask`
+**In progress.** Independent of 31. `$(build_version)` in a workflow doesn't say that `GitVersionTask`
 sets it, and two steps that set the same name overwrite each other without a word.
 
 **Showing where a value comes from:**
@@ -858,7 +858,7 @@ sets it, and two steps that set the same name overwrite each other without a wor
 - [ ] The VS Code extension: hovering over `$(name)` says which step sets it. Needs the dry run's data as
   JSON, so do it after the first item.
 
-**Collisions today.** A run has one set of variables, ignoring case, and the last write wins:
+**Collisions, before this.** A run has one set of variables, ignoring case, and the last write wins:
 
 - **The same task twice.** Two `GitVersionTask` steps, one each for the API and the front end, both
   set `build_version`. One after the other, each used before the next, that works. If their targets
@@ -887,22 +887,21 @@ sets it, and two steps that set the same name overwrite each other without a wor
 
 **Lean:** 1 first, then 2 if the reports prove accurate. 3 only if prefixes aren't enough, and not 4.
 
-**To decide:**
+**Decided:**
 
-- What counts as a collision. Not every second write: this repository's own workflow has two
-  `GitVersionTask` steps with the same settings, which give the same value, and replacing a value in
-  sequence can be deliberate. Lean: warn when the steps can run at the same time, or when a step
-  replaces a declared variable or parameter; only list the rest.
-- Whether a real run warns too, or only `--dry-run`.
-- Whether `--set` should always win. Lean: yes, as it does for the version tasks, but it changes
-  `exec`, so it goes in the changelog.
+- A collision is two steps with no order between them that set the same name, or a step that replaces a
+  declared variable or parameter. A name set again in a fixed order is only listed.
+- Only `--dry-run` reports them, until the reports have proved accurate.
+- `--set` always wins, as do the variables files and user secrets, which are treated the same.
 
-- [ ] Settle those, and write the rules in the README beside `ISetsVariables`.
-- [ ] Report collisions in `--dry-run`. `PlanCheck` sees the steps as one ordered list, so it also needs
-  to know which can run at the same time: targets with no dependency between them, and parallel steps.
-- [ ] Tests: the same task twice in sequence, in parallel targets, with different prefixes, and with
+- [x] Settle those, and write the rules in the README.
+- [x] Report collisions in `--dry-run` (`VariableCollisions`), going by dependencies rather than waves, since
+  targets in different waves can overlap.
+- [x] `--set` wins in every built-in task, through `WorkflowContext.SetVariable`.
+- [x] Tests: the same task twice in sequence, in parallel targets, with different prefixes, and with
   a name that's also a parameter.
-- [ ] An example in the README of two versions in one workflow, using `variablePrefix`.
+- [x] An example in the README of two versions in one workflow, using `variablePrefix`.
+- [ ] Later: whether a real run should warn, or fail (option 2).
 
 **Two tasks with the same name,** such as a plugin's task that's also called `git-version`:
 

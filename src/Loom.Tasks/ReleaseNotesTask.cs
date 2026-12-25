@@ -77,9 +77,9 @@ public sealed class ReleaseNotesTask : ITask, ISetsVariables
                     + (sections.Count == 0 ? "It has no version headings at all." : $"Its versions: {string.Join(", ", sections.Take(5).Select(found => found.Version))}{(sections.Count > 5 ? ", ..." : "")}."));
 
         var notes = section.Notes;
-        Set(context, prefix + "version", WithoutV(section.Version));
-        Set(context, prefix + "date", section.Date);
-        Set(context, prefix + "notes", notes);
+        context.Workflow.SetVariable(prefix + "version", WithoutV(section.Version));
+        context.Workflow.SetVariable(prefix + "date", section.Date);
+        context.Workflow.SetVariable(prefix + "notes", notes);
 
         if (notesFile is not null)
         {
@@ -193,12 +193,4 @@ public sealed class ReleaseNotesTask : ITask, ISetsVariables
 
     private static string WithoutV(string version) =>
         version.Length > 1 && version[0] is 'v' or 'V' && char.IsAsciiDigit(version[1]) ? version[1..] : version;
-
-    private static void Set(StepContext context, string name, string value)
-    {
-        if (!context.Workflow.VariableOverrides.ContainsKey(name))
-        {
-            context.Workflow.Variables[name] = value;
-        }
-    }
 }

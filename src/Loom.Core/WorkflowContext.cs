@@ -91,14 +91,30 @@ public sealed class WorkflowContext
     /// <summary>
     /// Sets a variable to a secret value and makes it a secret, whether or not the workflow declared
     /// it one: the value is redacted wherever Loom logs from before the variable is set. For a task
-    /// that fetches a secret, such as from a key vault.
+    /// that fetches a secret, such as from a key vault. A value the run was given for it wins, as in
+    /// <see cref="SetVariable"/>, and is redacted too.
     /// </summary>
     public void SetSecret(string variableName, string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(variableName);
         ArgumentNullException.ThrowIfNull(value);
         Redactor.MarkSecret(variableName, value);
-        Variables[variableName] = value;
+        SetVariable(variableName, value);
+    }
+
+    /// <summary>
+    /// Sets a variable for later steps, unless the run was given a value for it (<c>--set</c>, or a
+    /// variables file or user secret), which wins. For a task that sets variables; writing to
+    /// <see cref="Variables"/> directly replaces the given value.
+    /// </summary>
+    public void SetVariable(string variableName, string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(variableName);
+        ArgumentNullException.ThrowIfNull(value);
+        if (!VariableOverrides.ContainsKey(variableName))
+        {
+            Variables[variableName] = value;
+        }
     }
 
     /// <summary>The same context (sharing its variables) with another logger, e.g. one that labels a step's lines.</summary>

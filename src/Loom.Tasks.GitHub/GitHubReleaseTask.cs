@@ -198,7 +198,7 @@ public sealed class GitHubReleaseTask : ITask, ISetsVariables
         var url = release.GetProperty("html_url").GetString() ?? "";
         if (captureUrlAs is not null)
         {
-            context.Workflow.Variables[captureUrlAs] = url;
+            context.Workflow.SetVariable(captureUrlAs, url);
         }
 
         context.Workflow.Logger.LogInformation("Release {Tag}: {Url}", tag, url);

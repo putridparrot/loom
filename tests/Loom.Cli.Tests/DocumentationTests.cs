@@ -1,4 +1,4 @@
-using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Loom.Core;
 using Loom.Tasks;
@@ -10,7 +10,7 @@ using Loom.Tasks.GitHub;
 namespace Loom.Cli.Tests;
 
 /// <summary>The XML docs the packages ship, which editors show when hovering over a task in a C# workflow.</summary>
-public class DocumentationTests
+public partial class DocumentationTests
 {
     public static TheoryData<Type> Assemblies => [typeof(ITask), typeof(ExecTask), typeof(DotNetBuildTask), typeof(GitVersionTask), typeof(GitHubReleaseTask), typeof(KeyVaultSecretTask)];
 
@@ -35,6 +35,19 @@ public class DocumentationTests
             }
         }
     }
+
+    // So that a value given with --set wins, whichever task it is.
+    [Fact]
+    public void BuiltInTasks_SetVariables_ThroughSetVariable()
+    {
+        var files = Directory.GetDirectories(Path.Combine(RepositoryPaths.Root(), "src"), "Loom.Tasks*").SelectMany(folder => Directory.GetFiles(folder, "*.cs")).ToList();
+
+        Assert.NotEmpty(files);
+        Assert.DoesNotContain(files, file => DirectWrite().IsMatch(File.ReadAllText(file)));
+    }
+
+    [GeneratedRegex(@"Workflow\.Variables\[[^\]]*\]\s*=[^=]")]
+    private static partial Regex DirectWrite();
 
     // Some tasks take optional constructor arguments, for tests.
     private static object CreateTask(Type type)

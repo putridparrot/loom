@@ -1736,7 +1736,7 @@ public sealed partial class Workflow(string name)
     /// <summary>Prints the plan, then what it found wrong with it; false when it found a problem a real run would fail on.</summary>
     private bool PrintDryRun(RunArguments options, List<List<string>> waves, ConcurrentDictionary<string, string> variables, SecretRedactor redactor, string? environmentFile, List<string> plan, AffectedPlan? affected)
     {
-        var planned = new List<(string Location, StepDefinition Step)>();
+        var planned = new List<PlannedStep>();
         var requested = RequestedTargets(options);
         Console.WriteLine($"Dry run for target{(requested.Count > 1 ? "s" : "")} {string.Join(", ", requested.Select(name => $"'{name}'"))} - nothing will be executed:");
         if (options.Skip.Count > 0)
@@ -1835,14 +1835,14 @@ public sealed partial class Workflow(string name)
                 {
                     Console.WriteLine($"  [{targetName}]{parallelNote} {DescribeStep(step)}");
                     PrintVariablesSet(step);
-                    planned.Add(($"[{targetName}]", step));
+                    planned.Add(new($"[{targetName}]", step, targetName, target.RunStepsConcurrently));
                 }
 
                 foreach (var step in target.FinallySteps)
                 {
                     Console.WriteLine($"  [{targetName}] (finally) {DescribeStep(step)}");
                     PrintVariablesSet(step);
-                    planned.Add(($"[{targetName}] (finally)", step));
+                    planned.Add(new($"[{targetName}] (finally)", step, targetName));
                 }
             }
 
@@ -1856,13 +1856,13 @@ public sealed partial class Workflow(string name)
             {
                 Console.WriteLine($"  {DescribeStep(step)}");
                 PrintVariablesSet(step);
-                planned.Add(("(finally)", step));
+                planned.Add(new("(finally)", step, Target: null));
             }
 
             Console.WriteLine();
         }
 
-        var findings = PlanCheck.Check(planned, variables, inHook: affected?.HookFiles is not null);
+        var findings = PlanCheck.Check(planned.Select(item => (item.Location, item.Step)), variables, inHook: affected?.HookFiles is not null);
         var problems = findings.Where(finding => finding.IsError).ToList();
         var unknowns = findings.Where(finding => !finding.IsError).ToList();
         if (problems.Count > 0)
@@ -1877,6 +1877,7 @@ public sealed partial class Workflow(string name)
             PrintFindings(unknowns);
         }
 
+        PrintCollisions();
         PrintProgramsNotFound();
         Console.WriteLine(problems.Count switch
         {
@@ -1885,6 +1886,43 @@ public sealed partial class Workflow(string name)
             _ => $"Found {problems.Count} problems.",
         });
         return problems.Count == 0;
+
+        // Not problems either: the run works, but perhaps not with the value that was meant.
+        void PrintCollisions()
+        {
+            var declared = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in _variables.Keys)
+            {
+                declared[name] = "variable";
+            }
+
+            foreach (var parameter in _parameters)
+            {
+                declared[parameter.Name] = "parameter";
+            }
+
+            var dependencies = waves.SelectMany(wave => wave)
+                .ToDictionary(name => name, name => (IReadOnlyList<string>)_targets[name].Dependencies, StringComparer.OrdinalIgnoreCase);
+            var (warnings, setInOrder) = VariableCollisions.Find(planned, dependencies, variables, options.VariableOverrides, declared);
+            PrintSection("Variable name collisions:", warnings);
+            PrintSection("Set more than once, in this order (the last value is kept):", setInOrder);
+        }
+
+        void PrintSection(string heading, IReadOnlyList<string> lines)
+        {
+            if (lines.Count == 0)
+            {
+                return;
+            }
+
+            Console.WriteLine(heading);
+            foreach (var line in lines)
+            {
+                Console.WriteLine($"  {redactor.Redact(line)}");
+            }
+
+            Console.WriteLine();
+        }
 
         // Not a problem with the plan, which may be for another machine: a build agent, say.
         void PrintProgramsNotFound()

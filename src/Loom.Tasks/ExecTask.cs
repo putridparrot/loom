@@ -124,17 +124,17 @@ public sealed class ExecTask : ITask, ISetsVariables, IRunsPrograms
 
         if (captureStdoutAs is not null)
         {
-            context.Workflow.Variables[captureStdoutAs] = capturedOutput!.ToString().Trim();
+            context.Workflow.SetVariable(captureStdoutAs, capturedOutput!.ToString().Trim());
         }
 
         if (captureStderrAs is not null)
         {
-            context.Workflow.Variables[captureStderrAs] = capturedError!.ToString().Trim();
+            context.Workflow.SetVariable(captureStderrAs, capturedError!.ToString().Trim());
         }
 
         if (captureExitCodeAs is not null)
         {
-            context.Workflow.Variables[captureExitCodeAs] = exitCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            context.Workflow.SetVariable(captureExitCodeAs, exitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         bool IsSecret(string? variable) => variable is not null && context.Workflow.IsSecret(variable);

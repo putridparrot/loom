@@ -127,10 +127,7 @@ public sealed class ChangelogUpdateTask : ITask, IRunsPrograms, ISetsVariables
             await System.IO.File.WriteAllTextAsync(path, text, new UTF8Encoding(hasMark), cancellationToken).ConfigureAwait(false);
         }
 
-        if (!context.Workflow.VariableOverrides.ContainsKey(AddedVariable))
-        {
-            context.Workflow.Variables[AddedVariable] = added.ToString(CultureInfo.InvariantCulture);
-        }
+        context.Workflow.SetVariable(AddedVariable, added.ToString(CultureInfo.InvariantCulture));
 
         logger.LogInformation(
             "New entries in '{File}': {Added}, from {Count} commit(s), of which {Others} left out for their type",

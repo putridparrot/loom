@@ -65,7 +65,7 @@ public sealed class JsonPeekTask : ITask, ISetsVariables
             }
         }
 
-        context.Workflow.Variables[variable] = value;
+        context.Workflow.SetVariable(variable, value);
     }
 
     /// <summary>The variable named by <c>variable</c>.</summary>
