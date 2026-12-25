@@ -853,8 +853,8 @@ sets it, and two steps that set the same name overwrite each other without a wor
 
 - [x] `--dry-run` lists the variables each step sets, from `ISetsVariables`. An inline C# step can't be
   listed, since it doesn't say what it sets.
-- [ ] Ship the XML docs in the packages (`GenerateDocumentationFile`), so hovering over a task in a C#
-  workflow says which variables it sets. The docs are written, but no package has included them.
+- [x] Ship the XML docs in the packages (`GenerateDocumentationFile`), so hovering over a task in a C#
+  workflow says which variables it sets. The docs were written, but no package included them.
 - [ ] The VS Code extension: hovering over `$(name)` says which step sets it. Needs the dry run's data as
   JSON, so do it after the first item.
 

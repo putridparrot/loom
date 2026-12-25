@@ -49,7 +49,7 @@ public sealed record RunArguments
     /// </summary>
     public IReadOnlyList<string>? AffectedFiles { get; init; }
 
-    /// <summary>Run this git hook's targets (see <see cref="Workflow.Hook"/>) instead of <see cref="Targets"/>, for the files it's about: <c>--hook</c>.</summary>
+    /// <summary>Run this git hook's targets (see <see cref="Workflow.Hook(string, string[])"/>) instead of <see cref="Targets"/>, for the files it's about: <c>--hook</c>.</summary>
     public string? Hook { get; init; }
 
     /// <summary>The arguments git gave the hook: <c>--hook-arg</c>, repeatable.</summary>

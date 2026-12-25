@@ -26,6 +26,9 @@
     <Description>The "loom" console app: runs a workflow written as a *.loom.json project file, with built-in and pluggable tasks, or in C# (*.loom.cs).</Description>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>loom</ToolCommandName>
+    <!-- Nothing references the tool, so it doesn't need its own docs or those of the projects it uses. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
 </Project>

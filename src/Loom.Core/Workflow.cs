@@ -151,9 +151,6 @@ public sealed partial class Workflow(string name)
     }
 
     /// <summary>
-    /// Adds the user secrets under <paramref name="options"/>' own values, and their names to <paramref name="secretKeys"/>.
-    /// </summary>
-    /// <summary>
     /// The run's environment, as <c>$(environment)</c> will be: <c>--environment</c>, <c>--set</c> or a
     /// <c>--variables</c> file, else the workflow's own <c>environment</c> variable, else a parameter
     /// named <c>environment</c>, from its environment variable or default. Null when there is none,
@@ -224,6 +221,9 @@ public sealed partial class Workflow(string name)
         return (options with { VariableOverrides = overrides }, found[0], values.Count);
     }
 
+    /// <summary>
+    /// Adds the user secrets under <paramref name="options"/>' own values, and their names to <paramref name="secretKeys"/>.
+    /// </summary>
     private RunArguments WithUserSecretValues(RunArguments options, HashSet<string> secretKeys)
     {
         if (_userSecretsFile is null || !File.Exists(_userSecretsFile))
@@ -459,14 +459,14 @@ public sealed partial class Workflow(string name)
         return this;
     }
 
-    /// <summary>Adds one step per item in <paramref name="items"/> to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, ITask, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?)"/>.</summary>
+    /// <summary>Adds one step per item in <paramref name="items"/> to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, ITask, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?, Func{WorkflowContext, bool}?, bool)"/>.</summary>
     public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, ITask task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay, when, continueOnError);
         return this;
     }
 
-    /// <summary>Adds one step per item, each with its own task, to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, Func{T, ITask}, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?)"/>.</summary>
+    /// <summary>Adds one step per item, each with its own task, to the implicit "default" target - see <see cref="TargetBuilder.ForEach{T}(IEnumerable{T}, Func{T, string}, Func{T, ITask}, Action{T, StepInputs}?, int, TimeSpan?, TimeSpan?, Func{WorkflowContext, bool}?, bool)"/>.</summary>
     public Workflow ForEach<T>(IEnumerable<T> items, Func<T, string> displayName, Func<T, ITask> task, Action<T, StepInputs>? configure = null, int retries = 0, TimeSpan? timeout = null, TimeSpan? retryDelay = null, Func<WorkflowContext, bool>? when = null, bool continueOnError = false)
     {
         GetOrAddDefaultTarget().ForEach(items, displayName, task, configure, retries, timeout, retryDelay, when, continueOnError);

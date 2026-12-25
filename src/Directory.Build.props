@@ -1,0 +1,12 @@
+<Project>
+
+  <Import Project="..\Directory.Build.props" />
+
+  <PropertyGroup>
+    <!-- Ships the docs editors show when hovering over a task or an option in a C# workflow. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Not everything needs a comment (a task's Name and ExecuteAsync, say), nor every parameter. A broken reference still warns. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+
+</Project>
